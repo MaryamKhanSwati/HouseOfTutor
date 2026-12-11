@@ -41,9 +41,13 @@ public partial class Request
 
     public int? StudyGroupId { get; set; }
 
+    public DateOnly? OriginalClassDate { get; set; }
+
     public virtual Course? Course { get; set; }
 
     public virtual RequestGroup? RequestGroup { get; set; }
+
+    public virtual ICollection<RequestSlot> RequestSlots { get; set; } = new List<RequestSlot>();
 
     public virtual Student? Student { get; set; }
 

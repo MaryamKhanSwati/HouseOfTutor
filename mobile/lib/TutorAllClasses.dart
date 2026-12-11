@@ -1,3 +1,4 @@
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,9 @@ import 'package:house_of_tutor/TutorDrawer.dart';
 import 'package:house_of_tutor/TutorHome.dart';
 import 'package:house_of_tutor/services/api_client.dart';
 
+// ============================================================
+// CLASS MODEL
+// ============================================================
 
 class TutorClassModel {
   final int requestId;
@@ -35,22 +39,76 @@ class TutorClassModel {
 
   factory TutorClassModel.fromJson(Map<String, dynamic> json) {
     return TutorClassModel(
-      requestId: json["request_id"] ?? json["requestId"] ?? 0,
-      studentId: json["student_id"] ?? json["studentId"] ?? 0,
-      studentName: json["student_name"] ?? json["studentName"] ?? "",
-      courseId: json["course_id"] ?? json["courseId"] ?? 0,
-      courseName: json["course_name"] ?? json["courseName"] ?? "",
-      classDate: json["class_date"]?.toString() ?? json["classDate"]?.toString(),
-      day: json["day"] ?? "",
-      time: json["time"] ?? "",
-      requestType: json["request_type"] ?? json["requestType"] ?? "",
-      status: json["status"] ?? "",
-      requestDate: json["request_date"]?.toString() ?? json["requestDate"]?.toString(),
+      requestId: int.tryParse(
+            (json["request_id"] ?? json["requestId"] ?? 0).toString(),
+          ) ??
+          0,
+      studentId: int.tryParse(
+            (json["student_id"] ?? json["studentId"] ?? 0).toString(),
+          ) ??
+          0,
+      studentName:
+          (json["student_name"] ?? json["studentName"] ?? "Student")
+              .toString(),
+      courseId: int.tryParse(
+            (json["course_id"] ?? json["courseId"] ?? 0).toString(),
+          ) ??
+          0,
+      courseName:
+          (json["course_name"] ?? json["courseName"] ?? "Course")
+              .toString(),
+      classDate:
+          json["class_date"]?.toString() ??
+          json["classDate"]?.toString(),
+      day: (json["day"] ?? "").toString(),
+      time: (json["time"] ?? "").toString(),
+      requestType:
+          (json["request_type"] ?? json["requestType"] ?? "").toString(),
+      status: (json["status"] ?? "").toString(),
+      requestDate:
+          json["request_date"]?.toString() ??
+          json["requestDate"]?.toString(),
     );
   }
 }
 
-/// Tutor All Classes Screen
+// ============================================================
+// AVAILABLE SLOT MODEL
+// ============================================================
+
+class AvailableTutorSlot {
+  final String day;
+  final String time;
+  final DateTime classDate;
+
+  AvailableTutorSlot({
+    required this.day,
+    required this.time,
+    required this.classDate,
+  });
+
+  factory AvailableTutorSlot.fromJson(Map<String, dynamic> json) {
+    final rawDate =
+        json["classDate"] ?? json["class_date"];
+
+    final dateText = rawDate.toString();
+
+    // Extract the date portion to avoid timezone shifting.
+    final dateOnly = dateText.length >= 10
+        ? dateText.substring(0, 10)
+        : dateText;
+
+    return AvailableTutorSlot(
+      day: (json["day"] ?? "").toString(),
+      time: (json["time"] ?? "").toString(),
+      classDate: DateTime.parse(dateOnly),
+    );
+  }
+}
+
+// ============================================================
+// TUTOR ALL CLASSES SCREEN
+// ============================================================
 
 class TutorAllClasses extends StatefulWidget {
   const TutorAllClasses({super.key});
@@ -60,50 +118,220 @@ class TutorAllClasses extends StatefulWidget {
 }
 
 class _TutorAllClassesState extends State<TutorAllClasses> {
+  // ============================================================
+  // COLORS
+  // ============================================================
+
+  final Color primaryColor = const Color(0xFF1E8E7E);
+  final Color darkPrimary = const Color(0xFF176B61);
+  final Color backgroundColor = const Color(0xFFF4F7F8);
+  final Color textColor = const Color(0xFF263238);
+  final Color secondaryText = const Color(0xFF849198);
+
+  final GlobalKey<ScaffoldState> scaffoldKey =
+      GlobalKey<ScaffoldState>();
+
+  // ============================================================
+  // STATE
+  // ============================================================
+
   bool loading = true;
 
   List<TutorClassModel> classes = [];
 
-  final GlobalKey<ScaffoldState> scaffoldKey = GlobalKey<ScaffoldState>();
-
-  void openDrawer() {
-    scaffoldKey.currentState?.openDrawer();
-  }
-
-  void _goBack() {
-    if (Navigator.canPop(context)) {
-      Navigator.pop(context);
-    } else {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => TutorHome()),
-      );
-    }
-  }
+  final Set<int> processingIds = {};
 
   @override
   void initState() {
     super.initState();
     fetchClasses();
   }
-  // FETCH ALL CLASSES
- 
-  Future<void> fetchClasses() async {
-    try {
-      if (mounted) {
-        setState(() {
-          loading = true;
-        });
-      }
 
-      final response = await ApiClient.get("/api/Tutor/all-classes");
-      debugPrint("ALL CLASSES STATUS : ${response.statusCode}");
-      debugPrint("ALL CLASSES BODY : ${response.body}");
+  // ============================================================
+  // DRAWER
+  // ============================================================
+
+  void openDrawer() {
+    scaffoldKey.currentState?.openDrawer();
+  }
+
+  // ============================================================
+  // BACK NAVIGATION
+  // ============================================================
+
+  void goBack() {
+    if (Navigator.canPop(context)) {
+      Navigator.pop(context);
+    } else {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => TutorHome(),
+        ),
+      );
+    }
+  }
+
+  // ============================================================
+  // DATE HELPERS
+  // ============================================================
+
+  DateTime? parseClassDate(String? value) {
+    if (value == null || value.isEmpty || value == "null") {
+      return null;
+    }
+
+    try {
+      final dateText = value.length >= 10
+          ? value.substring(0, 10)
+          : value;
+
+      return DateTime.parse(dateText);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String formatDate(String? value) {
+    final date = parseClassDate(value);
+
+    if (date == null) {
+      return "Date not available";
+    }
+
+    return formatDateTime(date);
+  }
+
+  String formatDateTime(DateTime date) {
+    const months = [
+      "January",
+      "February",
+      "March",
+      "April",
+      "May",
+      "June",
+      "July",
+      "August",
+      "September",
+      "October",
+      "November",
+      "December",
+    ];
+
+    return "${date.day} ${months[date.month - 1]} ${date.year}";
+  }
+
+  String getDayName(TutorClassModel item) {
+    final date = parseClassDate(item.classDate);
+
+    if (date != null) {
+      return _dayName(date);
+    }
+
+    if (item.day.isNotEmpty) {
+      return item.day;
+    }
+
+    return "Day not available";
+  }
+
+  String _dayName(DateTime date) {
+    const days = [
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+      "Saturday",
+      "Sunday",
+    ];
+
+    return days[date.weekday - 1];
+  }
+
+  String getInitials(String name) {
+    if (name.trim().isEmpty) return "S";
+
+    final parts = name.trim().split(RegExp(r'\s+'));
+
+    if (parts.length == 1) {
+      return parts.first[0].toUpperCase();
+    }
+
+    return "${parts.first[0]}${parts.last[0]}".toUpperCase();
+  }
+
+  // ============================================================
+  // RESPONSE HELPER
+  // ============================================================
+
+  dynamic decodeResponse(String body) {
+    if (body.trim().isEmpty) return {};
+
+    try {
+      return jsonDecode(body);
+    } catch (_) {
+      return body;
+    }
+  }
+
+  String responseMessage(dynamic decoded, String fallback) {
+    if (decoded is Map) {
+      final message = decoded["message"] ??
+          decoded["Message"] ??
+          decoded["error"];
+
+      if (message != null && message.toString().trim().isNotEmpty) {
+        return message.toString();
+      }
+    }
+
+    return fallback;
+  }
+
+  // ============================================================
+  // FETCH ALL CLASSES
+  // ============================================================
+
+  Future<void> fetchClasses() async {
+    if (!mounted) return;
+
+    setState(() {
+      loading = true;
+    });
+
+    try {
+      final response =
+          await ApiClient.get("/api/Tutor/all-classes");
+
+      debugPrint("ALL CLASSES STATUS: ${response.statusCode}");
+      debugPrint("ALL CLASSES BODY: ${response.body}");
+
       if (response.statusCode == 200) {
-        final json = jsonDecode(utf8.decode(response.bodyBytes));
-        final List data = json["data"] ?? [];
-        classes = data.map((e) => TutorClassModel.fromJson(e)).toList();
-        if (mounted) setState(() {});
+        final decoded =
+            jsonDecode(utf8.decode(response.bodyBytes));
+
+        List data = [];
+
+        if (decoded is Map && decoded["data"] is List) {
+          data = decoded["data"];
+        } else if (decoded is List) {
+          data = decoded;
+        }
+
+        final result = data
+            .map(
+              (e) => TutorClassModel.fromJson(
+                Map<String, dynamic>.from(e),
+              ),
+            )
+            .toList();
+
+        if (mounted) {
+          setState(() {
+            classes = result;
+          });
+        }
       } else {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -117,10 +345,13 @@ class _TutorAllClassesState extends State<TutorAllClasses> {
         }
       }
     } catch (e) {
-      debugPrint("ALL CLASSES ERROR : $e");
+      debugPrint("ALL CLASSES ERROR: $e");
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Error : $e")),
+          SnackBar(
+            content: Text("Error loading classes: $e"),
+          ),
         );
       }
     } finally {
@@ -131,379 +362,110 @@ class _TutorAllClassesState extends State<TutorAllClasses> {
       }
     }
   }
-  // COMPLETE CLASS
 
-  Future<void> completeClass(TutorClassModel item) async {
-    try {
-      final response = await ApiClient.put(
-        "/api/Tutor/complete-class/${item.requestId}",
-        {},
-      );
+  // ============================================================
+  // PROCESSING STATE
+  // ============================================================
 
-      debugPrint("COMPLETE CLASS : ${response.body}");
+  void setProcessing(int requestId, bool value) {
+    if (!mounted) return;
 
-      if (response.statusCode == 200) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("Class marked as complete")),
-          );
-        }
-        fetchClasses();
+    setState(() {
+      if (value) {
+        processingIds.add(requestId);
       } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                ApiClient.messageFromBody(response.body) ??
-                    "Unable to complete class",
-              ),
-            ),
-          );
-        }
+        processingIds.remove(requestId);
       }
-    } catch (e) {
-      debugPrint("COMPLETE CLASS ERROR : $e");
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Error : $e")),
-        );
-      }
-    }
+    });
   }
 
+  // ============================================================
   // CANCEL CLASS
+  // ============================================================
 
   Future<void> cancelClass(TutorClassModel item) async {
+    setProcessing(item.requestId, true);
+
     try {
       final response = await ApiClient.put(
         "/api/Tutor/cancel-class/${item.requestId}",
         {},
       );
-      debugPrint("CANCEL CLASS : ${response.body}");
+
+      debugPrint("CANCEL CLASS: ${response.body}");
+
+      if (!mounted) return;
+
       if (response.statusCode == 200) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("Class cancelled successfully")),
-          );
-        }
-        fetchClasses();
-      } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                ApiClient.messageFromBody(response.body) ??
-                    "Unable to cancel class",
-              ),
-            ),
-          );
-        }
-      }
-    } catch (e) {
-      debugPrint("CANCEL CLASS ERROR : $e");
-      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Error : $e")),
+          const SnackBar(
+            content: Text("Class cancelled successfully"),
+            backgroundColor: Color(0xFFE05252),
+          ),
+        );
+
+        await fetchClasses();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              ApiClient.messageFromBody(response.body) ??
+                  "Unable to cancel class",
+            ),
+          ),
         );
       }
-    }
-  }
-
-  // RESCHEDULE (AUTO)
-
-  Future<void> rescheduleClass(TutorClassModel item) async {
-    await autoSchedule(
-      item: item,
-      endpoint: "/api/Tutor/reschedule",
-      requestType: "Reschedule",
-    );
-  }
-
-  // PRESCHEDULE (AUTO)
- 
-
-  Future<void> prescheduleClass(TutorClassModel item) async {
-    await autoSchedule(
-      item: item,
-      endpoint: "/api/Tutor/preschedule",
-      requestType: "Preschedule",
-    );
-  }
-
-  Future<void> autoSchedule({
-    required TutorClassModel item,
-    required String endpoint,
-    required String requestType,
-  }) async {
-    try {
-      setState(() {
-        loading = true;
-      });
-
-      final response = await ApiClient.post(endpoint, {
-        "requestId": item.requestId,
-      });
-
-      debugPrint("AUTO SCHEDULE : ${response.body}");
-
-      if (response.statusCode == 200) {
-        final json = jsonDecode(utf8.decode(response.bodyBytes));
-        final bool autoScheduled = json["autoScheduled"] ?? false;
-        final bool manualRequired = json["manualRequired"] ?? false;
-
-        if (autoScheduled) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  json["message"] ?? "Class $requestType successful",
-                ),
-              ),
-            );
-          }
-          fetchClasses();
-        } else if (manualRequired) {
-          if (mounted) {
-            setState(() {
-              loading = false;
-            });
-            openManualScheduleDialog(item, requestType);
-          }
-        }
-      } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                ApiClient.messageFromBody(response.body) ??
-                    "Unable to $requestType class",
-              ),
-            ),
-          );
-        }
-      }
     } catch (e) {
-      debugPrint("AUTO SCHEDULE ERROR : $e");
+      debugPrint("CANCEL CLASS ERROR: $e");
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Error : $e")),
+          SnackBar(content: Text("Error: $e")),
         );
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          loading = false;
-        });
-      }
+      setProcessing(item.requestId, false);
     }
   }
 
-  // MANUAL SCHEDULE
- 
-  Future<void> manualSchedule({
-    required TutorClassModel item,
-    required String requestType,
-    required String day,
-    required String time,
-    required DateTime date,
-  }) async {
-    try {
-      final response = await ApiClient.post(
-        "/api/Tutor/manual-schedule",
-        {
-          "requestId": item.requestId,
-          "day": day,
-          "time": time,
-          "classDate": date.toIso8601String(),
-          "requestType": requestType,
-        },
-      );
-
-      debugPrint("MANUAL SCHEDULE : ${response.body}");
-
-      if (response.statusCode == 200) {
-        if (mounted) {
-          Navigator.pop(context);
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text("Schedule request sent to student successfully"),
-            ),
-          );
-        }
-        fetchClasses();
-      } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                ApiClient.messageFromBody(response.body) ??
-                    "Unable to submit schedule request",
-              ),
-            ),
-          );
-        }
-      }
-    } catch (e) {
-      debugPrint("MANUAL SCHEDULE ERROR : $e");
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Error : $e")),
-        );
-      }
-    }
-  }
-
-  void openManualScheduleDialog(TutorClassModel item, String requestType) {
-    final days = [
-      "Monday", "Tuesday", "Wednesday",
-      "Thursday", "Friday", "Saturday", "Sunday",
-    ];
-
-    String selectedDay = days.first;
-    TimeOfDay selectedTime = TimeOfDay.now();
-    DateTime selectedDate = DateTime.now();
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-              title: const Text("No common slot found"),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      "Please pick a day, date and time to send a manual request to the student.",
-                      style: TextStyle(fontSize: 14, color: Colors.grey),
-                    ),
-                    const SizedBox(height: 20),
-
-                    const Text("Day", style: TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 6),
-                    DropdownButtonFormField<String>(
-                      value: selectedDay,
-                      decoration: const InputDecoration(
-                        border: OutlineInputBorder(),
-                        contentPadding: EdgeInsets.symmetric(horizontal: 12),
-                      ),
-                      items: days
-                          .map((d) => DropdownMenuItem(value: d, child: Text(d)))
-                          .toList(),
-                      onChanged: (value) {
-                        setDialogState(() {
-                          selectedDay = value!;
-                        });
-                      },
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    const Text("Date", style: TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 6),
-                    InkWell(
-                      onTap: () async {
-                        final picked = await showDatePicker(
-                          context: context,
-                          initialDate: selectedDate,
-                          firstDate: DateTime.now(),
-                          lastDate: DateTime.now().add(const Duration(days: 365)),
-                        );
-                        if (picked != null) {
-                          setDialogState(() {
-                            selectedDate = picked;
-                          });
-                        }
-                      },
-                      child: InputDecorator(
-                        decoration: const InputDecoration(
-                          border: OutlineInputBorder(),
-                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                        ),
-                        child: Text(
-                          "${selectedDate.year}-${selectedDate.month.toString().padLeft(2, '0')}-${selectedDate.day.toString().padLeft(2, '0')}",
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    const Text("Time", style: TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 6),
-                    InkWell(
-                      onTap: () async {
-                        final picked = await showTimePicker(
-                          context: context,
-                          initialTime: selectedTime,
-                        );
-                        if (picked != null) {
-                          setDialogState(() {
-                            selectedTime = picked;
-                          });
-                        }
-                      },
-                      child: InputDecorator(
-                        decoration: const InputDecoration(
-                          border: OutlineInputBorder(),
-                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                        ),
-                        child: Text(selectedTime.format(context)),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text("Cancel"),
-                ),
-                ElevatedButton(
-                  onPressed: () {
-                    manualSchedule(
-                      item: item,
-                      requestType: requestType,
-                      day: selectedDay,
-                      time: selectedTime.format(context),
-                      date: selectedDate,
-                    );
-                  },
-                  child: const Text("Send Request"),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
+  // ============================================================
+  // CONFIRM CANCEL
+  // ============================================================
 
   void confirmCancel(TutorClassModel item) {
     showDialog(
       context: context,
-      builder: (_) {
+      builder: (dialogContext) {
         return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          title: const Text("Cancel Class"),
-          content: const Text("Are you sure you want to cancel this class?"),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: const Text(
+            "Cancel Class?",
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: const Text(
+            "Are you sure you want to cancel this class?",
+          ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text("No"),
+              onPressed: () {
+                Navigator.pop(dialogContext);
+              },
+              child: const Text("Keep Class"),
             ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFE05252),
+                foregroundColor: Colors.white,
+              ),
               onPressed: () {
-                Navigator.pop(context);
+                Navigator.pop(dialogContext);
                 cancelClass(item);
               },
-              child: const Text("Yes, Cancel", style: TextStyle(color: Colors.white)),
+              child: const Text("Yes, Cancel"),
             ),
           ],
         );
@@ -511,94 +473,725 @@ class _TutorAllClassesState extends State<TutorAllClasses> {
     );
   }
 
-  void confirmComplete(TutorClassModel item) {
-    showDialog(
-      context: context,
-      builder: (_) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          title: const Text("Complete Class"),
-          content: const Text("Mark this class as completed?"),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text("Cancel"),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(context);
-                completeClass(item);
-              },
-              child: const Text("Complete"),
-            ),
-          ],
-        );
-      },
+  // ============================================================
+  // RE-SCHEDULE
+  // ============================================================
+
+  Future<void> rescheduleClass(TutorClassModel item) async {
+    await openAvailableSlots(
+      item: item,
+      requestType: "Reschedule",
     );
   }
 
-  // UI
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      key: scaffoldKey,
-      drawer: const TutorDrawer(),
-      backgroundColor: const Color(0xffF3F5FB),
-      body: SafeArea(
-        child: Column(
-          children: [
-            //================ HEADER =================
-            Container(
-              color: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 15),
-              child: Row(
-                children: [
-                  // ✅ FIXED BACK BUTTON
-                  IconButton(
-                    onPressed: _goBack,
-                    icon: const Icon(Icons.arrow_back, size: 30),
-                  ),
-                  const Spacer(),
-                  const Text(
-                    "All Classes",
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xff16897F),
+  // ============================================================
+  // PRE-SCHEDULE
+  // ============================================================
+
+  Future<void> prescheduleClass(TutorClassModel item) async {
+    await openAvailableSlots(
+      item: item,
+      requestType: "Preschedule",
+    );
+  }
+
+  // ============================================================
+  // GET AVAILABLE SLOTS FROM BACKEND
+  // GET:
+  // /api/Tutor/available-slots/{requestId}/{requestType}
+  // ============================================================
+
+  Future<List<AvailableTutorSlot>> fetchAvailableSlots({
+    required int requestId,
+    required String requestType,
+  }) async {
+    final endpoint =
+        "/api/Tutor/available-slots/$requestId/$requestType";
+
+    debugPrint("AVAILABLE SLOTS URL: $endpoint");
+
+    final response = await ApiClient.get(endpoint);
+
+    debugPrint("AVAILABLE SLOTS STATUS: ${response.statusCode}");
+    debugPrint("AVAILABLE SLOTS BODY: ${response.body}");
+
+    final decoded = decodeResponse(
+      utf8.decode(response.bodyBytes),
+    );
+
+    if (response.statusCode != 200) {
+      throw Exception(
+        responseMessage(
+          decoded,
+          "Unable to get available slots.",
+        ),
+      );
+    }
+
+    if (decoded is! Map) {
+      throw Exception("Invalid available slots response.");
+    }
+
+    final slotsData = decoded["availableSlots"] ??
+        decoded["available_slots"];
+
+    if (slotsData is! List) {
+      return [];
+    }
+
+    return slotsData
+        .map(
+          (e) => AvailableTutorSlot.fromJson(
+            Map<String, dynamic>.from(e),
+          ),
+        )
+        .toList();
+  }
+
+  // ============================================================
+  // OPEN AVAILABLE SLOT BOTTOM SHEET
+  // ============================================================
+
+  
+  // ============================================================
+  // OPEN AVAILABLE SLOT BOTTOM SHEET - FIXED
+  // ============================================================
+
+  Future<void> openAvailableSlots({
+    required TutorClassModel item,
+    required String requestType,
+  }) async {
+    if (processingIds.contains(item.requestId)) return;
+
+    setProcessing(item.requestId, true);
+
+    try {
+      final future = fetchAvailableSlots(
+        requestId: item.requestId,
+        requestType: requestType,
+      );
+
+      if (!mounted) return;
+
+      // IMPORTANT:
+      // Keep these variables OUTSIDE StatefulBuilder.
+      // Otherwise, they reset whenever the sheet rebuilds.
+
+      AvailableTutorSlot? selectedSlot;
+      bool submitting = false;
+
+      await showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (sheetContext) {
+          return StatefulBuilder(
+            builder: (sheetContext, setSheetState) {
+              return FutureBuilder<List<AvailableTutorSlot>>(
+                future: future,
+                builder: (context, snapshot) {
+                  final isReschedule =
+                      requestType.toLowerCase() == "reschedule";
+
+                  final Color actionColor = isReschedule
+                      ? const Color(0xFF3979D6)
+                      : const Color(0xFF8956C9);
+
+                  return Container(
+                    height: MediaQuery.of(context).size.height * .78,
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(28),
+                      ),
                     ),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    onPressed: openDrawer,
-                    icon: const Icon(Icons.menu, size: 30),
-                  ),
-                ],
-              ),
-            ),
+                    child: Column(
+                      children: [
+                        const SizedBox(height: 12),
 
-            Expanded(
-              child: loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : classes.isEmpty
-                      ? const Center(
-                          child: Text(
-                            "No Classes Found",
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
+                        // DRAG HANDLE
+
+                        Container(
+                          height: 5,
+                          width: 45,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFDDE4E5),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                        ),
+
+                        // HEADER
+
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            22,
+                            22,
+                            18,
+                            18,
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                height: 48,
+                                width: 48,
+                                decoration: BoxDecoration(
+                                  color: actionColor.withOpacity(.10),
+                                  borderRadius: BorderRadius.circular(15),
+                                ),
+                                child: Icon(
+                                  isReschedule
+                                      ? Icons.event_repeat_rounded
+                                      : Icons.schedule_rounded,
+                                  color: actionColor,
+                                  size: 25,
+                                ),
+                              ),
+
+                              const SizedBox(width: 13),
+
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      isReschedule
+                                          ? "Re-Schedule Class"
+                                          : "Pre-Schedule Class",
+                                      style: TextStyle(
+                                        color: textColor,
+                                        fontSize: 19,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 5),
+                                    Text(
+                                      "Select an available date and time",
+                                      style: TextStyle(
+                                        color: secondaryText,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+
+                              IconButton(
+                                onPressed: () {
+                                  Navigator.pop(sheetContext);
+                                },
+                                icon: const Icon(Icons.close_rounded),
+                                color: secondaryText,
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        const Divider(
+                          height: 1,
+                          color: Color(0xFFEDF0F1),
+                        ),
+
+                        // ORIGINAL CLASS INFORMATION
+
+                        Padding(
+                          padding: const EdgeInsets.all(18),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(15),
+                            decoration: BoxDecoration(
+                              color: backgroundColor,
+                              borderRadius: BorderRadius.circular(15),
+                              border: Border.all(
+                                color: const Color(0xFFE8EEEE),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment:
+                                  CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  "ORIGINAL CLASS",
+                                  style: TextStyle(
+                                    color: secondaryText,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 1,
+                                  ),
+                                ),
+
+                                const SizedBox(height: 11),
+
+                                Text(
+                                  item.courseName,
+                                  style: TextStyle(
+                                    color: textColor,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+
+                                const SizedBox(height: 8),
+
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.calendar_month_rounded,
+                                      size: 15,
+                                      color: Color(0xFF849198),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        formatDate(item.classDate),
+                                        style: TextStyle(
+                                          color: secondaryText,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ),
+                                    const Icon(
+                                      Icons.access_time_rounded,
+                                      size: 15,
+                                      color: Color(0xFF849198),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      item.time,
+                                      style: TextStyle(
+                                        color: textColor,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
-                        )
-                      : RefreshIndicator(
-                          onRefresh: fetchClasses,
-                          child: ListView.builder(
-                            padding: const EdgeInsets.all(16),
-                            itemCount: classes.length,
-                            itemBuilder: (context, index) {
-                              return classCard(classes[index]);
+                        ),
+
+                        // AVAILABLE SLOTS TITLE
+
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 22,
+                          ),
+                          child: Row(
+                            children: [
+                              Text(
+                                "AVAILABLE SLOTS",
+                                style: TextStyle(
+                                  color: textColor,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: 1,
+                                ),
+                              ),
+
+                              const Spacer(),
+
+                              if (snapshot.hasData)
+                                Text(
+                                  "${snapshot.data!.length} slots found",
+                                  style: TextStyle(
+                                    color: secondaryText,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        // AVAILABLE SLOT LIST
+
+                        Expanded(
+                          child: Builder(
+                            builder: (context) {
+                              if (snapshot.connectionState ==
+                                  ConnectionState.waiting) {
+                                return Center(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      CircularProgressIndicator(
+                                        color: primaryColor,
+                                      ),
+                                      const SizedBox(height: 14),
+                                      Text(
+                                        "Finding available slots...",
+                                        style: TextStyle(
+                                          color: secondaryText,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }
+
+                              if (snapshot.hasError) {
+                                return _slotEmptyState(
+                                  icon: Icons.error_outline_rounded,
+                                  title: "Unable to load slots",
+                                  message: snapshot.error
+                                      .toString()
+                                      .replaceFirst(
+                                        "Exception: ",
+                                        "",
+                                      ),
+                                );
+                              }
+
+                              final slots = snapshot.data ?? [];
+
+                              if (slots.isEmpty) {
+                                return _slotEmptyState(
+                                  icon: Icons.event_busy_rounded,
+                                  title: "No Available Slots",
+                                  message: isReschedule
+                                      ? "No future common slots are available for this class."
+                                      : "No previous common slots are available for this class.",
+                                );
+                              }
+
+                              return ListView.separated(
+                                padding: const EdgeInsets.fromLTRB(
+                                  18,
+                                  0,
+                                  18,
+                                  15,
+                                ),
+                                itemCount: slots.length,
+                                separatorBuilder: (_, __) =>
+                                    const SizedBox(height: 10),
+                                itemBuilder: (context, index) {
+                                  final slot = slots[index];
+
+                                  // Compare selected slot using
+                                  // date + time.
+
+                                  final isSelected =
+                                      selectedSlot != null &&
+                                      selectedSlot!.classDate.year ==
+                                          slot.classDate.year &&
+                                      selectedSlot!.classDate.month ==
+                                          slot.classDate.month &&
+                                      selectedSlot!.classDate.day ==
+                                          slot.classDate.day &&
+                                      selectedSlot!.time ==
+                                          slot.time;
+
+                                  return Material(
+                                    color: Colors.transparent,
+                                    child: InkWell(
+                                      borderRadius:
+                                          BorderRadius.circular(16),
+
+                                      // SLOT SELECTION FIX
+
+                                      onTap: submitting
+                                          ? null
+                                          : () {
+                                              setSheetState(() {
+                                                selectedSlot = slot;
+                                              });
+
+                                              debugPrint(
+                                                "SELECTED SLOT: "
+                                                "${slot.day} "
+                                                "${slot.classDate} "
+                                                "${slot.time}",
+                                              );
+                                            },
+
+                                      child: AnimatedContainer(
+                                        duration: const Duration(
+                                          milliseconds: 180,
+                                        ),
+                                        padding: const EdgeInsets.all(15),
+                                        decoration: BoxDecoration(
+                                          color: isSelected
+                                              ? actionColor.withOpacity(.07)
+                                              : Colors.white,
+                                          borderRadius:
+                                              BorderRadius.circular(16),
+                                          border: Border.all(
+                                            color: isSelected
+                                                ? actionColor
+                                                : const Color(0xFFE5EBEC),
+                                            width: isSelected ? 1.6 : 1,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Container(
+                                              height: 46,
+                                              width: 46,
+                                              decoration: BoxDecoration(
+                                                color: isSelected
+                                                    ? actionColor
+                                                        .withOpacity(.13)
+                                                    : backgroundColor,
+                                                borderRadius:
+                                                    BorderRadius.circular(13),
+                                              ),
+                                              child: Icon(
+                                                Icons.calendar_month_rounded,
+                                                color: actionColor,
+                                                size: 23,
+                                              ),
+                                            ),
+
+                                            const SizedBox(width: 13),
+
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    slot.day,
+                                                    style: TextStyle(
+                                                      color: textColor,
+                                                      fontSize: 14,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                    ),
+                                                  ),
+
+                                                  const SizedBox(height: 5),
+
+                                                  Text(
+                                                    formatDateTime(
+                                                      slot.classDate,
+                                                    ),
+                                                    style: TextStyle(
+                                                      color: secondaryText,
+                                                      fontSize: 12,
+                                                    ),
+                                                  ),
+
+                                                  const SizedBox(height: 5),
+
+                                                  Row(
+                                                    children: [
+                                                      Icon(
+                                                        Icons.access_time_rounded,
+                                                        color: actionColor,
+                                                        size: 14,
+                                                      ),
+                                                      const SizedBox(width: 5),
+                                                      Text(
+                                                        slot.time,
+                                                        style: TextStyle(
+                                                          color: textColor,
+                                                          fontSize: 12,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+
+                                            Icon(
+                                              isSelected
+                                                  ? Icons.check_circle_rounded
+                                                  : Icons.radio_button_unchecked,
+                                              color: isSelected
+                                                  ? actionColor
+                                                  : const Color(0xFFCBD3D5),
+                                              size: 23,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              );
                             },
                           ),
                         ),
+
+                        // SUBMIT BUTTON
+
+                        Container(
+                          padding: EdgeInsets.fromLTRB(
+                            20,
+                            14,
+                            20,
+                            MediaQuery.of(context).viewInsets.bottom + 20,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(.05),
+                                blurRadius: 15,
+                                offset: const Offset(0, -4),
+                              ),
+                            ],
+                          ),
+                          child: SizedBox(
+                            width: double.infinity,
+                            height: 52,
+                            child: ElevatedButton(
+                              // Button becomes enabled only
+                              // after selecting a slot.
+
+                              onPressed: selectedSlot == null ||
+                                      submitting ||
+                                      !snapshot.hasData
+                                  ? null
+                                  : () async {
+                                      final slotToSubmit = selectedSlot!;
+
+                                      setSheetState(() {
+                                        submitting = true;
+                                      });
+
+                                      final success =
+                                          await submitAvailableSlot(
+                                        item: item,
+                                        requestType: requestType,
+                                        slot: slotToSubmit,
+                                        sheetContext: sheetContext,
+                                      );
+
+                                      if (!success &&
+                                          sheetContext.mounted) {
+                                        setSheetState(() {
+                                          submitting = false;
+                                        });
+                                      }
+                                    },
+
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: actionColor,
+                                disabledBackgroundColor:
+                                    actionColor.withOpacity(.35),
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+
+                              child: submitting
+                                  ? const SizedBox(
+                                      height: 21,
+                                      width: 21,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.3,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        const Icon(
+                                          Icons.send_rounded,
+                                          size: 18,
+                                        ),
+                                        const SizedBox(width: 9),
+                                        Text(
+                                          isReschedule
+                                              ? "Send Re-Schedule Request"
+                                              : "Send Pre-Schedule Request",
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+    } catch (e) {
+      debugPrint("OPEN AVAILABLE SLOTS ERROR: $e");
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text("Unable to open available slots: $e"),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setProcessing(item.requestId, false);
+      }
+    }
+  }
+
+
+  // ============================================================
+  // EMPTY / ERROR SLOT STATE
+  // ============================================================
+
+  Widget _slotEmptyState({
+    required IconData icon,
+    required String title,
+    required String message,
+  }) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 35,
+          vertical: 25,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              height: 75,
+              width: 75,
+              decoration: BoxDecoration(
+                color: primaryColor.withOpacity(.09),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                icon,
+                color: primaryColor,
+                size: 34,
+              ),
+            ),
+            const SizedBox(height: 17),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: textColor,
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: secondaryText,
+                fontSize: 12,
+                height: 1.5,
+              ),
             ),
           ],
         ),
@@ -606,35 +1199,637 @@ class _TutorAllClassesState extends State<TutorAllClasses> {
     );
   }
 
-  Color statusColor(String status) {
-    switch (status.toLowerCase()) {
-      case "accepted":
-        return Colors.green;
-      case "complete":
-        return Colors.blue;
-      case "cancelled":
-        return Colors.red;
-      default:
-        return Colors.orange;
+  // ============================================================
+  // POST SELECTED SLOT
+  //
+  // RESCHEDULE:
+  // /api/Tutor/create-reschedule
+  //
+  // PRESCHEDULE:
+  // /api/Tutor/create-preschedule
+  //
+  // BODY:
+  // {
+  //   parentRequestId,
+  //   newClassDate,
+  //   day,
+  //   time
+  // }
+  // ============================================================
+
+  Future<bool> submitAvailableSlot({
+    required TutorClassModel item,
+    required String requestType,
+    required AvailableTutorSlot slot,
+    required BuildContext sheetContext,
+  }) async {
+    try {
+      final isReschedule =
+          requestType.toLowerCase() == "reschedule";
+
+      final endpoint = isReschedule
+          ? "/api/Tutor/create-reschedule"
+          : "/api/Tutor/create-preschedule";
+
+      // Send date at midnight without converting it to UTC.
+      final dateString =
+          "${slot.classDate.year.toString().padLeft(4, '0')}-"
+          "${slot.classDate.month.toString().padLeft(2, '0')}-"
+          "${slot.classDate.day.toString().padLeft(2, '0')}T00:00:00";
+
+      final body = {
+        "parentRequestId": item.requestId,
+        "newClassDate": dateString,
+        "day": slot.day,
+        "time": slot.time,
+      };
+
+      debugPrint("SCHEDULE ENDPOINT: $endpoint");
+      debugPrint("SCHEDULE REQUEST BODY: $body");
+
+      final response = await ApiClient.post(
+        endpoint,
+        body,
+      );
+
+      debugPrint("SCHEDULE STATUS: ${response.statusCode}");
+      debugPrint("SCHEDULE RESPONSE: ${response.body}");
+
+      final decoded = decodeResponse(
+        utf8.decode(response.bodyBytes),
+      );
+
+      if (!mounted) return false;
+
+      if (response.statusCode == 200) {
+        final message = responseMessage(
+          decoded,
+          isReschedule
+              ? "Re-schedule request sent successfully."
+              : "Pre-schedule request sent successfully.",
+        );
+
+        // Close the slot selection sheet.
+        if (sheetContext.mounted) {
+          Navigator.pop(sheetContext);
+        }
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(message),
+            backgroundColor: primaryColor,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+
+        await fetchClasses();
+
+        return true;
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            responseMessage(
+              decoded,
+              "Unable to submit schedule request.",
+            ),
+          ),
+          backgroundColor: const Color(0xFFE05252),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+
+      return false;
+    } catch (e) {
+      debugPrint("SUBMIT SCHEDULE ERROR: $e");
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              "Error submitting schedule request: $e",
+            ),
+            backgroundColor: const Color(0xFFE05252),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+
+      return false;
     }
   }
 
-  Widget classCard(TutorClassModel item) {
-    final bool isLocked =
-        item.status.toLowerCase() == "complete" ||
-        item.status.toLowerCase() == "cancelled";
+  // ============================================================
+  // STATUS COLORS
+  // ============================================================
+
+  Color statusColor(String status) {
+    switch (status.toLowerCase()) {
+      case "accepted":
+        return const Color(0xFF269B69);
+
+      case "complete":
+      case "completed":
+        return const Color(0xFF3979D6);
+
+      case "cancelled":
+        return const Color(0xFFE05252);
+
+      case "pending":
+      case "requestedbytutor":
+      case "requestedbystudent":
+        return const Color(0xFFE69A32);
+
+      default:
+        return const Color(0xFF73818A);
+    }
+  }
+
+  // ============================================================
+  // STATUS BADGE
+  // ============================================================
+
+  Widget statusBadge(String status) {
+    final color = statusColor(status);
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 18),
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 11,
+        vertical: 7,
+      ),
+      decoration: BoxDecoration(
+        color: color.withOpacity(.10),
+        borderRadius: BorderRadius.circular(30),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            height: 7,
+            width: 7,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            status.isEmpty ? "Unknown" : status,
+            style: TextStyle(
+              color: color,
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // SCHEDULE INFORMATION
+  // ============================================================
+
+  Widget scheduleInfo({
+    required IconData icon,
+    required String title,
+    required String value,
+  }) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 9,
+          vertical: 13,
+        ),
+        decoration: BoxDecoration(
+          color: backgroundColor,
+          borderRadius: BorderRadius.circular(13),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  icon,
+                  size: 15,
+                  color: primaryColor,
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: secondaryText,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 9),
+            Text(
+              value,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: textColor,
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                height: 1.4,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // ACTION BUTTON
+  // ============================================================
+
+  Widget actionButton({
+    required String label,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onTap,
+    bool isLoading = false,
+  }) {
+    return Expanded(
+      child: SizedBox(
+        height: 43,
+        child: ElevatedButton(
+          onPressed: isLoading ? null : onTap,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: color,
+            foregroundColor: Colors.white,
+            disabledBackgroundColor: color.withOpacity(.5),
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(11),
+            ),
+          ),
+          child: isLoading
+              ? const SizedBox(
+                  height: 17,
+                  width: 17,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, size: 15),
+                      const SizedBox(width: 4),
+                      Text(
+                        label,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // CLASS CARD
+  // ============================================================
+
+  Widget classCard(TutorClassModel item) {
+    final status = item.status.toLowerCase();
+
+    final bool isLocked =
+        status == "complete" ||
+        status == "completed" ||
+        status == "cancelled";
+
+    final bool isProcessing =
+        processingIds.contains(item.requestId);
+
+    final String dateText = formatDate(item.classDate);
+    final String dayText = getDayName(item);
+
+    final String timeText =
+        item.time.isEmpty ? "Time not available" : item.time;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 17),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(21),
+        border: Border.all(
+          color: const Color(0xFFE9EEEE),
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
+            color: const Color(0xFF263238).withOpacity(.045),
+            blurRadius: 15,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // STUDENT INFORMATION
+
+          Padding(
+            padding: const EdgeInsets.all(17),
+            child: Row(
+              children: [
+                Container(
+                  height: 52,
+                  width: 52,
+                  decoration: BoxDecoration(
+                    color: primaryColor.withOpacity(.10),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Center(
+                    child: Text(
+                      getInitials(item.studentName),
+                      style: TextStyle(
+                        color: primaryColor,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18,
+                      ),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(width: 13),
+
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.studentName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: textColor,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+
+                      const SizedBox(height: 5),
+
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.menu_book_rounded,
+                            color: primaryColor,
+                            size: 15,
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              item.courseName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: secondaryText,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(width: 7),
+
+                statusBadge(item.status),
+              ],
+            ),
+          ),
+
+          const Divider(
+            height: 1,
+            color: Color(0xFFEDF0F1),
+          ),
+
+          // SCHEDULE DETAILS
+
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.calendar_month_rounded,
+                      color: primaryColor,
+                      size: 17,
+                    ),
+                    const SizedBox(width: 7),
+                    Text(
+                      "CLASS SCHEDULE",
+                      style: TextStyle(
+                        color: textColor,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 13),
+
+                Row(
+                  children: [
+                    scheduleInfo(
+                      icon: Icons.event_rounded,
+                      title: "DATE",
+                      value: dateText,
+                    ),
+                    const SizedBox(width: 8),
+                    scheduleInfo(
+                      icon: Icons.today_rounded,
+                      title: "DAY",
+                      value: dayText,
+                    ),
+                    const SizedBox(width: 8),
+                    scheduleInfo(
+                      icon: Icons.access_time_rounded,
+                      title: "TIME",
+                      value: timeText,
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 15),
+
+                // REQUEST TYPE
+
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF4F7F8),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.event_note_rounded,
+                        color: secondaryText,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 8),
+                      const Text(
+                        "Request Type",
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFF849198),
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        item.requestType.isEmpty
+                            ? "Not specified"
+                            : item.requestType,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: textColor,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // ACTION BUTTONS
+
+                if (!isLocked) ...[
+                  const SizedBox(height: 18),
+
+                  Text(
+                    "MANAGE CLASS",
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1,
+                    ),
+                  ),
+
+                  const SizedBox(height: 11),
+
+                  Row(
+                    children: [
+                      actionButton(
+                        label: "Re-Schedule",
+                        icon: Icons.event_repeat_rounded,
+                        color: const Color(0xFF3979D6),
+                        isLoading: isProcessing,
+                        onTap: () => rescheduleClass(item),
+                      ),
+
+                      const SizedBox(width: 9),
+
+                      actionButton(
+                        label: "Pre-Schedule",
+                        icon: Icons.schedule_rounded,
+                        color: const Color(0xFF8956C9),
+                        isLoading: isProcessing,
+                        onTap: () => prescheduleClass(item),
+                      ),
+
+                      const SizedBox(width: 9),
+
+                      actionButton(
+                        label: "Cancel",
+                        icon: Icons.close_rounded,
+                        color: const Color(0xFFE05252),
+                        isLoading: isProcessing,
+                        onTap: () => confirmCancel(item),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // HEADER
+  // ============================================================
+
+  Widget buildHeader() {
+    final now = DateTime.now();
+
+    const months = [
+      "January",
+      "February",
+      "March",
+      "April",
+      "May",
+      "June",
+      "July",
+      "August",
+      "September",
+      "October",
+      "November",
+      "December",
+    ];
+
+    const days = [
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+      "Saturday",
+      "Sunday",
+    ];
+
+    final today =
+        "${days[now.weekday - 1]}, ${now.day} ${months[now.month - 1]} ${now.year}";
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 15, 16, 22),
+      padding: const EdgeInsets.all(21),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            primaryColor,
+            darkPrimary,
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(23),
+        boxShadow: [
+          BoxShadow(
+            color: primaryColor.withOpacity(.20),
+            blurRadius: 16,
+            offset: const Offset(0, 7),
           ),
         ],
       ),
@@ -643,135 +1838,311 @@ class _TutorAllClassesState extends State<TutorAllClasses> {
         children: [
           Row(
             children: [
-              Expanded(
+              const Expanded(
                 child: Text(
-                  item.studentName,
-                  style: const TextStyle(
-                    fontSize: 18,
+                  "All Classes",
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 24,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
               ),
+
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: statusColor(item.status).withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
                 ),
-                child: Text(
-                  item.status,
-                  style: TextStyle(
-                    color: statusColor(item.status),
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                  ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(.16),
+                  borderRadius: BorderRadius.circular(30),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.school_rounded,
+                      color: Colors.white,
+                      size: 16,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      "${classes.length} Classes",
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
-          ),
-
-          const SizedBox(height: 6),
-
-          Text(
-            item.courseName,
-            style: TextStyle(color: Colors.grey.shade700, fontSize: 15),
           ),
 
           const SizedBox(height: 10),
 
-          Wrap(
-            spacing: 16,
-            runSpacing: 6,
-            children: [
-              infoChip(
-                Icons.calendar_today,
-                item.classDate == null || item.classDate == "null"
-                    ? "N/A"
-                    : item.classDate!,
-              ),
-              infoChip(Icons.access_time, item.time),
-              infoChip(Icons.event_note, item.day),
-              infoChip(Icons.label, item.requestType),
-            ],
+          const Text(
+            "Manage your teaching sessions and schedules.",
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 13,
+            ),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 20),
 
-          if (!isLocked)
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 13,
+              vertical: 12,
+            ),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(.13),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Row(
               children: [
-                actionButton(
-                  label: "Complete",
-                  icon: Icons.check_circle,
-                  color: const Color(0xff2DB55D),
-                  onTap: () => confirmComplete(item),
+                const Icon(
+                  Icons.calendar_today_rounded,
+                  size: 17,
+                  color: Colors.white,
                 ),
-                actionButton(
-                  label: "Re-Schedule",
-                  icon: Icons.autorenew,
-                  color: const Color(0xff2F80ED),
-                  onTap: () => rescheduleClass(item),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    today,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
-                actionButton(
-                  label: "Pre-Schedule",
-                  icon: Icons.schedule,
-                  color: const Color(0xff9B51E0),
-                  onTap: () => prescheduleClass(item),
-                ),
-                actionButton(
-                  label: "Cancel",
-                  icon: Icons.cancel,
-                  color: Colors.red,
-                  onTap: () => confirmCancel(item),
+                const Icon(
+                  Icons.event_available_rounded,
+                  size: 18,
+                  color: Colors.white70,
                 ),
               ],
             ),
+          ),
         ],
       ),
     );
   }
 
-  Widget infoChip(IconData icon, String label) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 16, color: Colors.grey.shade600),
-        const SizedBox(width: 4),
-        Text(
-          label,
-          style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+  // ============================================================
+  // EMPTY STATE
+  // ============================================================
+
+  Widget emptyState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 30,
+          vertical: 65,
         ),
-      ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              height: 110,
+              width: 110,
+              decoration: BoxDecoration(
+                color: primaryColor.withOpacity(.09),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.calendar_month_rounded,
+                size: 50,
+                color: primaryColor,
+              ),
+            ),
+
+            const SizedBox(height: 22),
+
+            Text(
+              "No Classes Found",
+              style: TextStyle(
+                color: textColor,
+                fontWeight: FontWeight.bold,
+                fontSize: 21,
+              ),
+            ),
+
+            const SizedBox(height: 9),
+
+            const Text(
+              "You don't have any classes available right now. "
+              "Your scheduled classes will appear here.",
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Color(0xFF87949A),
+                fontSize: 13,
+                height: 1.6,
+              ),
+            ),
+
+            const SizedBox(height: 22),
+
+            OutlinedButton.icon(
+              onPressed: fetchClasses,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text("Refresh"),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: primaryColor,
+                side: BorderSide(color: primaryColor),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 22,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget actionButton({
-    required String label,
-    required IconData icon,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return SizedBox(
-      height: 42,
-      child: ElevatedButton.icon(
-        onPressed: onTap,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: color,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+  // ============================================================
+  // APP BAR
+  // ============================================================
+
+  Widget buildTopBar() {
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.symmetric(
+        horizontal: 9,
+        vertical: 9,
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            onPressed: goBack,
+            icon: const Icon(
+              Icons.arrow_back_ios_new_rounded,
+              size: 20,
+            ),
+            color: textColor,
           ),
-        ),
-        icon: Icon(icon, size: 18, color: Colors.white),
-        label: Text(
-          label,
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
-            fontSize: 13,
+
+          const Expanded(
+            child: Center(
+              child: Text(
+                "House of Tutor",
+                style: TextStyle(
+                  color: Color(0xFF1E8E7E),
+                  fontSize: 19,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
           ),
+
+          IconButton(
+            onPressed: openDrawer,
+            icon: const Icon(
+              Icons.menu_rounded,
+              size: 25,
+            ),
+            color: textColor,
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // BUILD
+  // ============================================================
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      key: scaffoldKey,
+      drawer: const TutorDrawer(),
+      backgroundColor: backgroundColor,
+      body: SafeArea(
+        child: Column(
+          children: [
+            buildTopBar(),
+
+            Expanded(
+              child: loading
+                  ? Center(
+                      child: CircularProgressIndicator(
+                        color: primaryColor,
+                      ),
+                    )
+                  : RefreshIndicator(
+                      color: primaryColor,
+                      onRefresh: fetchClasses,
+                      child: classes.isEmpty
+                          ? ListView(
+                              physics:
+                                  const AlwaysScrollableScrollPhysics(),
+                              children: [
+                                buildHeader(),
+                                emptyState(),
+                              ],
+                            )
+                          : ListView(
+                              physics:
+                                  const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.only(
+                                bottom: 25,
+                              ),
+                              children: [
+                                buildHeader(),
+
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    18,
+                                    0,
+                                    18,
+                                    14,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Text(
+                                        "Your Classes",
+                                        style: TextStyle(
+                                          color: textColor,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 18,
+                                        ),
+                                      ),
+
+                                      const Spacer(),
+
+                                      Text(
+                                        "${classes.length} sessions",
+                                        style: TextStyle(
+                                          color: secondaryText,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+
+                                ...classes.map(
+                                  (item) => Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                    ),
+                                    child: classCard(item),
+                                  ),
+                                ),
+                              ],
+                            ),
+                    ),
+            ),
+          ],
         ),
       ),
     );

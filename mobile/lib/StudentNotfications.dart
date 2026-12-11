@@ -1,40 +1,25 @@
 
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:house_of_tutor/services/api_client.dart';
 
-class StudentNotifications extends StatefulWidget {
-  const StudentNotifications({super.key});
+class StudentNotfications extends StatefulWidget {
+  const StudentNotfications({Key? key}) : super(key: key);
 
   @override
-  State<StudentNotifications> createState() =>
-      _StudentNotificationsState();
+  State<StudentNotfications> createState() =>
+      _StudentNotficationsState();
 }
 
-class _StudentNotificationsState extends State<StudentNotifications> {
-  // =========================================================
-  // COLORS
-  // =========================================================
+class _StudentNotficationsState extends State<StudentNotfications> {
+  bool isLoading = true;
 
-  static const Color primaryColor = Color(0xFF1E8E7E);
-  static const Color backgroundColor = Color(0xFFF4F7F8);
-  static const Color textColor = Color(0xFF263238);
-  static const Color secondaryText = Color(0xFF78909C);
+  List<dynamic> requestList = [];
 
-  // =========================================================
-  // VARIABLES
-  // =========================================================
+  String errorMessage = '';
 
-  bool loading = true;
+  int? processingRequestId;
 
-  List<Map<String, dynamic>> requests = [];
-
-  int notificationCount = 0;
-
-  String? errorMessage;
-
-  final Set<int> busyIds = {};
+  int totalRequests = 0;
 
   @override
   void initState() {
@@ -42,1713 +27,860 @@ class _StudentNotificationsState extends State<StudentNotifications> {
     fetchRequests();
   }
 
-  // =========================================================
-  // GET JSON VALUE
-  // Supports snake_case and PascalCase/camelCase
-  // =========================================================
-
-  dynamic getValue(Map<String, dynamic> item, String key) {
-    if (item.containsKey(key)) return item[key];
-
-    final camelKey = key.replaceAllMapped(
-      RegExp(r'_([a-z])'),
-      (match) => match.group(1)!.toUpperCase(),
-    );
-
-    if (item.containsKey(camelKey)) return item[camelKey];
-
-    final pascalKey =
-        camelKey[0].toUpperCase() + camelKey.substring(1);
-
-    return item[pascalKey];
-  }
-
-  String getText(Map<String, dynamic> item, String key) {
-    final value = getValue(item, key);
-    return value?.toString() ?? '';
-  }
-
-  // =========================================================
-  // GET REQUEST ID
-  // =========================================================
-
-  int getRequestId(Map<String, dynamic> item) {
-    final value = getValue(item, 'request_id');
-
-    if (value is int) return value;
-
-    return int.tryParse(value?.toString() ?? '') ?? -1;
-  }
-
-  // =========================================================
-  // FORMAT DATE
-  // =========================================================
-
-  String formatDate(String value) {
-    if (value.isEmpty) return '';
-
-    final date = DateTime.tryParse(value);
-
-    if (date == null) return value;
-
-    const months = [
-      'Jan', 'Feb', 'Mar', 'Apr',
-      'May', 'Jun', 'Jul', 'Aug',
-      'Sep', 'Oct', 'Nov', 'Dec',
-    ];
-
-    return '${date.day.toString().padLeft(2, '0')} '
-        '${months[date.month - 1]} ${date.year}';
-  }
-
-  // =========================================================
-  // FORMAT TIME
-  // =========================================================
-
-  String formatTime(String value) {
-    if (value.isEmpty) return '';
-
-    final parts = value.split(':');
-
-    if (parts.length < 2) return value;
-
-    final hour = int.tryParse(parts[0]);
-
-    if (hour == null) return value;
-
-    final minute = parts[1];
-
-    final period = hour >= 12 ? 'PM' : 'AM';
-
-    final formattedHour = hour % 12 == 0 ? 12 : hour % 12;
-
-    return '$formattedHour:$minute $period';
-  }
-
-  // =========================================================
-  // FETCH NOTIFICATIONS + BADGE COUNT
-  //
-  // API 1:
-  // GET /api/Student/pre-reschedule-requests
-  //
-  // API 2:
-  // GET /api/Student/notification-badge-count
-  // =========================================================
+  // ============================================================
+  // FETCH RESCHEDULE / PRESCHEDULE REQUESTS
+  // ============================================================
 
   Future<void> fetchRequests() async {
     if (!mounted) return;
 
     setState(() {
-      loading = true;
-      errorMessage = null;
+      isLoading = true;
+      errorMessage = '';
     });
 
     try {
-      // Both APIs are called together.
-      final responses = await Future.wait([
-        ApiClient.get(
-          '/api/Student/pre-reschedule-requests',
-        ),
-        ApiClient.get(
-          '/api/Student/notification-badge-count',
-        ),
-      ]);
-
-      final requestResponse = responses[0];
-      final countResponse = responses[1];
-
-      if (requestResponse.statusCode != 200) {
-        throw Exception(
-          ApiClient.messageFromBody(requestResponse.body) ??
-              'Unable to load notifications',
-        );
-      }
-
-      // ---------------------------------------------
-      // PARSE REQUEST LIST
-      // ---------------------------------------------
-
-      final decoded = jsonDecode(
-        utf8.decode(requestResponse.bodyBytes),
+      final response = await ApiClient.get(
+        '/api/Student/pre-reschedule-requests',
       );
 
-      final List list;
+      if (response.statusCode == 200) {
+        final data = await ApiClient.decodeJson(response);
 
-      if (decoded is List) {
-        list = decoded;
-      } else if (decoded is Map && decoded['data'] is List) {
-        list = decoded['data'];
-      } else {
-        list = [];
-      }
+        // Backend response:
+        // {
+        //   "totalRequests": 2,
+        //   "requests": [...]
+        // }
 
-      final loadedRequests = list
-          .whereType<Map>()
-          .map(
-            (item) => Map<String, dynamic>.from(item),
-          )
-          .toList();
+        if (data is Map) {
+          final requests = data['requests'];
 
-      // ---------------------------------------------
-      // PARSE NOTIFICATION BADGE COUNT
-      // ---------------------------------------------
+          if (!mounted) return;
 
-      int count = loadedRequests.length;
+          setState(() {
+            requestList = requests is List ? requests : [];
 
-      if (countResponse.statusCode == 200) {
-        final countData = jsonDecode(
-          utf8.decode(countResponse.bodyBytes),
-        );
+            totalRequests =
+                int.tryParse(data['totalRequests']?.toString() ?? '') ??
+                requestList.length;
 
-        if (countData is Map) {
-          final value = countData['count'] ??
-              countData['Count'];
+            isLoading = false;
+            errorMessage = '';
+          });
+        } else {
+          if (!mounted) return;
 
-          final parsedCount = int.tryParse(
-            value?.toString() ?? '',
-          );
-
-          if (parsedCount != null) {
-            count = parsedCount;
-          }
+          setState(() {
+            requestList = [];
+            totalRequests = 0;
+            isLoading = false;
+            errorMessage = 'Invalid response received from server.';
+          });
         }
+      } else {
+        final message = ApiClient.messageFromBody(response.body) ??
+            'Failed to load requests: ${response.statusCode}';
+
+        if (!mounted) return;
+
+        setState(() {
+          errorMessage = message;
+          isLoading = false;
+        });
       }
-
-      if (!mounted) return;
-
-      setState(() {
-        requests = loadedRequests;
-        notificationCount = count;
-      });
     } catch (e) {
       if (!mounted) return;
 
       setState(() {
-        errorMessage = e.toString().replaceFirst(
-          'Exception: ',
-          '',
-        );
+        errorMessage = 'An error occurred: $e';
+        isLoading = false;
       });
-    } finally {
-      if (mounted) {
-        setState(() {
-          loading = false;
-        });
-      }
     }
   }
 
-  // =========================================================
-  // SHOW CONFIRMATION DIALOG
-  // =========================================================
-
-  Future<void> showConfirmation(
-    int requestId,
-    String type,
-    bool accept,
-  ) async {
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-
-          title: Text(
-            accept ? 'Accept Request?' : 'Reject Request?',
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
-              color: textColor,
-            ),
-          ),
-
-          content: Text(
-            accept
-                ? 'Are you sure you want to accept this $type request?'
-                : 'Are you sure you want to reject this $type request?',
-          ),
-
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, false);
-              },
-              child: const Text(
-                'Cancel',
-                style: TextStyle(color: secondaryText),
-              ),
-            ),
-
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, true);
-              },
-
-              style: ElevatedButton.styleFrom(
-                backgroundColor:
-                    accept ? primaryColor : Colors.red.shade500,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-
-              child: Text(
-                accept ? 'Yes, Accept' : 'Yes, Reject',
-              ),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (result == true && mounted) {
-      if (accept) {
-        await acceptRequest(requestId, type);
-      } else {
-        await rejectRequest(requestId);
-      }
-    }
-  }
-
-  // =========================================================
+  // ============================================================
   // ACCEPT REQUEST
-  //
-  // Preschedule:
-  // POST /api/Student/accept-preschedule/{requestId}
-  //
-  // Reschedule:
-  // POST /api/Student/accept-reschedule/{requestId}
-  // =========================================================
+  // ============================================================
 
-  Future<void> acceptRequest(
+  Future<void> handleAccept(
     int requestId,
-    String type,
+    String requestType,
   ) async {
-    if (busyIds.contains(requestId)) return;
+    if (processingRequestId != null) return;
+
+    final type = requestType.trim().toLowerCase();
+
+    String endpoint;
+
+    if (type == 'reschedule') {
+      endpoint = '/api/Student/accept-reschedule/$requestId';
+    } else if (type == 'preschedule') {
+      endpoint = '/api/Student/accept-preschedule/$requestId';
+    } else {
+      showMessage(
+        'Invalid request type: $requestType',
+        isError: true,
+      );
+      return;
+    }
 
     setState(() {
-      busyIds.add(requestId);
+      processingRequestId = requestId;
     });
 
     try {
-      final endpoint = type.toLowerCase() == 'preschedule'
-          ? '/api/Student/accept-preschedule/$requestId'
-          : '/api/Student/accept-reschedule/$requestId';
-
       final response = await ApiClient.post(
         endpoint,
-        {},
+        null,
       );
 
       if (!mounted) return;
 
       if (response.statusCode == 200) {
-        setState(() {
-          requests.removeWhere(
-            (item) => getRequestId(item) == requestId,
-          );
-        });
-
         showMessage(
-          'Request accepted successfully!',
-          Colors.green,
+          '$requestType request accepted successfully.',
         );
 
         await fetchRequests();
       } else {
         final message =
             ApiClient.messageFromBody(response.body) ??
-                'Unable to accept request';
+            'Failed to accept request.';
 
-        showMessage(message, Colors.red);
+        showMessage(message, isError: true);
       }
     } catch (e) {
       if (mounted) {
         showMessage(
-          'Network error. Please try again.',
-          Colors.red,
+          'Error accepting request: $e',
+          isError: true,
         );
       }
     } finally {
       if (mounted) {
         setState(() {
-          busyIds.remove(requestId);
+          processingRequestId = null;
         });
       }
     }
   }
 
-  // =========================================================
+  // ============================================================
   // REJECT REQUEST
-  //
-  // POST /api/Student/reject-request/{requestId}
-  // =========================================================
+  // ============================================================
 
-  Future<void> rejectRequest(int requestId) async {
-    if (busyIds.contains(requestId)) return;
+  Future<void> handleReject(int requestId) async {
+    if (processingRequestId != null) return;
 
     setState(() {
-      busyIds.add(requestId);
+      processingRequestId = requestId;
     });
 
     try {
       final response = await ApiClient.post(
         '/api/Student/reject-request/$requestId',
-        {},
+        null,
       );
 
       if (!mounted) return;
 
       if (response.statusCode == 200) {
-        setState(() {
-          requests.removeWhere(
-            (item) => getRequestId(item) == requestId,
-          );
-        });
-
-        showMessage(
-          'Request rejected successfully!',
-          Colors.green,
-        );
+        showMessage('Schedule request rejected successfully.');
 
         await fetchRequests();
       } else {
         final message =
             ApiClient.messageFromBody(response.body) ??
-                'Unable to reject request';
+            'Failed to reject request.';
 
-        showMessage(message, Colors.red);
+        showMessage(message, isError: true);
       }
     } catch (e) {
       if (mounted) {
         showMessage(
-          'Network error. Please try again.',
-          Colors.red,
+          'Error rejecting request: $e',
+          isError: true,
         );
       }
     } finally {
       if (mounted) {
         setState(() {
-          busyIds.remove(requestId);
+          processingRequestId = null;
         });
       }
     }
   }
 
-  // =========================================================
-  // SNACKBAR
-  // =========================================================
+  // ============================================================
+  // SHOW MESSAGE
+  // ============================================================
 
-  void showMessage(String message, Color color) {
+  void showMessage(
+    String message, {
+    bool isError = false,
+  }) {
+    if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: color,
+        backgroundColor: isError ? Colors.red : Colors.green,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
       ),
     );
   }
 
-  // =========================================================
-  // REQUEST TYPE BADGE
-  // =========================================================
+  // ============================================================
+  // FORMAT DATE
+  // ============================================================
 
-  Widget typeBadge(String type) {
-    final isReschedule =
-        type.toLowerCase() == 'reschedule';
+  String formatDate(dynamic value) {
+    if (value == null || value.toString().isEmpty) {
+      return 'Not provided';
+    }
 
-    final color = isReschedule
-        ? const Color(0xFFDC8A25)
-        : const Color(0xFF7554B8);
+    try {
+      final date = DateTime.parse(value.toString());
 
-    final background = isReschedule
-        ? const Color(0xFFFFF3E4)
-        : const Color(0xFFF1EBFF);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: 8,
-      ),
-
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(20),
-      ),
-
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.notifications_active_outlined,
-            color: color,
-            size: 15,
-          ),
-
-          const SizedBox(width: 6),
-
-          Text(
-            isReschedule
-                ? 'Reschedule Request'
-                : 'Preschedule Request',
-
-            style: TextStyle(
-              color: color,
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
-      ),
-    );
+      return '${date.day.toString().padLeft(2, '0')}-'
+          '${date.month.toString().padLeft(2, '0')}-'
+          '${date.year}';
+    } catch (_) {
+      return value.toString();
+    }
   }
 
-  // =========================================================
-  // INFORMATION ROW
-  // =========================================================
+  // ============================================================
+  // BUILD DETAIL ROW
+  // ============================================================
 
-  Widget infoRow(
+  Widget buildDetailRow(
     IconData icon,
     String label,
     String value,
   ) {
-    if (value.isEmpty) return const SizedBox.shrink();
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(
+          icon,
+          size: 17,
+          color: Colors.grey.shade600,
+        ),
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 15),
+        const SizedBox(width: 8),
 
-      child: Row(
-        children: [
-          Container(
-            height: 38,
-            width: 38,
-
-            decoration: BoxDecoration(
-              color: primaryColor.withOpacity(0.08),
-              borderRadius: BorderRadius.circular(10),
-            ),
-
-            child: Icon(
-              icon,
-              color: primaryColor,
-              size: 19,
-            ),
-          ),
-
-          const SizedBox(width: 12),
-
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: secondaryText,
-                  ),
-                ),
-
-                const SizedBox(height: 4),
-
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: textColor,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
+        SizedBox(
+          width: 105,
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12,
+              color: Colors.grey,
+              fontWeight: FontWeight.w500,
             ),
           ),
-        ],
-      ),
+        ),
+
+        Expanded(
+          child: Text(
+            value,
+            style: const TextStyle(
+              fontSize: 13,
+              color: Colors.black87,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
-  // =========================================================
-  // NOTIFICATION CARD
-  // =========================================================
+  // ============================================================
+  // REQUEST CARD
+  // ============================================================
 
-  Widget notificationCard(Map<String, dynamic> item) {
-    final id = getRequestId(item);
+  Widget buildRequestCard(dynamic req) {
+    final requestType =
+        req['request_type']?.toString() ?? 'Request';
 
-    final type = getText(item, 'request_type');
+    final status =
+        req['status']?.toString() ?? 'Unknown';
 
-    final tutor = getText(item, 'tutor_name');
+    final day = req['day']?.toString() ?? '';
 
-    final course = getText(item, 'course_name');
+    final time = req['time']?.toString() ?? '';
 
-    final day = getText(item, 'day');
+    final classDate = formatDate(req['class_date']);
 
-    final date = formatDate(
-      getText(item, 'class_date'),
+    final originalClassDate =
+        formatDate(req['original_class_date']);
+
+    final tutorName =
+        req['tutor_name']?.toString() ?? 'Not provided';
+
+    final courseName =
+        req['course_name']?.toString() ?? 'Not provided';
+
+    final requestDate =
+        formatDate(req['request_date']);
+
+    final requestId = int.tryParse(
+      req['request_id']?.toString() ?? '',
     );
 
-    final time = formatTime(
-      getText(item, 'time'),
-    );
+    final type = requestType.toLowerCase();
 
-    final busy = busyIds.contains(id);
+    final bool isReschedule = type == 'reschedule';
+
+    final bool isPreschedule = type == 'preschedule';
+
+    final bool isProcessing =
+        requestId != null &&
+        processingRequestId == requestId;
+
+    final bool isPending = status == 'RequestedByTutor';
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 17),
+      margin: const EdgeInsets.only(bottom: 16),
+
+      padding: const EdgeInsets.all(16),
 
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(19),
 
-        border: Border.all(
-          color: const Color(0xFFECEFF1),
-        ),
+        borderRadius: BorderRadius.circular(16),
 
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.035),
-            blurRadius: 14,
-            offset: const Offset(0, 5),
+            color: Colors.grey.withOpacity(0.1),
+            spreadRadius: 2,
+            blurRadius: 8,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
 
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+
         children: [
+          // ==================================================
+          // REQUEST TYPE AND STATUS
+          // ==================================================
 
-          // ==========================================
-          // CARD HEADER
-          // ==========================================
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
 
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 13),
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
 
-            child: Row(
+                decoration: BoxDecoration(
+                  color: Colors.teal.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+
+                  children: [
+                    Icon(
+                      isReschedule
+                          ? Icons.update
+                          : Icons.event_available,
+
+                      size: 15,
+
+                      color: Colors.teal,
+                    ),
+
+                    const SizedBox(width: 5),
+
+                    Text(
+                      requestType,
+
+                      style: const TextStyle(
+                        color: Colors.teal,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+
+                decoration: BoxDecoration(
+                  color: Colors.amber.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+
+                  children: [
+                    const Icon(
+                      Icons.circle,
+                      size: 8,
+                      color: Colors.amber,
+                    ),
+
+                    const SizedBox(width: 5),
+
+                    Text(
+                      status,
+
+                      style: const TextStyle(
+                        color: Colors.amber,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 16),
+
+          // ==================================================
+          // NEW CLASS TIME
+          // ==================================================
+
+          const Text(
+            'New Class Schedule',
+
+            style: TextStyle(
+              fontSize: 12,
+              color: Colors.grey,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+
+          const SizedBox(height: 5),
+
+          Text(
+            '$day, $time',
+
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+              color: Colors.black87,
+            ),
+          ),
+
+          const SizedBox(height: 14),
+
+          // ==================================================
+          // REQUEST DETAILS
+          // ==================================================
+
+          Container(
+            padding: const EdgeInsets.all(12),
+
+            decoration: BoxDecoration(
+              color: Colors.grey.shade50,
+              borderRadius: BorderRadius.circular(12),
+            ),
+
+            child: Column(
+              children: [
+                buildDetailRow(
+                  Icons.calendar_today_outlined,
+                  'New Date:',
+                  classDate,
+                ),
+
+                const SizedBox(height: 10),
+
+                buildDetailRow(
+                  Icons.event_busy_outlined,
+                  'Original Date:',
+                  originalClassDate,
+                ),
+
+                const SizedBox(height: 10),
+
+                buildDetailRow(
+                  Icons.person_outline,
+                  'Tutor:',
+                  tutorName,
+                ),
+
+                const SizedBox(height: 10),
+
+                buildDetailRow(
+                  Icons.book_outlined,
+                  'Course:',
+                  courseName,
+                ),
+
+                const SizedBox(height: 10),
+
+                buildDetailRow(
+                  Icons.access_time,
+                  'Request Date:',
+                  requestDate,
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // ==================================================
+          // ACCEPT / REJECT BUTTONS
+          // ==================================================
+
+          if (isPending && requestId != null)
+            Row(
               children: [
                 Expanded(
-                  child: typeBadge(type),
+                  child: ElevatedButton.icon(
+                    onPressed: processingRequestId != null
+                        ? null
+                        : () => handleAccept(
+                              requestId,
+                              requestType,
+                            ),
+
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.teal,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 13,
+                      ),
+                    ),
+
+                    icon: isProcessing
+                        ? const SizedBox(
+                            height: 16,
+                            width: 16,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.check,
+                            size: 17,
+                          ),
+
+                    label: const Text(
+                      'Accept',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
                 ),
 
-                const Icon(
-                  Icons.access_time_rounded,
-                  color: secondaryText,
-                  size: 15,
-                ),
+                const SizedBox(width: 12),
 
-                const SizedBox(width: 5),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: processingRequestId != null
+                        ? null
+                        : () => handleReject(requestId),
 
-                const Text(
-                  'Pending',
-                  style: TextStyle(
-                    color: Color(0xFFE09A2D),
-                    fontWeight: FontWeight.w600,
-                    fontSize: 12,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.redAccent,
+
+                      side: const BorderSide(
+                        color: Colors.redAccent,
+                      ),
+
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 13,
+                      ),
+                    ),
+
+                    icon: const Icon(
+                      Icons.close,
+                      size: 17,
+                    ),
+
+                    label: const Text(
+                      'Reject',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ),
                 ),
               ],
+            )
+          else
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+
+              decoration: BoxDecoration(
+                color: Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(10),
+              ),
+
+              child: const Text(
+                'This request is no longer pending.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.grey,
+                  fontSize: 12,
+                ),
+              ),
             ),
-          ),
-
-          const Divider(
-            height: 1,
-            color: Color(0xFFF0F2F3),
-          ),
-
-          // ==========================================
-          // CARD INFORMATION
-          // ==========================================
-
-          Padding(
-            padding: const EdgeInsets.all(16),
-
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-
-                // Tutor information
-                Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 23,
-
-                      backgroundColor:
-                          primaryColor.withOpacity(0.1),
-
-                      child: const Icon(
-                        Icons.person_outline,
-                        color: primaryColor,
-                        size: 26,
-                      ),
-                    ),
-
-                    const SizedBox(width: 12),
-
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment:
-                            CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Your Tutor',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: secondaryText,
-                            ),
-                          ),
-
-                          const SizedBox(height: 3),
-
-                          Text(
-                            tutor.isEmpty ? 'Tutor' : tutor,
-
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: textColor,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 22),
-
-                infoRow(
-                  Icons.menu_book_outlined,
-                  'Course',
-                  course,
-                ),
-
-                infoRow(
-                  Icons.calendar_view_day_outlined,
-                  'Day',
-                  day,
-                ),
-
-                infoRow(
-                  Icons.calendar_month_outlined,
-                  'Class Date',
-                  date,
-                ),
-
-                infoRow(
-                  Icons.schedule_outlined,
-                  'Class Time',
-                  time,
-                ),
-
-                const SizedBox(height: 5),
-
-                // ==================================
-                // ACTION BUTTONS
-                // ==================================
-
-                Row(
-                  children: [
-
-                    // ACCEPT
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: busy || id < 0
-                            ? null
-                            : () => showConfirmation(
-                                  id,
-                                  type,
-                                  true,
-                                ),
-
-                        icon: busy
-                            ? const SizedBox(
-                                height: 16,
-                                width: 16,
-                                child: CircularProgressIndicator(
-                                  color: Colors.white,
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(
-                                Icons.check_circle_outline,
-                                size: 18,
-                              ),
-
-                        label: const Text('Accept'),
-
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: primaryColor,
-                          foregroundColor: Colors.white,
-                          disabledBackgroundColor:
-                              primaryColor.withOpacity(0.5),
-                          elevation: 0,
-
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 14,
-                          ),
-
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(width: 12),
-
-                    // REJECT
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: busy || id < 0
-                            ? null
-                            : () => showConfirmation(
-                                  id,
-                                  type,
-                                  false,
-                                ),
-
-                        icon: const Icon(
-                          Icons.close_rounded,
-                          size: 18,
-                        ),
-
-                        label: const Text('Reject'),
-
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.red.shade600,
-
-                          side: BorderSide(
-                            color: Colors.red.shade200,
-                          ),
-
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 14,
-                          ),
-
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
         ],
       ),
     );
   }
 
-  // =========================================================
-  // EMPTY STATE
-  // =========================================================
-
-  Widget emptyState() {
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-
-      children: [
-        const SizedBox(height: 100),
-
-        Center(
-          child: Container(
-            height: 115,
-            width: 115,
-
-            decoration: BoxDecoration(
-              color: primaryColor.withOpacity(0.08),
-              shape: BoxShape.circle,
-            ),
-
-            child: const Icon(
-              Icons.notifications_none_rounded,
-              color: primaryColor,
-              size: 65,
-            ),
-          ),
-        ),
-
-        const SizedBox(height: 25),
-
-        const Center(
-          child: Text(
-            'All Caught Up!',
-
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: textColor,
-            ),
-          ),
-        ),
-
-        const SizedBox(height: 10),
-
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 35),
-
-          child: Text(
-            'You have no pending requests from your tutors. New requests will appear here.',
-
-            textAlign: TextAlign.center,
-
-            style: TextStyle(
-              color: secondaryText,
-              fontSize: 14,
-              height: 1.6,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // =========================================================
-  // ERROR STATE
-  // =========================================================
-
-  Widget errorState() {
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-
-      children: [
-        const SizedBox(height: 120),
-
-        const Icon(
-          Icons.cloud_off_outlined,
-          color: Colors.redAccent,
-          size: 65,
-        ),
-
-        const SizedBox(height: 20),
-
-        const Center(
-          child: Text(
-            'Unable to Load Notifications',
-
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
-              color: textColor,
-            ),
-          ),
-        ),
-
-        const SizedBox(height: 10),
-
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 30),
-
-          child: Text(
-            errorMessage ?? 'Please try again.',
-
-            textAlign: TextAlign.center,
-
-            style: const TextStyle(
-              color: secondaryText,
-              fontSize: 13,
-            ),
-          ),
-        ),
-
-        const SizedBox(height: 20),
-
-        Center(
-          child: ElevatedButton.icon(
-            onPressed: fetchRequests,
-            icon: const Icon(Icons.refresh),
-            label: const Text('Try Again'),
-
-            style: ElevatedButton.styleFrom(
-              backgroundColor: primaryColor,
-              foregroundColor: Colors.white,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // =========================================================
-  // MAIN UI
-  // =========================================================
+  // ============================================================
+  // BUILD
+  // ============================================================
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: backgroundColor,
-
-      // ================================================
-      // APP BAR
-      // ================================================
+      backgroundColor: Colors.grey[100],
 
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
-        centerTitle: true,
 
         leading: IconButton(
           icon: const Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: textColor,
-            size: 20,
+            Icons.arrow_back_ios,
+            color: Colors.black87,
           ),
 
-          onPressed: () {
-            Navigator.pop(context);
-          },
+          onPressed: () => Navigator.pop(context),
         ),
 
         title: Row(
           mainAxisSize: MainAxisSize.min,
-          children: [
-            Image.asset(
-              'assets/images/logo.png',
-              height: 37,
-              errorBuilder: (context, error, stackTrace) {
-                return const Icon(
-                  Icons.school_rounded,
-                  color: primaryColor,
-                  size: 32,
-                );
-              },
+
+          children: const [
+            Icon(
+              Icons.school,
+              color: Colors.teal,
             ),
 
-            const SizedBox(width: 9),
+            SizedBox(width: 8),
 
-            const Text(
+            Text(
               'House of Tutor',
 
               style: TextStyle(
-                color: primaryColor,
+                color: Colors.black87,
                 fontWeight: FontWeight.bold,
-                fontSize: 17,
+                fontSize: 16,
               ),
             ),
           ],
         ),
 
+        centerTitle: true,
+
         actions: [
           IconButton(
             onPressed: fetchRequests,
-            tooltip: 'Refresh',
+
             icon: const Icon(
-              Icons.refresh_rounded,
-              color: primaryColor,
+              Icons.refresh,
+              color: Colors.teal,
             ),
           ),
-
-          const SizedBox(width: 5),
         ],
-
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-
-          child: Container(
-            height: 1,
-            color: Colors.grey.shade200,
-          ),
-        ),
       ),
 
-      // ================================================
-      // BODY
-      // ================================================
-
-      body: loading
+      body: isLoading
           ? const Center(
               child: CircularProgressIndicator(
-                color: primaryColor,
+                color: Colors.teal,
               ),
             )
 
-          : Column(
-              children: [
+          : errorMessage.isNotEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
 
-                // ======================================
-                // SUMMARY HEADER
-                // ======================================
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
 
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(20),
-                  color: Colors.white,
-
-                  child: Row(
-                    children: [
-                      Container(
-                        height: 52,
-                        width: 52,
-
-                        decoration: BoxDecoration(
-                          color: primaryColor.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(15),
+                      children: [
+                        const Icon(
+                          Icons.error_outline,
+                          color: Colors.red,
+                          size: 45,
                         ),
 
-                        child: const Icon(
-                          Icons.notifications_active_outlined,
-                          color: primaryColor,
-                          size: 27,
-                        ),
-                      ),
+                        const SizedBox(height: 12),
 
-                      const SizedBox(width: 14),
-
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Your Notifications',
-
-                              style: TextStyle(
-                                color: textColor,
-                                fontSize: 17,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-
-                            const SizedBox(height: 5),
-
-                            Text(
-                              '$notificationCount pending request${notificationCount == 1 ? '' : 's'}',
-
-                              style: const TextStyle(
-                                color: secondaryText,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 15,
-                          vertical: 10,
-                        ),
-
-                        decoration: BoxDecoration(
-                          color: primaryColor,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-
-                        child: Text(
-                          '$notificationCount',
+                        Text(
+                          errorMessage,
 
                           style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
+                            color: Colors.red,
+                            fontSize: 14,
+                          ),
+
+                          textAlign: TextAlign.center,
+                        ),
+
+                        const SizedBox(height: 16),
+
+                        ElevatedButton.icon(
+                          onPressed: fetchRequests,
+
+                          icon: const Icon(Icons.refresh),
+
+                          label: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+
+              : RefreshIndicator(
+                  color: Colors.teal,
+                  onRefresh: fetchRequests,
+
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+
+                      children: [
+                        const Text(
+                          'Schedule Requests',
+
+                          style: TextStyle(
+                            fontSize: 22,
                             fontWeight: FontWeight.bold,
+                            color: Colors.black87,
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
 
-                // ======================================
-                // NOTIFICATION LIST
-                // ======================================
+                        const SizedBox(height: 4),
 
-                Expanded(
-                  child: RefreshIndicator(
-                    color: primaryColor,
-                    onRefresh: fetchRequests,
+                        const Text(
+                          'Review and manage class pre-schedule and reschedule requests.',
 
-                    child: errorMessage != null
-                        ? errorState()
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.grey,
+                          ),
+                        ),
 
-                        : requests.isEmpty
-                            ? emptyState()
+                        const SizedBox(height: 12),
 
-                            : ListView.builder(
-                                physics:
-                                    const AlwaysScrollableScrollPhysics(),
+                        // REQUEST COUNT
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
 
-                                padding: const EdgeInsets.fromLTRB(
-                                  16, 20, 16, 25,
-                                ),
+                          decoration: BoxDecoration(
+                            color: Colors.teal.withOpacity(0.08),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
 
-                                itemCount: requests.length,
-
-                                itemBuilder: (context, index) {
-                                  return notificationCard(
-                                    requests[index],
-                                  );
-                                },
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.notifications_active_outlined,
+                                color: Colors.teal,
+                                size: 18,
                               ),
+
+                              const SizedBox(width: 8),
+
+                              Text(
+                                '$totalRequests Schedule Requests',
+
+                                style: const TextStyle(
+                                  color: Colors.teal,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        const SizedBox(height: 16),
+
+                        Expanded(
+                          child: requestList.isEmpty
+                              ? ListView(
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+
+                                  children: const [
+                                    SizedBox(height: 120),
+
+                                    Icon(
+                                      Icons.event_available,
+                                      size: 55,
+                                      color: Colors.grey,
+                                    ),
+
+                                    SizedBox(height: 12),
+
+                                    Center(
+                                      child: Text(
+                                        'No pending schedule requests found.',
+
+                                        style: TextStyle(
+                                          color: Colors.grey,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                )
+
+                              : ListView.builder(
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+
+                                  itemCount: requestList.length,
+
+                                  itemBuilder: (context, index) {
+                                    return buildRequestCard(
+                                      requestList[index],
+                                    );
+                                  },
+                                ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ],
-            ),
     );
   }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// import 'dart:convert';
-
-// import 'package:flutter/material.dart';
-// import 'package:house_of_tutor/services/api_client.dart';
-
-// class StudentNotifications extends StatefulWidget {
-//   const StudentNotifications({super.key});
-
-//   @override
-//   State<StudentNotifications> createState() =>
-//       _StudentNotificationsState();
-// }
-
-// class _StudentNotificationsState
-//     extends State<StudentNotifications> {
-
-//   bool loading = true;
-
-//   List requests = [];
-
-//   @override
-//   void initState() {
-//     super.initState();
-//     fetchRequests();
-//   }
-
-//   // ================= FETCH =================
-
-//   Future<void> fetchRequests() async {
-
-//     setState(() {
-//       loading = true;
-//     });
-
-//     try {
-
-//       final response = await ApiClient.get(
-//         "/api/Student/pre-reschedule-requests",
-//       );
-
-//       print(response.body);
-
-//       if (response.statusCode == 200) {
-
-//         final data = jsonDecode(
-//           utf8.decode(response.bodyBytes),
-//         );
-
-//         setState(() {
-//           requests = data;
-//         });
-//       }
-
-//     } catch (e) {
-
-//       print(e);
-
-//       ScaffoldMessenger.of(context).showSnackBar(
-//         SnackBar(
-//           content: Text(e.toString()),
-//         ),
-//       );
-//     }
-
-//     setState(() {
-//       loading = false;
-//     });
-//   }
-
-//   // ================= ACCEPT =================
-
-//   Future<void> acceptRequest(
-//     int requestId,
-//     String type,
-//   ) async {
-
-//     try {
-
-//       String endpoint = "";
-
-//       if (type == "Preschedule") {
-
-//         endpoint =
-//             "/api/Student/accept-preschedule/$requestId";
-
-//       } else {
-
-//         endpoint =
-//             "/api/Student/accept-reschedule/$requestId";
-//       }
-
-//       final response =
-//           await ApiClient.post(endpoint, {});
-
-//       print(response.body);
-
-//       if (response.statusCode == 200) {
-
-//         ScaffoldMessenger.of(context)
-//             .showSnackBar(
-
-//           const SnackBar(
-//             content:
-//                 Text("Request Accepted"),
-//           ),
-//         );
-
-//         fetchRequests();
-
-//       } else {
-
-//         ScaffoldMessenger.of(context)
-//             .showSnackBar(
-
-//           const SnackBar(
-//             content:
-//                 Text("Accept Failed"),
-//           ),
-//         );
-//       }
-
-//     } catch (e) {
-
-//       ScaffoldMessenger.of(context)
-//           .showSnackBar(
-//         SnackBar(
-//           content: Text(e.toString()),
-//         ),
-//       );
-//     }
-//   }
-
-//   // ================= REJECT =================
-
-//   Future<void> rejectRequest(
-//     int requestId,
-//   ) async {
-
-//     try {
-
-//       final response = await ApiClient.post(
-//         "/api/Student/reject-request/$requestId",
-//         {},
-//       );
-
-//       print(response.body);
-
-//       if (response.statusCode == 200) {
-
-//         ScaffoldMessenger.of(context)
-//             .showSnackBar(
-
-//           const SnackBar(
-//             content:
-//                 Text("Request Rejected"),
-//           ),
-//         );
-
-//         fetchRequests();
-
-//       } else {
-
-//         ScaffoldMessenger.of(context)
-//             .showSnackBar(
-
-//           const SnackBar(
-//             content:
-//                 Text("Reject Failed"),
-//           ),
-//         );
-//       }
-
-//     } catch (e) {
-
-//       ScaffoldMessenger.of(context)
-//           .showSnackBar(
-
-//         SnackBar(
-//           content: Text(e.toString()),
-//         ),
-//       );
-//     }
-//   }
-
-//   @override
-//   Widget build(BuildContext context) {
-
-//     return Scaffold(
-
-//       backgroundColor:
-//           const Color(0xfff5f5f5),
-
-//       appBar: AppBar(
-
-//         backgroundColor: Colors.white,
-
-//         elevation: 1,
-
-//         leading: IconButton(
-
-//           icon: const Icon(
-//             Icons.arrow_back,
-//             color: Colors.black,
-//           ),
-
-//           onPressed: () {
-//             Navigator.pop(context);
-//           },
-//         ),
-
-//         centerTitle: true,
-
-//         title: Column(
-//           children: [
-
-//             Image.asset(
-//               "assets/images/logo.png",
-//               height: 35,
-//             ),
-
-//             const SizedBox(height: 4),
-
-//             const Text(
-
-//               "House of Tutor",
-
-//               style: TextStyle(
-//                 color: Colors.teal,
-//                 fontWeight: FontWeight.bold,
-//               ),
-//             ),
-//           ],
-//         ),
-//       ),
-
-//       body: loading
-
-//           ? const Center(
-//               child:
-//                   CircularProgressIndicator(),
-//             )
-
-//           : requests.isEmpty
-
-//               ? const Center(
-
-//                   child: Text(
-//                     "No Requests Found",
-//                     style: TextStyle(
-//                       fontSize: 18,
-//                     ),
-//                   ),
-//                 )
-
-//               : ListView.builder(
-
-//                   padding:
-//                       const EdgeInsets.all(16),
-
-//                   itemCount: requests.length,
-
-//                   itemBuilder: (context, index) {
-
-//                     final item = requests[index];
-
-//                     return Container(
-
-//                       margin:
-//                           const EdgeInsets.only(
-//                         bottom: 20,
-//                       ),
-
-//                       padding:
-//                           const EdgeInsets.all(20),
-
-//                       decoration: BoxDecoration(
-
-//                         color: Colors.white,
-
-//                         borderRadius:
-//                             BorderRadius.circular(
-//                                 24),
-
-//                         boxShadow: [
-
-//                           BoxShadow(
-
-//                             color: Colors.black
-//                                 .withOpacity(0.08),
-
-//                             blurRadius: 8,
-
-//                             offset:
-//                                 const Offset(0, 3),
-//                           )
-//                         ],
-//                       ),
-
-//                       child: Column(
-
-//                         crossAxisAlignment:
-//                             CrossAxisAlignment.start,
-
-//                         children: [
-
-//                           // ================= TYPE =================
-
-//                           Container(
-
-//                             padding:
-//                                 const EdgeInsets.symmetric(
-//                               horizontal: 18,
-//                               vertical: 8,
-//                             ),
-
-//                             decoration: BoxDecoration(
-
-//                               color:
-//                                   item["request_type"] ==
-//                                           "Reschedule"
-//                                       ? Colors.orange
-//                                       : Colors.teal,
-
-//                               borderRadius:
-//                                   BorderRadius.circular(
-//                                       30),
-//                             ),
-
-//                             child: Text(
-
-//                               item["request_type"],
-
-//                               style: const TextStyle(
-//                                 color: Colors.white,
-//                                 fontWeight:
-//                                     FontWeight.bold,
-//                               ),
-//                             ),
-//                           ),
-
-//                           const SizedBox(height: 22),
-
-//                           // ================= TIME =================
-
-//                           Text(
-
-//                             "${item["day"]} , ${item["time"]}",
-
-//                             style: const TextStyle(
-
-//                               fontSize: 30,
-
-//                               color: Colors.teal,
-
-//                               fontWeight:
-//                                   FontWeight.bold,
-//                             ),
-//                           ),
-
-//                           const SizedBox(height: 18),
-
-//                           // ================= DATE =================
-
-//                           Text(
-
-//                             "📅 Date : ${item["class_date"]}",
-
-//                             style: const TextStyle(
-//                               fontSize: 18,
-//                             ),
-//                           ),
-
-//                           const SizedBox(height: 10),
-
-//                           // ================= TUTOR =================
-
-//                           Text(
-
-//                             "🧑‍🏫 Tutor : ${item["tutor_name"]}",
-
-//                             style: const TextStyle(
-//                               fontSize: 18,
-//                             ),
-//                           ),
-
-//                           const SizedBox(height: 10),
-
-//                           // ================= COURSE =================
-
-//                           Text(
-
-//                             "📘 Course : ${item["course_name"]}",
-
-//                             style: const TextStyle(
-//                               fontSize: 18,
-//                             ),
-//                           ),
-
-//                           const SizedBox(height: 18),
-
-//                           const Text(
-
-//                             "• Pending",
-
-//                             style: TextStyle(
-
-//                               color: Colors.orange,
-
-//                               fontSize: 18,
-
-//                               fontWeight:
-//                                   FontWeight.bold,
-//                             ),
-//                           ),
-
-//                           const SizedBox(height: 25),
-
-//                           Row(
-//                             children: [
-
-//                               // ================= ACCEPT =================
-
-//                               Expanded(
-
-//                                 child: ElevatedButton(
-
-//                                   style:
-//                                       ElevatedButton
-//                                           .styleFrom(
-
-//                                     backgroundColor:
-//                                         Colors.teal,
-
-//                                     padding:
-//                                         const EdgeInsets.symmetric(
-//                                       vertical: 16,
-//                                     ),
-
-//                                     shape:
-//                                         RoundedRectangleBorder(
-//                                       borderRadius:
-//                                           BorderRadius.circular(
-//                                               40),
-//                                     ),
-//                                   ),
-
-//                                   onPressed: () {
-
-//                                     acceptRequest(
-
-//                                       item["request_id"],
-
-//                                       item["request_type"],
-//                                     );
-//                                   },
-
-//                                   child: const Text(
-
-//                                     "✓ Accept",
-
-//                                     style: TextStyle(
-
-//                                       color: Colors.white,
-
-//                                       fontSize: 18,
-
-//                                       fontWeight:
-//                                           FontWeight.bold,
-//                                     ),
-//                                   ),
-//                                 ),
-//                               ),
-
-//                               const SizedBox(width: 16),
-
-//                               // ================= REJECT =================
-
-//                               Expanded(
-
-//                                 child: OutlinedButton(
-
-//                                   style:
-//                                       OutlinedButton
-//                                           .styleFrom(
-
-//                                     padding:
-//                                         const EdgeInsets.symmetric(
-//                                       vertical: 16,
-//                                     ),
-
-//                                     side: const BorderSide(
-//                                       color: Colors.red,
-//                                     ),
-
-//                                     shape:
-//                                         RoundedRectangleBorder(
-//                                       borderRadius:
-//                                           BorderRadius.circular(
-//                                               40),
-//                                     ),
-//                                   ),
-
-//                                   onPressed: () {
-
-//                                     rejectRequest(
-//                                       item["request_id"],
-//                                     );
-//                                   },
-
-//                                   child: const Text(
-
-//                                     "✕ Reject",
-
-//                                     style: TextStyle(
-
-//                                       color: Colors.red,
-
-//                                       fontSize: 18,
-
-//                                       fontWeight:
-//                                           FontWeight.bold,
-//                                     ),
-//                                   ),
-//                                 ),
-//                               ),
-//                             ],
-//                           ),
-//                         ],
-//                       ),
-//                     );
-//                   },
-//                 ),
-//     );
-//   }
-// }

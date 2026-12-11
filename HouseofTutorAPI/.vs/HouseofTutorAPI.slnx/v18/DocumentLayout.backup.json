@@ -3,24 +3,24 @@
   "WorkspaceRootPath": "D:\\FYP IMP\\HouseofTutorAPI\\",
   "Documents": [
     {
-      "AbsoluteMoniker": "D:0:0:{0023CA7F-D842-0B13-51B6-2EDA88E665D3}|HouseofTutorAPI\\HouseofTutorAPI.csproj|d:\\fyp imp\\houseoftutorapi\\houseoftutorapi\\models\\tutor.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
-      "RelativeMoniker": "D:0:0:{0023CA7F-D842-0B13-51B6-2EDA88E665D3}|HouseofTutorAPI\\HouseofTutorAPI.csproj|solutionrelative:houseoftutorapi\\models\\tutor.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+      "AbsoluteMoniker": "D:0:0:{0023CA7F-D842-0B13-51B6-2EDA88E665D3}|HouseofTutorAPI\\HouseofTutorAPI.csproj|d:\\fyp imp\\houseoftutorapi\\houseoftutorapi\\controllers\\tutorcontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{0023CA7F-D842-0B13-51B6-2EDA88E665D3}|HouseofTutorAPI\\HouseofTutorAPI.csproj|solutionrelative:houseoftutorapi\\controllers\\tutorcontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{0023CA7F-D842-0B13-51B6-2EDA88E665D3}|HouseofTutorAPI\\HouseofTutorAPI.csproj|d:\\fyp imp\\houseoftutorapi\\houseoftutorapi\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{0023CA7F-D842-0B13-51B6-2EDA88E665D3}|HouseofTutorAPI\\HouseofTutorAPI.csproj|solutionrelative:houseoftutorapi\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
     },
     {
       "AbsoluteMoniker": "D:0:0:{0023CA7F-D842-0B13-51B6-2EDA88E665D3}|HouseofTutorAPI\\HouseofTutorAPI.csproj|d:\\fyp imp\\houseoftutorapi\\houseoftutorapi\\controllers\\admincontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
       "RelativeMoniker": "D:0:0:{0023CA7F-D842-0B13-51B6-2EDA88E665D3}|HouseofTutorAPI\\HouseofTutorAPI.csproj|solutionrelative:houseoftutorapi\\controllers\\admincontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
     },
     {
-      "AbsoluteMoniker": "D:0:0:{0023CA7F-D842-0B13-51B6-2EDA88E665D3}|HouseofTutorAPI\\HouseofTutorAPI.csproj|d:\\fyp imp\\houseoftutorapi\\houseoftutorapi\\models\\houseoftutordbcontext.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
-      "RelativeMoniker": "D:0:0:{0023CA7F-D842-0B13-51B6-2EDA88E665D3}|HouseofTutorAPI\\HouseofTutorAPI.csproj|solutionrelative:houseoftutorapi\\models\\houseoftutordbcontext.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
-    },
-    {
-      "AbsoluteMoniker": "D:0:0:{0023CA7F-D842-0B13-51B6-2EDA88E665D3}|HouseofTutorAPI\\HouseofTutorAPI.csproj|d:\\fyp imp\\houseoftutorapi\\houseoftutorapi\\controllers\\tutorcontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
-      "RelativeMoniker": "D:0:0:{0023CA7F-D842-0B13-51B6-2EDA88E665D3}|HouseofTutorAPI\\HouseofTutorAPI.csproj|solutionrelative:houseoftutorapi\\controllers\\tutorcontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
-    },
-    {
       "AbsoluteMoniker": "D:0:0:{0023CA7F-D842-0B13-51B6-2EDA88E665D3}|HouseofTutorAPI\\HouseofTutorAPI.csproj|d:\\fyp imp\\houseoftutorapi\\houseoftutorapi\\controllers\\studentcontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
       "RelativeMoniker": "D:0:0:{0023CA7F-D842-0B13-51B6-2EDA88E665D3}|HouseofTutorAPI\\HouseofTutorAPI.csproj|solutionrelative:houseoftutorapi\\controllers\\studentcontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{0023CA7F-D842-0B13-51B6-2EDA88E665D3}|HouseofTutorAPI\\HouseofTutorAPI.csproj|d:\\fyp imp\\houseoftutorapi\\houseoftutorapi\\controllers\\authcontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{0023CA7F-D842-0B13-51B6-2EDA88E665D3}|HouseofTutorAPI\\HouseofTutorAPI.csproj|solutionrelative:houseoftutorapi\\controllers\\authcontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
     }
   ],
   "DocumentGroupContainers": [
@@ -33,77 +33,77 @@
           "SelectedChildIndex": 2,
           "Children": [
             {
-              "$type": "Document",
-              "DocumentIndex": 3,
-              "Title": "TutorController.cs",
-              "DocumentMoniker": "D:\\FYP IMP\\HouseofTutorAPI\\HouseofTutorAPI\\Controllers\\TutorController.cs",
-              "RelativeDocumentMoniker": "HouseofTutorAPI\\Controllers\\TutorController.cs",
-              "ToolTip": "D:\\FYP IMP\\HouseofTutorAPI\\HouseofTutorAPI\\Controllers\\TutorController.cs",
-              "RelativeToolTip": "HouseofTutorAPI\\Controllers\\TutorController.cs",
-              "ViewState": "AgIAAAAAAAAAAAAAAAAAAA4AAAATAAAAAAAAAA==",
-              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-04T05:07:06.763Z",
-              "IsPinned": true,
-              "EditorCaption": "",
-              "OwnerCaption": "%2"
-            },
-            {
               "$type": "Bookmark",
               "Name": "ST:0:0:{34e76e81-ee4a-11d0-ae2e-00a0c90fffc3}"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 0,
-              "Title": "Tutor.cs",
-              "DocumentMoniker": "D:\\FYP IMP\\HouseofTutorAPI\\HouseofTutorAPI\\Models\\Tutor.cs",
-              "RelativeDocumentMoniker": "HouseofTutorAPI\\Models\\Tutor.cs",
-              "ToolTip": "D:\\FYP IMP\\HouseofTutorAPI\\HouseofTutorAPI\\Models\\Tutor.cs",
-              "RelativeToolTip": "HouseofTutorAPI\\Models\\Tutor.cs",
-              "ViewState": "AgIAACEAAAAAAAAAAAAswC8AAAAGAAAAAAAAAA==",
+              "DocumentIndex": 1,
+              "Title": "Program.cs",
+              "DocumentMoniker": "D:\\FYP IMP\\HouseofTutorAPI\\HouseofTutorAPI\\Program.cs",
+              "RelativeDocumentMoniker": "HouseofTutorAPI\\Program.cs",
+              "ToolTip": "D:\\FYP IMP\\HouseofTutorAPI\\HouseofTutorAPI\\Program.cs",
+              "RelativeToolTip": "HouseofTutorAPI\\Program.cs",
+              "ViewState": "AgIAAJYAAAAAAAAAAADwv6EAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-15T08:31:28.312Z",
+              "WhenOpened": "2026-12-11T11:05:41.744Z",
+              "EditorCaption": "",
+              "OwnerCaption": "%2"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "TutorController.cs",
+              "DocumentMoniker": "D:\\FYP IMP\\HouseofTutorAPI\\HouseofTutorAPI\\Controllers\\TutorController.cs",
+              "RelativeDocumentMoniker": "HouseofTutorAPI\\Controllers\\TutorController.cs",
+              "ToolTip": "D:\\FYP IMP\\HouseofTutorAPI\\HouseofTutorAPI\\Controllers\\TutorController.cs",
+              "RelativeToolTip": "HouseofTutorAPI\\Controllers\\TutorController.cs",
+              "ViewState": "AgIAAFAXAAAAAAAAAAAAAKQXAAABAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-12-11T10:26:00.176Z",
               "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
               "DocumentIndex": 2,
-              "Title": "HouseofTutorDbContext.cs",
-              "DocumentMoniker": "D:\\FYP IMP\\HouseofTutorAPI\\HouseofTutorAPI\\Models\\HouseofTutorDbContext.cs",
-              "RelativeDocumentMoniker": "HouseofTutorAPI\\Models\\HouseofTutorDbContext.cs",
-              "ToolTip": "D:\\FYP IMP\\HouseofTutorAPI\\HouseofTutorAPI\\Models\\HouseofTutorDbContext.cs",
-              "RelativeToolTip": "HouseofTutorAPI\\Models\\HouseofTutorDbContext.cs",
-              "ViewState": "AgIAAEAEAAAAAAAAAAAAAEAEAAAIAAAAAAAAAA==",
-              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-15T08:27:40.459Z",
-              "EditorCaption": "",
-              "OwnerCaption": "%2"
-            },
-            {
-              "$type": "Document",
-              "DocumentIndex": 1,
               "Title": "AdminController.cs",
               "DocumentMoniker": "D:\\FYP IMP\\HouseofTutorAPI\\HouseofTutorAPI\\Controllers\\AdminController.cs",
               "RelativeDocumentMoniker": "HouseofTutorAPI\\Controllers\\AdminController.cs",
               "ToolTip": "D:\\FYP IMP\\HouseofTutorAPI\\HouseofTutorAPI\\Controllers\\AdminController.cs",
               "RelativeToolTip": "HouseofTutorAPI\\Controllers\\AdminController.cs",
-              "ViewState": "AgIAAE0IAAAAAAAAAADwv2sIAAAJAAAAAAAAAA==",
+              "ViewState": "AgIAALgAAAAAAAAAAAAAAMoAAAAJAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-15T06:34:37.056Z",
+              "WhenOpened": "2026-12-09T16:50:03.161Z",
+              "EditorCaption": "",
+              "OwnerCaption": "%2"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 3,
+              "Title": "StudentController.cs",
+              "DocumentMoniker": "D:\\FYP IMP\\HouseofTutorAPI\\HouseofTutorAPI\\Controllers\\StudentController.cs",
+              "RelativeDocumentMoniker": "HouseofTutorAPI\\Controllers\\StudentController.cs",
+              "ToolTip": "D:\\FYP IMP\\HouseofTutorAPI\\HouseofTutorAPI\\Controllers\\StudentController.cs",
+              "RelativeToolTip": "HouseofTutorAPI\\Controllers\\StudentController.cs",
+              "ViewState": "AgIAAK8dAAAAAAAAAAAAAEseAAA/AAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-03T10:31:19.749Z",
               "EditorCaption": "",
               "OwnerCaption": "%2"
             },
             {
               "$type": "Document",
               "DocumentIndex": 4,
-              "Title": "StudentController.cs",
-              "DocumentMoniker": "D:\\FYP IMP\\HouseofTutorAPI\\HouseofTutorAPI\\Controllers\\StudentController.cs",
-              "RelativeDocumentMoniker": "HouseofTutorAPI\\Controllers\\StudentController.cs",
-              "ToolTip": "D:\\FYP IMP\\HouseofTutorAPI\\HouseofTutorAPI\\Controllers\\StudentController.cs",
-              "RelativeToolTip": "HouseofTutorAPI\\Controllers\\StudentController.cs",
-              "ViewState": "AgIAAAAAAAAAAAAAAAAAAFoMAAA6AAAAAAAAAA==",
+              "Title": "AuthController.cs",
+              "DocumentMoniker": "D:\\FYP IMP\\HouseofTutorAPI\\HouseofTutorAPI\\Controllers\\AuthController.cs",
+              "RelativeDocumentMoniker": "HouseofTutorAPI\\Controllers\\AuthController.cs",
+              "ToolTip": "D:\\FYP IMP\\HouseofTutorAPI\\HouseofTutorAPI\\Controllers\\AuthController.cs",
+              "RelativeToolTip": "HouseofTutorAPI\\Controllers\\AuthController.cs",
+              "ViewState": "AgIAAKQBAAAAAAAAAAAAAGwFAAAFAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-03T10:31:19.749Z",
+              "WhenOpened": "2026-12-09T12:19:45.473Z",
+              "EditorCaption": "",
               "OwnerCaption": "%2"
             }
           ]

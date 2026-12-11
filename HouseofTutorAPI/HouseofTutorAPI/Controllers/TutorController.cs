@@ -18,10 +18,13 @@ namespace HouseofTutorAPI.Controllers
         private readonly HouseofTutorDbContext db;
 
         private readonly IWebHostEnvironment _environment;
-        public TutorController(HouseofTutorDbContext _db, IWebHostEnvironment environment)
+
+        public object env { get; private set; }
+
+        public TutorController(HouseofTutorDbContext _db, IWebHostEnvironment env)
         {
             db = _db;
-            _environment = environment;
+            _environment = env;
         }
 
         [Authorize]
@@ -393,6 +396,27 @@ namespace HouseofTutorAPI.Controllers
                         learning_duration_unit = r.LearningDurationUnit,
 
                         // ---------------------------------
+                        // STUDENT'S SELECTED WEEKLY SLOTS
+                        // (1, 2 or 4 slots according to
+                        // the enrolled course plan)
+                        // ---------------------------------
+
+                        slots = db.RequestSlots
+                            .Where(s => s.RequestId == r.RequestId)
+                            .OrderBy(s => s.RequestSlotId)
+                            .Select(s => new
+                            {
+                                slot_id = s.RequestSlotId,
+
+                                day = s.Day,
+
+                                start_time = s.StartTime,
+
+                                end_time = s.EndTime
+                            })
+                            .ToList(),
+
+                        // ---------------------------------
                         // COURSE PLAN INFORMATION
                         // ---------------------------------
 
@@ -482,50 +506,6 @@ namespace HouseofTutorAPI.Controllers
                 });
             }
         }
-
-
-        //[Authorize]
-        //[HttpPut("accept-request/{id}")]
-        //public async Task<IActionResult> AcceptRequest(int id)
-        //{
-        //    var (request, error) = await GetOwnPendingRequest(id);
-
-        //    if (error != null)
-        //        return error;
-
-        //    request!.Status = "Accepted";
-        //    request.ResponseDeadline = null;
-
-        //    // Close the request group and cancel the remaining tutors in the queue
-        //    if (request.RequestGroupId.HasValue)
-        //    {
-        //        var group = await db.RequestGroups
-        //            .FirstOrDefaultAsync(g => g.RequestGroupId == request.RequestGroupId);
-
-        //        if (group != null)
-        //        {
-        //            group.Status = "Accepted";
-        //            group.CurrentRequestId = request.RequestId;
-
-        //            var others = await db.Requests
-        //                .Where(r =>
-        //                    r.RequestGroupId == group.RequestGroupId &&
-        //                    r.RequestId != request.RequestId &&
-        //                    (r.Status == "Queued" || r.Status == "Pending"))
-        //                .ToListAsync();
-
-        //            foreach (var other in others)
-        //            {
-        //                other.Status = "Cancelled";
-        //                other.ResponseDeadline = null;
-        //            }
-        //        }
-        //    }
-
-        //    await db.SaveChangesAsync();
-
-        //    return Ok(new { message = "Request accepted" });
-        //}
 
         [Authorize]
         [HttpPut("accept-request/{id}")]
@@ -679,32 +659,131 @@ namespace HouseofTutorAPI.Controllers
                     }
 
                     // =================================================
-                    // STEP 4: PRIORITIZE STUDENT'S SELECTED SLOT
+                    // STEP 4: USE THE STUDENT'S SELECTED WEEKLY SLOTS
+                    //
+                    // The student selected the FINAL weekly slots
+                    // (exactly plan.RequestedClassesPerWeek) when
+                    // sending the request. They are stored in the
+                    // Request_Slot table. For legacy requests
+                    // without stored slots the old behaviour is
+                    // kept: prioritise the request's single slot
+                    // and auto-fill the remaining common slots.
                     // =================================================
 
-                    var selectedSlots = commonSlots
-                        .OrderByDescending(s =>
+                    var storedSlots = await db.RequestSlots
+                        .Where(s => s.RequestId == request.RequestId)
+                        .OrderBy(s => s.RequestSlotId)
+                        .ToListAsync();
+
+                    var selectedSlots =
+                        new List<(string Day, string Time)>();
+
+                    if (storedSlots.Count > 0)
+                    {
+                        if (storedSlots.Count !=
+                            plan.RequestedClassesPerWeek)
+                        {
+                            return BadRequest(new
+                            {
+                                message =
+                                    "The student's selected slots do not match the plan's classes per week.",
+
+                                required_slots_per_week =
+                                    plan.RequestedClassesPerWeek,
+
+                                stored_slots = storedSlots.Count
+                            });
+                        }
+
+                        foreach (var storedSlot in storedSlots)
+                        {
+                            // Each stored slot must still be a
+                            // common free slot of tutor + student.
+
+                            string? matchedDay = null;
+
+                            string? matchedTime = null;
+
+                            foreach (var commonSlot in commonSlots)
+                            {
+                                if (NormalizePlanDay(commonSlot.Day) !=
+                                    NormalizePlanDay(storedSlot.Day))
+                                {
+                                    continue;
+                                }
+
+                                if (!TryParsePlanTimeRange(
+                                        commonSlot.Time,
+                                        out TimeSpan commonStartTime,
+                                        out TimeSpan commonEndTime))
+                                {
+                                    continue;
+                                }
+
+                                if (TimeOnly.FromTimeSpan(commonStartTime) ==
+                                    storedSlot.StartTime &&
+                                    TimeOnly.FromTimeSpan(commonEndTime) ==
+                                    storedSlot.EndTime)
+                                {
+                                    matchedDay = commonSlot.Day;
+
+                                    matchedTime = commonSlot.Time;
+
+                                    break;
+                                }
+                            }
+
+                            if (matchedDay == null ||
+                                matchedTime == null)
+                            {
+                                return BadRequest(new
+                                {
+                                    message =
+                                        "One of the student's selected slots is no longer a common free slot. A new request is required.",
+
+                                    slot_day = storedSlot.Day,
+
+                                    slot_start = storedSlot.StartTime,
+
+                                    slot_end = storedSlot.EndTime
+                                });
+                            }
+
+                            selectedSlots.Add(
+                                (matchedDay, matchedTime));
+                        }
+                    }
+                    else
+                    {
+                        // =================================================
+                        // LEGACY FALLBACK: PRIORITIZE STUDENT'S ONE SLOT
+                        // =================================================
+
+                        selectedSlots = commonSlots
+                            .OrderByDescending(s =>
+                                NormalizePlanDay(s.Day) ==
+                                NormalizePlanDay(request.Day) &&
+
+                                NormalizePlanTime(s.Time) ==
+                                NormalizePlanTime(request.Time))
+                            .Take(plan.RequestedClassesPerWeek)
+                            .Select(s => (s.Day, s.Time))
+                            .ToList();
+
+                        bool requestedSlotExists = selectedSlots.Any(s =>
                             NormalizePlanDay(s.Day) ==
                             NormalizePlanDay(request.Day) &&
 
                             NormalizePlanTime(s.Time) ==
-                            NormalizePlanTime(request.Time))
-                        .Take(plan.RequestedClassesPerWeek)
-                        .ToList();
+                            NormalizePlanTime(request.Time));
 
-                    bool requestedSlotExists = selectedSlots.Any(s =>
-                        NormalizePlanDay(s.Day) ==
-                        NormalizePlanDay(request.Day) &&
-
-                        NormalizePlanTime(s.Time) ==
-                        NormalizePlanTime(request.Time));
-
-                    if (!requestedSlotExists)
-                    {
-                        return BadRequest(new
+                        if (!requestedSlotExists)
                         {
-                            message = "The student's selected day and time are not available in the common tutor/student schedule."
-                        });
+                            return BadRequest(new
+                            {
+                                message = "The student's selected day and time are not available in the common tutor/student schedule."
+                            });
+                        }
                     }
 
                     // =================================================
@@ -1151,418 +1230,6 @@ namespace HouseofTutorAPI.Controllers
 
             return (request, null);
         }
-        //        Fix 1 (queue handling) is in AcceptRequest and RejectRequest:
-        //        - AcceptRequest is the if (request.RequestGroupId.HasValue) block(lines 363–386).
-        //        - RejectRequest is the if (request.RequestGroupId.HasValue) block(lines 407–439).
-
-        //        Fix 2 (ownership and Pending checks) is in GetOwnPendingRequest:
-        //        - It sits at lines 447–471 and is called at the top of both actions.
-        //        - It returns 404, 403 or 400 before any data changes.
-        ////Tutor reject student classes request for nomal
-        //[Authorize]
-        //[HttpPut("reject-request/{id}")]
-        //public async Task<IActionResult> RejectRequest(int id)
-        //{
-        //    var request = await db.Requests.FindAsync(id);
-
-        //    if (request == null)
-        //        return NotFound(new { message = "Request not found" });
-
-        //    request.Status = "Rejected";
-
-        //    await db.SaveChangesAsync();
-
-        //    return Ok(new { message = "Request rejected" });
-        //}
-
-
-        //[Authorize]
-        //[HttpGet("all-courses")]
-        //public async Task<IActionResult> GetAllCourses()
-        //{
-        //    try
-        //    {
-        //        // 1. Get logged-in user ID
-        //        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
-
-        //        if (userIdClaim == null ||
-        //            !int.TryParse(userIdClaim.Value, out int userId))
-        //        {
-        //            return Unauthorized(new
-        //            {
-        //                message = "Invalid token."
-        //            });
-        //        }
-
-        //        // 2. Find tutor
-        //        var tutor = await db.Tutors
-        //            .FirstOrDefaultAsync(t => t.UserId == userId);
-
-        //        if (tutor == null)
-        //        {
-        //            return NotFound(new
-        //            {
-        //                message = "Tutor not found."
-        //            });
-        //        }
-
-        //        // 3. Get IDs of courses already added by this tutor
-        //        var addedCourseIds = await db.TutorCourses
-        //            .Where(tc => tc.TutorId == tutor.TutorId)
-        //            .Select(tc => tc.CourseId)
-        //            .ToListAsync();
-
-        //        // 4. Return available courses with Admin rate limits
-        //        var courses = await db.Courses
-        //            .Where(c => !addedCourseIds.Contains(c.CourseId))
-        //            .Select(c => new
-        //            {
-        //                course_id = c.CourseId,
-        //                course_name = c.CourseTitle,
-
-        //                // Admin-defined hourly rate limits
-        //                admin_min_hourly_rate = c.AdminSetMinHourlyRate,
-        //                admin_max_hourly_rate = c.AdminSetMaxHourlyRate
-        //            })
-        //            .ToListAsync();
-
-        //        return Ok(courses);
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        return StatusCode(500, new
-        //        {
-        //            message = "An error occurred while retrieving available courses.",
-        //            error = ex.Message
-        //        });
-        //    }
-        //}
-
-        //Get All Courses from Courses table on plus(+) icon
-        //[Authorize]
-        //[HttpGet("all-courses")]
-        //public async Task<IActionResult> GetAllCourses()
-        //{
-        //    var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
-
-        //    if (userIdClaim == null)
-        //        return Unauthorized(new { message = "Invalid token" });
-
-        //    int userId = int.Parse(userIdClaim.Value);
-
-        //    var tutor = await db.Tutors
-        //        .FirstOrDefaultAsync(t => t.UserId == userId);
-
-        //    if (tutor == null)
-        //        return NotFound(new { message = "Tutor not found" });
-
-        //    var addedCourseIds = await db.TutorCourses
-        //        .Where(tc => tc.TutorId == tutor.TutorId)
-        //        .Select(tc => tc.CourseId)
-        //        .ToListAsync();
-
-        //    var courses = await db.Courses
-        //        .Where(c => !addedCourseIds.Contains(c.CourseId))
-        //        .Select(c => new CourseDto
-        //        {
-        //            course_id = c.CourseId,
-        //            course_name = c.CourseTitle
-        //        })
-        //        .ToListAsync();
-
-        //    return Ok(courses);
-        //}
-
-        //[Authorize] // Add Course and Hourly rate and Hourly rate must between Min and Max Rate, Also Institute
-        //[HttpPost("add-courses")]
-        //public async Task<IActionResult> AddTutorCourses([FromBody] AddTutorCoursesDto dto)
-        //{
-        //    try
-        //    {
-        //        // =====================================================
-        //        // 1. Validate request
-        //        // =====================================================
-        //        if (dto == null ||
-        //            dto.Courses == null ||
-        //            dto.Courses.Count == 0)
-        //        {
-        //            return BadRequest(new
-        //            {
-        //                message = "No courses selected."
-        //            });
-        //        }
-
-        //        // =====================================================
-        //        // 2. Get User ID from Token
-        //        // =====================================================
-        //        var userIdClaim =
-        //            User.FindFirst(ClaimTypes.NameIdentifier);
-
-        //        if (userIdClaim == null)
-        //        {
-        //            return Unauthorized(new
-        //            {
-        //                message = "Invalid token."
-        //            });
-        //        }
-
-        //        if (!int.TryParse(
-        //                userIdClaim.Value,
-        //                out int userId))
-        //        {
-        //            return Unauthorized(new
-        //            {
-        //                message = "Invalid user ID."
-        //            });
-        //        }
-
-        //        // =====================================================
-        //        // 3. Find Tutor
-        //        // =====================================================
-        //        var tutor = await db.Tutors
-        //            .FirstOrDefaultAsync(t =>
-        //                t.UserId == userId);
-
-        //        if (tutor == null)
-        //        {
-        //            return NotFound(new
-        //            {
-        //                message = "Tutor not found."
-        //            });
-        //        }
-
-        //        int added = 0;
-
-        //        // =====================================================
-        //        // 4. Valid Grades
-        //        // =====================================================
-        //        var validGrades = new[]
-        //        {
-        //            "A",
-        //            "B",
-        //            "C",
-        //            "D",
-        //            "F"
-        //        };
-
-        //        // =====================================================
-        //        // 5. Process Courses
-        //        // =====================================================
-        //        foreach (var item in dto.Courses)
-        //        {
-        //            // -------------------------------------------------
-        //            // Validate Course ID
-        //            // -------------------------------------------------
-        //            if (item.CourseId <= 0)
-        //            {
-        //                continue;
-        //            }
-
-        //            // -------------------------------------------------
-        //            // Validate Grade
-        //            // -------------------------------------------------
-        //            if (string.IsNullOrWhiteSpace(item.Grade))
-        //            {
-        //                continue;
-        //            }
-
-        //            string grade =
-        //                item.Grade.Trim().ToUpper();
-
-        //            if (!validGrades.Contains(grade))
-        //            {
-        //                return BadRequest(new
-        //                {
-        //                    message =
-        //                        $"Invalid grade '{item.Grade}' for course ID {item.CourseId}."
-        //                });
-        //            }
-
-        //            // -------------------------------------------------
-        //            // Validate Institute
-        //            // -------------------------------------------------
-        //            if (string.IsNullOrWhiteSpace(item.Institute))
-        //            {
-        //                return BadRequest(new
-        //                {
-        //                    message =
-        //                        $"Institute is required for course ID {item.CourseId}."
-        //                });
-        //            }
-
-        //            string institute =
-        //                item.Institute.Trim();
-
-        //            if (institute.Length > 150)
-        //            {
-        //                return BadRequest(new
-        //                {
-        //                    message =
-        //                        $"Institute name cannot be more than 150 characters for course ID {item.CourseId}."
-        //                });
-        //            }
-
-        //            // -------------------------------------------------
-        //            // Validate Hourly Rate
-        //            // -------------------------------------------------
-        //            if (item.HourlyRate <= 0)
-        //            {
-        //                return BadRequest(new
-        //                {
-        //                    message =
-        //                        $"Hourly rate must be greater than 0 for course ID {item.CourseId}."
-        //                });
-        //            }
-
-        //            // =================================================
-        //            // 6. Get Course
-        //            // =================================================
-        //            var course = await db.Courses
-        //                .FirstOrDefaultAsync(c =>
-        //                    c.CourseId == item.CourseId);
-
-        //            if (course == null)
-        //            {
-        //                return BadRequest(new
-        //                {
-        //                    message =
-        //                        $"Course with ID {item.CourseId} not found."
-        //                });
-        //            }
-
-        //            // =================================================
-        //            // 7. Get Admin Min / Max Rate
-        //            // =================================================
-        //            if (!course.AdminSetMinHourlyRate.HasValue ||
-        //                !course.AdminSetMaxHourlyRate.HasValue)
-        //            {
-        //                return BadRequest(new
-        //                {
-        //                    message =
-        //                        $"Hourly rate range is not configured for {course.CourseTitle}."
-        //                });
-        //            }
-
-        //            decimal minRate =
-        //                course.AdminSetMinHourlyRate.Value;
-
-        //            decimal maxRate =
-        //                course.AdminSetMaxHourlyRate.Value;
-
-        //            // =================================================
-        //            // 8. Validate Min <= Max
-        //            // =================================================
-        //            if (minRate > maxRate)
-        //            {
-        //                return BadRequest(new
-        //                {
-        //                    message =
-        //                        $"Invalid hourly rate configuration for {course.CourseTitle}."
-        //                });
-        //            }
-
-        //            // =================================================
-        //            // 9. Validate Tutor Hourly Rate
-        //            // =================================================
-        //            if (item.HourlyRate < minRate ||
-        //                item.HourlyRate > maxRate)
-        //            {
-        //                return BadRequest(new
-        //                {
-        //                    message =
-        //                        $"You can set hourly rate between Rs. {minRate:0.##} and Rs. {maxRate:0.##} for {course.CourseTitle}.",
-
-        //                    courseId = course.CourseId,
-        //                    courseTitle = course.CourseTitle,
-        //                    minRate = minRate,
-        //                    maxRate = maxRate,
-        //                    enteredRate = item.HourlyRate
-        //                });
-        //            }
-
-        //            // =================================================
-        //            // 10. Check Existing Tutor Course
-        //            // =================================================
-        //            bool exists = await db.TutorCourses
-        //                .AnyAsync(tc =>
-        //                    tc.TutorId == tutor.TutorId &&
-        //                    tc.CourseId == item.CourseId);
-
-        //            if (exists)
-        //            {
-        //                continue;
-        //            }
-
-        //            // =================================================
-        //            // 11. Save Tutor Course
-        //            //     Grade + Institute
-        //            // =================================================
-        //            var tutorCourse = new TutorCourse
-        //            {
-        //                TutorId = tutor.TutorId,
-        //                CourseId = item.CourseId,
-        //                Grade = grade,
-        //                Institute = institute
-        //            };
-
-        //            db.TutorCourses.Add(tutorCourse);
-
-        //            // =================================================
-        //            // 12. Save Tutor Hourly Rate
-        //            // =================================================
-        //            var tutorCourseRate = new TutorCourseRate
-        //            {
-        //                TutorId = tutor.TutorId,
-        //                CourseId = item.CourseId,
-        //                HourlyRate = item.HourlyRate,
-
-        //                // Save current Admin limits as well
-        //                AdminSetMinHourlyRate = minRate,
-        //                AdminSetMaxHourlyRate = maxRate
-        //            };
-
-        //            db.TutorCourseRates.Add(tutorCourseRate);
-
-        //            added++;
-        //        }
-
-        //        // =====================================================
-        //        // 13. No Courses Added
-        //        // =====================================================
-        //        if (added == 0)
-        //        {
-        //            return BadRequest(new
-        //            {
-        //                message =
-        //                    "No courses were added. The selected courses may already exist or the provided data is invalid."
-        //            });
-        //        }
-
-        //        // =====================================================
-        //        // 14. Save Changes
-        //        // =====================================================
-        //        await db.SaveChangesAsync();
-
-        //        // =====================================================
-        //        // 15. Success
-        //        // =====================================================
-        //        return Ok(new
-        //        {
-        //            message = "Courses added successfully.",
-        //            added
-        //        });
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        return StatusCode(500, new
-        //        {
-        //            message = "Error adding courses.",
-        //            error =
-        //                ex.InnerException?.Message ??
-        //                ex.Message
-        //        });
-        //    }
-        //}
 
         [Authorize]
         [HttpGet("all-courses")]
@@ -1586,555 +1253,200 @@ namespace HouseofTutorAPI.Controllers
                     return NotFound(new { message = "Tutor not found." });
                 }
 
+                var tutorCourseStatuses = await db.TutorCourses
+                    .Where(tc => tc.TutorId == tutor.TutorId)
+                    .Select(tc => new
+                    {
+                        tc.CourseId,
+                        tc.GradeVerificationStatus,
+
+                        LatestEvidenceStatus = db.TutorCourseEvidences
+                            .Where(e =>
+                                e.TutorId == tc.TutorId &&
+                                e.CourseId == tc.CourseId)
+                            .OrderByDescending(e => e.UploadedDate)
+                            .Select(e => e.VerificationStatus)
+                            .FirstOrDefault()
+                    })
+                    .ToListAsync();
+
+                var blockedCourseIds = tutorCourseStatuses
+                    .Where(tc =>
+                        !string.Equals(
+                            tc.GradeVerificationStatus,
+                            "Rejected",
+                            StringComparison.OrdinalIgnoreCase)
+                        &&
+                        !string.Equals(
+                            tc.LatestEvidenceStatus,
+                            "Rejected",
+                            StringComparison.OrdinalIgnoreCase))
+                    .Select(tc => tc.CourseId)
+                    .Distinct()
+                    .ToList();
+
                 var courses = await db.Courses
-                    .Where(c => !db.TutorCourses.Any(tc =>
-                        tc.TutorId == tutor.TutorId &&
-                        tc.CourseId == c.CourseId &&
-                        tc.GradeVerificationStatus != "Rejected"))
+                    .Where(c => !blockedCourseIds.Contains(c.CourseId))
+                    .OrderBy(c => c.CourseTitle)
                     .Select(c => new
                     {
                         course_id = c.CourseId,
                         course_name = c.CourseTitle,
-                        admin_min_hourly_rate = c.AdminSetMinHourlyRate,
-                        admin_max_hourly_rate = c.AdminSetMaxHourlyRate
+
+                        // Admin-defined settings
+                        is_programming = c.IsProgramming,
+                        has_lab_component = c.HasLabComponent,
+
+                        // Admin-defined rate limits
+                        min_hourly_rate = c.AdminSetMinHourlyRate,
+                        max_hourly_rate = c.AdminSetMaxHourlyRate
                     })
                     .ToListAsync();
 
-                return Ok(courses);
+                return Ok(new
+                {
+                    success = true,
+                    message = "Available courses fetched successfully.",
+                    total_courses = courses.Count,
+                    courses
+                });
             }
             catch (Exception ex)
             {
                 return StatusCode(500, new
                 {
-                    message = "An error occurred while retrieving available courses.",
+                    message = "Error fetching available courses.",
                     error = ex.InnerException?.Message ?? ex.Message
                 });
             }
         }
 
-        //[Authorize]
-        //[HttpPost("add-courses")]
-        //public async Task<IActionResult> AddTutorCourses([FromBody] AddTutorCoursesDto dto)
-        //{
-        //    await using var transaction =
-        //        await db.Database.BeginTransactionAsync();
-
-        //    try
-        //    {
-        //        // =====================================================
-        //        // 1. Validate Request
-        //        // =====================================================
-
-        //        if (dto == null ||
-        //            dto.Courses == null ||
-        //            dto.Courses.Count == 0)
-        //        {
-        //            return BadRequest(new
-        //            {
-        //                message = "No courses selected."
-        //            });
-        //        }
-
-        //        // =====================================================
-        //        // 2. Get User ID From JWT Token
-        //        // =====================================================
-
-        //        var userIdClaim =
-        //            User.FindFirst(ClaimTypes.NameIdentifier);
-
-        //        if (userIdClaim == null ||
-        //            !int.TryParse(userIdClaim.Value, out int userId))
-        //        {
-        //            return Unauthorized(new
-        //            {
-        //                message = "Invalid token or user ID."
-        //            });
-        //        }
-
-        //        // =====================================================
-        //        // 3. Find Tutor
-        //        // =====================================================
-
-        //        var tutor = await db.Tutors
-        //            .FirstOrDefaultAsync(t => t.UserId == userId);
-
-        //        if (tutor == null)
-        //        {
-        //            return NotFound(new
-        //            {
-        //                message = "Tutor not found."
-        //            });
-        //        }
-
-        //        // =====================================================
-        //        // 4. Valid Grades
-        //        // =====================================================
-
-        //        var validGrades = new[]
-        //        {
-        //    "A",
-        //    "B",
-        //    "C",
-        //    "D",
-        //    "F"
-        //};
-
-        //        int added = 0;
-        //        int skipped = 0;
-
-        //        // Prevent duplicate courses in the same request
-        //        var processedCourseIds = new HashSet<int>();
-
-        //        // =====================================================
-        //        // 5. Process Selected Courses
-        //        // =====================================================
-
-        //        foreach (var item in dto.Courses)
-        //        {
-        //            // -------------------------------------------------
-        //            // Validate Course ID
-        //            // -------------------------------------------------
-
-        //            if (item.CourseId <= 0)
-        //            {
-        //                return BadRequest(new
-        //                {
-        //                    message = "Invalid course ID."
-        //                });
-        //            }
-
-        //            if (!processedCourseIds.Add(item.CourseId))
-        //            {
-        //                return BadRequest(new
-        //                {
-        //                    message =
-        //                        $"Course ID {item.CourseId} is duplicated in your request."
-        //                });
-        //            }
-
-        //            // -------------------------------------------------
-        //            // Validate Grade
-        //            // -------------------------------------------------
-
-        //            if (string.IsNullOrWhiteSpace(item.Grade))
-        //            {
-        //                return BadRequest(new
-        //                {
-        //                    message =
-        //                        $"Grade is required for course ID {item.CourseId}."
-        //                });
-        //            }
-
-        //            string grade = item.Grade.Trim().ToUpperInvariant();
-
-        //            if (!validGrades.Contains(grade))
-        //            {
-        //                return BadRequest(new
-        //                {
-        //                    message =
-        //                        $"Invalid grade '{item.Grade}' for course ID {item.CourseId}."
-        //                });
-        //            }
-
-        //            // -------------------------------------------------
-        //            // Validate Institute
-        //            // -------------------------------------------------
-
-        //            if (string.IsNullOrWhiteSpace(item.Institute))
-        //            {
-        //                return BadRequest(new
-        //                {
-        //                    message =
-        //                        $"Institute is required for course ID {item.CourseId}."
-        //                });
-        //            }
-
-        //            string institute = item.Institute.Trim();
-
-        //            if (institute.Length > 150)
-        //            {
-        //                return BadRequest(new
-        //                {
-        //                    message =
-        //                        "Institute name cannot exceed 150 characters."
-        //                });
-        //            }
-
-        //            // -------------------------------------------------
-        //            // Validate Previous Teacher
-        //            // -------------------------------------------------
-
-        //            if (string.IsNullOrWhiteSpace(item.PreviousTeacher))
-        //            {
-        //                return BadRequest(new
-        //                {
-        //                    message =
-        //                        $"Previous teacher is required for course ID {item.CourseId}."
-        //                });
-        //            }
-
-        //            string previousTeacher = item.PreviousTeacher.Trim();
-
-        //            if (previousTeacher.Length > 150)
-        //            {
-        //                return BadRequest(new
-        //                {
-        //                    message =
-        //                        "Previous teacher name cannot exceed 150 characters."
-        //                });
-        //            }
-
-        //            // -------------------------------------------------
-        //            // Validate Study Year (Optional)
-        //            // -------------------------------------------------
-
-        //            if (item.StudyYear.HasValue &&
-        //                (item.StudyYear.Value < 1900 ||
-        //                 item.StudyYear.Value > DateTime.Now.Year))
-        //            {
-        //                return BadRequest(new
-        //                {
-        //                    message =
-        //                        $"Invalid study year for course ID {item.CourseId}."
-        //                });
-        //            }
-
-        //            // -------------------------------------------------
-        //            // Validate Hourly Rate
-        //            // -------------------------------------------------
-
-        //            if (item.HourlyRate <= 0)
-        //            {
-        //                return BadRequest(new
-        //                {
-        //                    message =
-        //                        $"Hourly rate must be greater than zero for course ID {item.CourseId}."
-        //                });
-        //            }
-
-        //            // =================================================
-        //            // 6. Find Course
-        //            // =================================================
-
-        //            var course = await db.Courses
-        //                .FirstOrDefaultAsync(c =>
-        //                    c.CourseId == item.CourseId);
-
-        //            if (course == null)
-        //            {
-        //                return BadRequest(new
-        //                {
-        //                    message =
-        //                        $"Course with ID {item.CourseId} not found."
-        //                });
-        //            }
-
-        //            // =================================================
-        //            // 7. Get Admin Minimum and Maximum Rate
-        //            // =================================================
-
-        //            if (!course.AdminSetMinHourlyRate.HasValue ||
-        //                !course.AdminSetMaxHourlyRate.HasValue)
-        //            {
-        //                return BadRequest(new
-        //                {
-        //                    message =
-        //                        $"Hourly rate range is not configured for {course.CourseTitle}."
-        //                });
-        //            }
-
-        //            decimal minRate =
-        //                course.AdminSetMinHourlyRate.Value;
-
-        //            decimal maxRate =
-        //                course.AdminSetMaxHourlyRate.Value;
-
-        //            // =================================================
-        //            // 8. Validate Admin Rate Configuration
-        //            // =================================================
-
-        //            if (minRate <= 0 || maxRate <= 0 ||
-        //                minRate > maxRate)
-        //            {
-        //                return BadRequest(new
-        //                {
-        //                    message =
-        //                        $"Invalid hourly rate configuration for {course.CourseTitle}."
-        //                });
-        //            }
-
-        //            // =================================================
-        //            // 9. Validate Tutor Hourly Rate
-        //            // =================================================
-
-        //            if (item.HourlyRate < minRate ||
-        //                item.HourlyRate > maxRate)
-        //            {
-        //                return BadRequest(new
-        //                {
-        //                    message =
-        //                        $"You can set hourly rate between Rs. {minRate:0.##} and Rs. {maxRate:0.##} for {course.CourseTitle}.",
-
-        //                    courseId = course.CourseId,
-        //                    courseTitle = course.CourseTitle,
-        //                    minRate,
-        //                    maxRate,
-        //                    enteredRate = item.HourlyRate
-        //                });
-        //            }
-
-        //            // =================================================
-        //            // 10. Validate Programming Subject
-        //            // =================================================
-
-        //            int? languageId = null;
-
-        //            bool? labCompleted = null;
-
-        //            if (item.IsProgrammingSubject)
-        //            {
-        //                // Programming language is required
-        //                if (string.IsNullOrWhiteSpace(
-        //                    item.ProgrammingLanguage))
-        //                {
-        //                    return BadRequest(new
-        //                    {
-        //                        message =
-        //                            $"Programming language is required for {course.CourseTitle}."
-        //                    });
-        //                }
-
-        //                string languageName =
-        //                    item.ProgrammingLanguage.Trim();
-
-        //                if (languageName.Length > 100)
-        //                {
-        //                    return BadRequest(new
-        //                    {
-        //                        message =
-        //                            "Programming language cannot exceed 100 characters."
-        //                    });
-        //                }
-
-        //                // Lab checkbox must have a value
-        //                if (!item.LabCompleted.HasValue)
-        //                {
-        //                    return BadRequest(new
-        //                    {
-        //                        message =
-        //                            $"Please specify whether you completed the lab for {course.CourseTitle}."
-        //                    });
-        //                }
-
-        //                // Find existing programming language
-        //                var programmingLanguage =
-        //                    await db.ProgrammingLanguages
-        //                        .FirstOrDefaultAsync(l =>
-        //                            l.LanguageName == languageName &&
-        //                            l.Status == true);
-
-        //                if (programmingLanguage == null)
-        //                {
-        //                    return BadRequest(new
-        //                    {
-        //                        message =
-        //                            $"Programming language '{languageName}' does not exist or is inactive. Please select a valid language."
-        //                    });
-        //                }
-
-        //                languageId = programmingLanguage.LanguageId;
-
-        //                labCompleted = item.LabCompleted.Value;
-        //            }
-
-        //            // =================================================
-        //            // 11. Check Existing Tutor Course
-        //            // =================================================
-
-        //            bool exists = await db.TutorCourses
-        //                .AnyAsync(tc =>
-        //                    tc.TutorId == tutor.TutorId &&
-        //                    tc.CourseId == item.CourseId);
-
-        //            if (exists)
-        //            {
-        //                skipped++;
-        //                continue;
-        //            }
-
-        //            // =================================================
-        //            // 12. Save Tutor Course
-        //            // =================================================
-
-        //            var tutorCourse = new TutorCourse
-        //            {
-        //                TutorId = tutor.TutorId,
-
-        //                CourseId = item.CourseId,
-
-        //                Grade = grade,
-
-        //                Institute = institute,
-
-        //                // If not a programming subject, save NULL
-        //                LabCompleted = labCompleted,
-
-        //                // Default verification status
-        //                GradeVerificationStatus = "Pending"
-        //            };
-
-        //            db.TutorCourses.Add(tutorCourse);
-
-        //            // =================================================
-        //            // 13. Save Tutor Hourly Rate
-        //            // =================================================
-
-        //            var tutorCourseRate = new TutorCourseRate
-        //            {
-        //                TutorId = tutor.TutorId,
-
-        //                CourseId = item.CourseId,
-
-        //                HourlyRate = item.HourlyRate,
-
-        //                AdminSetMinHourlyRate = minRate,
-
-        //                AdminSetMaxHourlyRate = maxRate
-        //            };
-
-        //            db.TutorCourseRates.Add(tutorCourseRate);
-
-        //            // =================================================
-        //            // 14. Save Previous Teacher
-        //            // =================================================
-
-        //            var previousTeachers = new TutorPreviousTeacher
-        //            {
-        //                TutorId = tutor.TutorId,
-
-        //                TeacherName = previousTeacher,
-
-        //                Institute = institute,
-
-        //                CourseId = item.CourseId,
-
-        //                StudyYear = item.StudyYear,
-
-        //                Description = null
-        //            };
-
-        //            db.TutorPreviousTeachers.Add(previousTeachers);
-
-        //            // =================================================
-        //            // 15. Save Programming Language
-        //            // =================================================
-
-        //            if (languageId.HasValue)
-        //            {
-        //                var tutorCourseLanguage =
-        //                    new TutorCourseProgrammingLanguage
-        //                    {
-        //                        TutorId = tutor.TutorId,
-
-        //                        CourseId = item.CourseId,
-
-        //                        LanguageId = languageId.Value
-        //                    };
-
-        //                db.TutorCourseProgrammingLanguages.Add(
-        //                    tutorCourseLanguage);
-        //            }
-
-        //            added++;
-        //        }
-
-        //        // =====================================================
-        //        // 16. Check If Any Course Was Added
-        //        // =====================================================
-
-        //        if (added == 0)
-        //        {
-        //            return BadRequest(new
-        //            {
-        //                message =
-        //                    "No new courses were added. The selected courses may already exist.",
-
-        //                added,
-        //                skipped
-        //            });
-        //        }
-
-        //        // =====================================================
-        //        // 17. Save All Changes
-        //        // =====================================================
-
-        //        await db.SaveChangesAsync();
-
-        //        // =====================================================
-        //        // 18. Commit Transaction
-        //        // =====================================================
-
-        //        await transaction.CommitAsync();
-
-        //        // =====================================================
-        //        // 19. Success Response
-        //        // =====================================================
-
-        //        return Ok(new
-        //        {
-        //            message = "Courses added successfully.",
-
-        //            added,
-
-        //            skipped
-        //        });
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        await transaction.RollbackAsync();
-
-        //        return StatusCode(500, new
-        //        {
-        //            message = "Error adding tutor courses.",
-
-        //            error =
-        //                ex.InnerException?.Message ?? ex.Message
-        //        });
-        //    }
-        //}
+        [Authorize]
+        [HttpGet("programming-languages")]
+        public async Task<IActionResult> GetProgrammingLanguages()
+        {
+            try
+            {
+                var languages = await db.ProgrammingLanguages
+                    .Where(l => l.Status == true)
+                    .OrderBy(l => l.LanguageName)
+                    .Select(l => new
+                    {
+                        language_id = l.LanguageId,
+                        language_name = l.LanguageName
+                    })
+                    .ToListAsync();
+
+                return Ok(new
+                {
+                    success = true,
+                    message = "Programming languages fetched successfully.",
+                    total_languages = languages.Count,
+                    languages
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    message = "Error fetching programming languages.",
+                    error = ex.InnerException?.Message ?? ex.Message
+                });
+            }
+        }
+
+        [Authorize]
+        [HttpGet("course-rate-range/{courseId}")]
+        public async Task<IActionResult> GetCourseRateRange(int courseId)
+        {
+            try
+            {
+                if (courseId <= 0)
+                {
+                    return BadRequest(new
+                    {
+                        message = "Invalid course ID."
+                    });
+                }
+
+                var course = await db.Courses
+                    .Where(c => c.CourseId == courseId)
+                    .Select(c => new
+                    {
+                        course_id = c.CourseId,
+                        course_title = c.CourseTitle,
+
+                        min_hourly_rate = c.AdminSetMinHourlyRate,
+                        max_hourly_rate = c.AdminSetMaxHourlyRate,
+
+                        is_programming = c.IsProgramming,
+                        has_lab_component = c.HasLabComponent
+                    })
+                    .FirstOrDefaultAsync();
+
+                if (course == null)
+                {
+                    return NotFound(new
+                    {
+                        message = "Course not found."
+                    });
+                }
+
+                return Ok(new
+                {
+                    success = true,
+                    message = "Course details fetched successfully.",
+
+                    course_id = course.course_id,
+                    course_title = course.course_title,
+
+                    min_hourly_rate = course.min_hourly_rate,
+                    max_hourly_rate = course.max_hourly_rate,
+
+                    is_programming = course.is_programming,
+                    has_lab_component = course.has_lab_component
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    message = "Error fetching course rate range.",
+                    error = ex.InnerException?.Message ?? ex.Message
+                });
+            }
+        }
 
         [Authorize]
         [HttpPost("add-courses")]
         [Consumes("multipart/form-data")]
         public async Task<IActionResult> AddTutorCourses([FromForm] AddTutorCoursesDto dto)
         {
+            var savedFilePaths = new List<string>();
+
             await using var transaction =
                 await db.Database.BeginTransactionAsync();
 
-            var savedFilePaths = new List<string>();
-
             try
             {
-                // =====================================================
-                // 1. Validate request
-                // =====================================================
+                // =========================================
+                // 1. VALIDATE REQUEST
+                // =========================================
 
-                if (dto == null ||
-                    dto.Courses == null ||
-                    dto.Courses.Count == 0)
+                if (dto?.Courses == null || dto.Courses.Count == 0)
                 {
                     return BadRequest(new
                     {
+                        success = false,
                         message = "No courses selected."
                     });
                 }
 
-                // =====================================================
-                // 2. Get logged-in user
-                // =====================================================
+                // =========================================
+                // 2. GET LOGGED-IN TUTOR
+                // =========================================
 
-                var userIdClaim =
-                    User.FindFirst(ClaimTypes.NameIdentifier);
+                var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
 
                 if (userIdClaim == null ||
                     !int.TryParse(userIdClaim.Value, out int userId))
@@ -2144,10 +1456,6 @@ namespace HouseofTutorAPI.Controllers
                         message = "Invalid token or user ID."
                     });
                 }
-
-                // =====================================================
-                // 3. Find tutor
-                // =====================================================
 
                 var tutor = await db.Tutors
                     .FirstOrDefaultAsync(t => t.UserId == userId);
@@ -2160,14 +1468,38 @@ namespace HouseofTutorAPI.Controllers
                     });
                 }
 
+                // =========================================
+                // 3. BLOCKED TUTOR VALIDATION
+                // =========================================
+
+                if (string.Equals(
+                    tutor.Status,
+                    "Blocked",
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    return StatusCode(403, new
+                    {
+                        success = false,
+                        message = "Your account is blocked. You cannot add courses."
+                    });
+                }
+
+                // =========================================
+                // 4. INITIALIZE
+                // =========================================
+
                 var validGrades = new[]
                 {
             "A", "B", "C", "D", "F"
         };
 
+                var allowedExtensions = new[]
+                {
+            ".pdf", ".jpg", ".jpeg", ".png"
+        };
+
                 var processedCourseIds = new HashSet<int>();
 
-                // Hold files until all course validations are complete.
                 var coursesForEvidence =
                     new List<(TutorCourse TutorCourse, IFormFile File)>();
 
@@ -2175,12 +1507,16 @@ namespace HouseofTutorAPI.Controllers
                 int resubmitted = 0;
                 int skipped = 0;
 
-                // =====================================================
-                // 4. Process each course
-                // =====================================================
+                // =========================================
+                // 5. PROCESS EACH COURSE
+                // =========================================
 
                 foreach (var item in dto.Courses)
                 {
+                    // =====================================
+                    // COURSE ID
+                    // =====================================
+
                     if (item.CourseId <= 0)
                     {
                         return BadRequest(new
@@ -2193,39 +1529,48 @@ namespace HouseofTutorAPI.Controllers
                     {
                         return BadRequest(new
                         {
-                            message = $"Course ID {item.CourseId} is duplicated."
+                            message = $"Duplicate course ID: {item.CourseId}."
                         });
                     }
 
-                    // -------------------------------------------------
-                    // Transcript validation
-                    // -------------------------------------------------
+                    // =====================================
+                    // GET ADMIN COURSE
+                    // =====================================
+
+                    var course = await db.Courses
+                        .FirstOrDefaultAsync(c =>
+                            c.CourseId == item.CourseId);
+
+                    if (course == null)
+                    {
+                        return BadRequest(new
+                        {
+                            message = $"Course ID {item.CourseId} not found."
+                        });
+                    }
+
+                    // =====================================
+                    // TRANSCRIPT VALIDATION
+                    // =====================================
 
                     if (item.TranscriptFile == null ||
                         item.TranscriptFile.Length == 0)
                     {
                         return BadRequest(new
                         {
-                            message =
-                                $"Transcript is required for course ID {item.CourseId}."
+                            message = $"Transcript is required for {course.CourseTitle}."
                         });
                     }
 
-                    var extension = Path.GetExtension(
+                    string extension = Path.GetExtension(
                         item.TranscriptFile.FileName
                     ).ToLowerInvariant();
-
-                    var allowedExtensions = new[]
-                    {
-                ".pdf", ".jpg", ".jpeg", ".png"
-            };
 
                     if (!allowedExtensions.Contains(extension))
                     {
                         return BadRequest(new
                         {
-                            message =
-                                $"Invalid transcript format for course ID {item.CourseId}. Allowed formats: PDF, JPG, JPEG, PNG."
+                            message = "Only PDF, JPG, JPEG and PNG transcripts are allowed."
                         });
                     }
 
@@ -2235,80 +1580,75 @@ namespace HouseofTutorAPI.Controllers
                     {
                         return BadRequest(new
                         {
-                            message =
-                                $"Transcript for course ID {item.CourseId} cannot exceed 10 MB."
+                            message = "Transcript cannot exceed 10 MB."
                         });
                     }
 
-                    // -------------------------------------------------
-                    // Grade validation
-                    // -------------------------------------------------
+                    // =====================================
+                    // GRADE VALIDATION
+                    // =====================================
 
-                    if (string.IsNullOrWhiteSpace(item.Grade))
-                    {
-                        return BadRequest(new
-                        {
-                            message = $"Grade is required for course ID {item.CourseId}."
-                        });
-                    }
-
-                    string grade = item.Grade.Trim().ToUpperInvariant();
+                    string grade =
+                        item.Grade?.Trim().ToUpperInvariant() ?? "";
 
                     if (!validGrades.Contains(grade))
                     {
                         return BadRequest(new
                         {
-                            message = $"Invalid grade '{item.Grade}'."
+                            message = $"Invalid grade for {course.CourseTitle}."
                         });
                     }
 
-                    // -------------------------------------------------
-                    // Institute validation
-                    // -------------------------------------------------
+                    // =====================================
+                    // INSTITUTE VALIDATION
+                    // =====================================
 
-                    if (string.IsNullOrWhiteSpace(item.Institute))
+                    string institute = item.Institute?.Trim() ?? "";
+
+                    if (string.IsNullOrWhiteSpace(institute) ||
+                        institute.Length > 150)
                     {
                         return BadRequest(new
                         {
-                            message = $"Institute is required for course ID {item.CourseId}."
+                            message = "Valid institute name is required. Maximum 150 characters."
                         });
                     }
 
-                    string institute = item.Institute.Trim();
+                    // =====================================
+                    // PREVIOUS TEACHER
+                    // =====================================
 
-                    if (institute.Length > 150)
+                    string previousTeacher =
+                        item.PreviousTeacher?.Trim() ?? "";
+
+                    if (string.IsNullOrWhiteSpace(previousTeacher) ||
+                        previousTeacher.Length > 150)
                     {
                         return BadRequest(new
                         {
-                            message = "Institute cannot exceed 150 characters."
+                            message = "Valid previous teacher name is required. Maximum 150 characters."
                         });
                     }
 
-                    // -------------------------------------------------
-                    // Previous teacher validation
-                    // -------------------------------------------------
+                    // =====================================
+                    // PREVIOUS TEACHER INSTITUTE
+                    // =====================================
 
-                    if (string.IsNullOrWhiteSpace(item.PreviousTeacher))
+                    string previousTeacherInstitute =
+                        item.PreviousTeacherInstitute?.Trim() ?? "";
+
+                    if (string.IsNullOrWhiteSpace(previousTeacherInstitute) ||
+                        previousTeacherInstitute.Length > 150)
                     {
                         return BadRequest(new
                         {
-                            message = $"Previous teacher is required for course ID {item.CourseId}."
+                            message = "Previous teacher institute is required. Maximum 150 characters."
                         });
                     }
 
-                    string previousTeacher = item.PreviousTeacher.Trim();
-
-                    if (previousTeacher.Length > 150)
-                    {
-                        return BadRequest(new
-                        {
-                            message = "Previous teacher cannot exceed 150 characters."
-                        });
-                    }
-
-                    // -------------------------------------------------
-                    // Study year validation
-                    // -------------------------------------------------
+                    // =====================================
+                    // STUDY YEAR
+                    // =====================================
 
                     if (item.StudyYear.HasValue &&
                         (item.StudyYear.Value < 1900 ||
@@ -2316,58 +1656,40 @@ namespace HouseofTutorAPI.Controllers
                     {
                         return BadRequest(new
                         {
-                            message = $"Invalid study year for course ID {item.CourseId}."
+                            message = "Invalid study year."
                         });
                     }
 
-                    // -------------------------------------------------
-                    // Hourly rate validation
-                    // -------------------------------------------------
+                    // =====================================
+                    // HOURLY RATE VALIDATION
+                    // =====================================
 
                     if (item.HourlyRate <= 0)
                     {
                         return BadRequest(new
                         {
-                            message = $"Hourly rate must be greater than zero for course ID {item.CourseId}."
+                            message = $"Hourly rate must be greater than zero for {course.CourseTitle}."
                         });
                     }
-
-                    // =================================================
-                    // 5. Find course
-                    // =================================================
-
-                    var course = await db.Courses
-                        .FirstOrDefaultAsync(c => c.CourseId == item.CourseId);
-
-                    if (course == null)
-                    {
-                        return BadRequest(new
-                        {
-                            message = $"Course ID {item.CourseId} does not exist."
-                        });
-                    }
-
-                    // =================================================
-                    // 6. Validate admin rate limits
-                    // =================================================
 
                     if (!course.AdminSetMinHourlyRate.HasValue ||
                         !course.AdminSetMaxHourlyRate.HasValue)
                     {
                         return BadRequest(new
                         {
-                            message = $"Rate limits are not configured for {course.CourseTitle}."
+                            message = $"Hourly rate range is not configured for {course.CourseTitle}."
                         });
                     }
 
                     decimal minRate = course.AdminSetMinHourlyRate.Value;
                     decimal maxRate = course.AdminSetMaxHourlyRate.Value;
 
-                    if (minRate <= 0 || maxRate <= 0 || minRate > maxRate)
+                    if (minRate <= 0 || maxRate <= 0 ||
+                        minRate > maxRate)
                     {
                         return BadRequest(new
                         {
-                            message = $"Invalid rate configuration for {course.CourseTitle}."
+                            message = $"Invalid admin rate configuration for {course.CourseTitle}."
                         });
                     }
 
@@ -2376,33 +1698,48 @@ namespace HouseofTutorAPI.Controllers
                     {
                         return BadRequest(new
                         {
-                            message =
-                                $"Hourly rate must be between Rs. {minRate:0.##} and Rs. {maxRate:0.##} for {course.CourseTitle}.",
-                            courseId = course.CourseId,
-                            minRate,
-                            maxRate,
-                            enteredRate = item.HourlyRate
+                            message = $"Rate for {course.CourseTitle} must be between Rs. {minRate:0.##} and Rs. {maxRate:0.##}.",
+                            course_id = course.CourseId,
+                            course_name = course.CourseTitle,
+                            min_rate = minRate,
+                            max_rate = maxRate,
+                            entered_rate = item.HourlyRate
                         });
                     }
 
-                    // =================================================
-                    // 7. Validate programming subject
-                    // =================================================
+                    // =====================================
+                    // 6. PROGRAMMING SUBJECT VALIDATION
+                    // =====================================
+
+                    // Always use Admin's course settings.
+
+                    bool isProgrammingSubject = course.IsProgramming;
+
+                    bool hasLabComponent = course.HasLabComponent;
 
                     int? languageId = null;
+
                     bool? labCompleted = null;
 
-                    if (item.IsProgrammingSubject)
+                    // =====================================
+                    // 7. PROGRAMMING LANGUAGE
+                    // =====================================
+
+                    if (isProgrammingSubject)
                     {
-                        if (string.IsNullOrWhiteSpace(item.ProgrammingLanguage))
+                        string languageName =
+                            item.ProgrammingLanguage?.Trim() ?? "";
+
+                        if (string.IsNullOrWhiteSpace(languageName))
                         {
                             return BadRequest(new
                             {
-                                message = $"Programming language is required for {course.CourseTitle}."
+                                success = false,
+                                message = $"Programming language is required for {course.CourseTitle}.",
+                                course_id = course.CourseId,
+                                is_programming = true
                             });
                         }
-
-                        string languageName = item.ProgrammingLanguage.Trim();
 
                         if (languageName.Length > 100)
                         {
@@ -2412,18 +1749,10 @@ namespace HouseofTutorAPI.Controllers
                             });
                         }
 
-                        if (!item.LabCompleted.HasValue)
-                        {
-                            return BadRequest(new
-                            {
-                                message = $"Please specify lab completion for {course.CourseTitle}."
-                            });
-                        }
-
                         var language = await db.ProgrammingLanguages
                             .FirstOrDefaultAsync(l =>
-                                l.LanguageName == languageName &&
-                                l.Status == true);
+                                l.LanguageName.ToLower() == languageName.ToLower()
+                                && l.Status == true);
 
                         if (language == null)
                         {
@@ -2434,56 +1763,138 @@ namespace HouseofTutorAPI.Controllers
                         }
 
                         languageId = language.LanguageId;
-                        labCompleted = item.LabCompleted.Value;
+
+                        // =================================
+                        // 8. LAB COMPLETION / ABILITY
+                        // =================================
+
+                        if (hasLabComponent)
+                        {
+                            // IMPORTANT:
+                            // null means tutor did not select Yes or No.
+                            // true means tutor selected Yes.
+                            // false means tutor selected No.
+
+                            if (!item.LabCompleted.HasValue)
+                            {
+                                return BadRequest(new
+                                {
+                                    success = false,
+
+                                    message = $"Please select whether you can complete the lab for {course.CourseTitle}.",
+
+                                    course_id = course.CourseId,
+
+                                    is_programming = true,
+
+                                    has_lab_component = true,
+
+                                    lab_answer_required = true
+                                });
+                            }
+
+                            labCompleted = item.LabCompleted.Value;
+                        }
+                        else
+                        {
+                            // No lab question required.
+
+                            labCompleted = null;
+                        }
+                    }
+                    else
+                    {
+                        // Non-programming subject.
+
+                        languageId = null;
+                        labCompleted = null;
                     }
 
-                    // =================================================
-                    // 8. Check existing tutor course
-                    // =================================================
+                    // =====================================
+                    // 9. CHECK EXISTING TUTOR COURSE
+                    // =====================================
 
-                    var existingTutorCourse = await db.TutorCourses
+                    var tutorCourse = await db.TutorCourses
                         .FirstOrDefaultAsync(tc =>
                             tc.TutorId == tutor.TutorId &&
                             tc.CourseId == item.CourseId);
 
-                    if (existingTutorCourse != null &&
-                        existingTutorCourse.GradeVerificationStatus != "Rejected")
+                    string? latestEvidenceStatus = null;
+
+                    if (tutorCourse != null)
+                    {
+                        latestEvidenceStatus =
+                            await db.TutorCourseEvidences
+                                .Where(e =>
+                                    e.TutorId == tutor.TutorId &&
+                                    e.CourseId == item.CourseId)
+                                .OrderByDescending(e => e.UploadedDate)
+                                .Select(e => e.VerificationStatus)
+                                .FirstOrDefaultAsync();
+                    }
+
+                    bool courseRejected =
+                        string.Equals(
+                            tutorCourse?.GradeVerificationStatus,
+                            "Rejected",
+                            StringComparison.OrdinalIgnoreCase
+                        );
+
+                    bool transcriptRejected =
+                        string.Equals(
+                            latestEvidenceStatus,
+                            "Rejected",
+                            StringComparison.OrdinalIgnoreCase
+                        );
+
+                    bool canResubmit = courseRejected || transcriptRejected;
+
+                    if (tutorCourse != null && !canResubmit)
                     {
                         skipped++;
                         continue;
                     }
 
-                    TutorCourse tutorCourse;
+                    // =====================================
+                    // 10. ADD OR RESUBMIT COURSE
+                    // =====================================
 
-                    if (existingTutorCourse == null)
+                    if (tutorCourse == null)
                     {
-                        // New course
                         tutorCourse = new TutorCourse
                         {
                             TutorId = tutor.TutorId,
                             CourseId = item.CourseId,
+
                             Grade = grade,
                             Institute = institute,
+
+                            // Save Yes / No answer.
                             LabCompleted = labCompleted,
+
                             GradeVerificationStatus = "Pending",
+
                             VerifiedBy = null,
                             VerifiedDate = null,
                             VerificationRemarks = null
                         };
 
                         db.TutorCourses.Add(tutorCourse);
+
                         added++;
                     }
                     else
                     {
-                        // Rejected course: allow resubmission
-                        tutorCourse = existingTutorCourse;
+                        // Update rejected course.
 
                         tutorCourse.Grade = grade;
                         tutorCourse.Institute = institute;
+
+                        // Update Yes / No answer.
                         tutorCourse.LabCompleted = labCompleted;
 
                         tutorCourse.GradeVerificationStatus = "Pending";
+
                         tutorCourse.VerifiedBy = null;
                         tutorCourse.VerifiedDate = null;
                         tutorCourse.VerificationRemarks = null;
@@ -2491,9 +1902,9 @@ namespace HouseofTutorAPI.Controllers
                         resubmitted++;
                     }
 
-                    // =================================================
-                    // 9. Save/update hourly rate
-                    // =================================================
+                    // =====================================
+                    // 11. SAVE HOURLY RATE
+                    // =====================================
 
                     var existingRate = await db.TutorCourseRates
                         .FirstOrDefaultAsync(r =>
@@ -2506,7 +1917,9 @@ namespace HouseofTutorAPI.Controllers
                         {
                             TutorId = tutor.TutorId,
                             CourseId = item.CourseId,
+
                             HourlyRate = item.HourlyRate,
+
                             AdminSetMinHourlyRate = minRate,
                             AdminSetMaxHourlyRate = maxRate
                         });
@@ -2514,51 +1927,60 @@ namespace HouseofTutorAPI.Controllers
                     else
                     {
                         existingRate.HourlyRate = item.HourlyRate;
+
                         existingRate.AdminSetMinHourlyRate = minRate;
                         existingRate.AdminSetMaxHourlyRate = maxRate;
                     }
 
-                    // =================================================
-                    // 10. Save/update previous teacher
-                    // =================================================
+                    // =====================================
+                    // 12. SAVE PREVIOUS TEACHER
+                    // =====================================
 
-                    var existingTeacher = await db.TutorPreviousTeachers
-                        .FirstOrDefaultAsync(p =>
-                            p.TutorId == tutor.TutorId &&
-                            p.CourseId == item.CourseId);
+                    var existingTeacher =
+                        await db.TutorPreviousTeachers
+                            .FirstOrDefaultAsync(p =>
+                                p.TutorId == tutor.TutorId &&
+                                p.CourseId == item.CourseId);
 
                     if (existingTeacher == null)
                     {
-                        db.TutorPreviousTeachers.Add(new TutorPreviousTeacher
-                        {
-                            TutorId = tutor.TutorId,
-                            CourseId = item.CourseId,
-                            TeacherName = previousTeacher,
-                            Institute = institute,
-                            StudyYear = item.StudyYear,
-                            Description = null
-                        });
+                        db.TutorPreviousTeachers.Add(
+                            new TutorPreviousTeacher
+                            {
+                                TutorId = tutor.TutorId,
+                                CourseId = item.CourseId,
+
+                                TeacherName = previousTeacher,
+                                Institute = previousTeacherInstitute,
+
+                                StudyYear = item.StudyYear,
+                                Description = null
+                            });
                     }
                     else
                     {
                         existingTeacher.TeacherName = previousTeacher;
-                        existingTeacher.Institute = institute;
+
+                        existingTeacher.Institute = previousTeacherInstitute;
+
                         existingTeacher.StudyYear = item.StudyYear;
                     }
 
-                    // =================================================
-                    // 11. Save programming language
-                    // =================================================
+                    // =====================================
+                    // 13. UPDATE PROGRAMMING LANGUAGES
+                    // =====================================
 
-                    var oldLanguages = await db.TutorCourseProgrammingLanguages
-                        .Where(p =>
-                            p.TutorId == tutor.TutorId &&
-                            p.CourseId == item.CourseId)
-                        .ToListAsync();
+                    var oldLanguages =
+                        await db.TutorCourseProgrammingLanguages
+                            .Where(p =>
+                                p.TutorId == tutor.TutorId &&
+                                p.CourseId == item.CourseId)
+                            .ToListAsync();
 
                     if (oldLanguages.Count > 0)
                     {
-                        db.TutorCourseProgrammingLanguages.RemoveRange(oldLanguages);
+                        db.TutorCourseProgrammingLanguages
+                            .RemoveRange(oldLanguages);
                     }
 
                     if (languageId.HasValue)
@@ -2572,58 +1994,62 @@ namespace HouseofTutorAPI.Controllers
                             });
                     }
 
-                    // Keep file for saving after all course details are validated
+                    // =====================================
+                    // 14. KEEP TRANSCRIPT FOR UPLOAD
+                    // =====================================
+
                     coursesForEvidence.Add((
                         tutorCourse,
                         item.TranscriptFile
                     ));
                 }
 
-                // =====================================================
-                // 12. Check if anything was submitted
-                // =====================================================
+                // =========================================
+                // 15. CHECK SUBMISSIONS
+                // =========================================
 
                 if (added == 0 && resubmitted == 0)
                 {
                     return BadRequest(new
                     {
-                        message = "No new courses were submitted. They may already be pending or verified.",
+                        success = false,
+                        message = "No new courses submitted. Courses may already be pending or verified.",
                         added,
                         resubmitted,
                         skipped
                     });
                 }
 
-                // =====================================================
-                // 13. Save course records first
-                // =====================================================
+                // =========================================
+                // 16. SAVE COURSE INFORMATION
+                // =========================================
 
                 await db.SaveChangesAsync();
 
-                // =====================================================
-                // 14. Save transcript evidence for each course
-                // =====================================================
-
-                string webRoot = Path.Combine(
-                    Directory.GetCurrentDirectory(),
-                    "wwwroot"
-                );
+                // =========================================
+                // 17. CREATE UPLOAD DIRECTORY
+                // =========================================
 
                 string uploadFolder = Path.Combine(
-                    webRoot,
+                    Directory.GetCurrentDirectory(),
+                    "wwwroot",
                     "uploads",
                     "tutor-course-transcripts"
                 );
 
                 Directory.CreateDirectory(uploadFolder);
 
+                // =========================================
+                // 18. UPLOAD TRANSCRIPTS
+                // =========================================
+
                 foreach (var entry in coursesForEvidence)
                 {
                     var tutorCourse = entry.TutorCourse;
                     var file = entry.File;
 
-                    string extension = Path.GetExtension(file.FileName)
-                        .ToLowerInvariant();
+                    string extension =
+                        Path.GetExtension(file.FileName).ToLowerInvariant();
 
                     string uniqueFileName =
                         $"Tutor_{tutor.TutorId}_Course_{tutorCourse.CourseId}_{Guid.NewGuid():N}{extension}";
@@ -2646,41 +2072,59 @@ namespace HouseofTutorAPI.Controllers
                     string relativePath =
                         $"/uploads/tutor-course-transcripts/{uniqueFileName}";
 
-                    // Create evidence linked to the exact TutorCourse
-                    var evidence = new TutorCourseEvidence
-                    {
-                        TutorId = tutor.TutorId,
-                        CourseId = tutorCourse.CourseId,
-                        EvidenceType = "Transcript",
-                        FileName = Path.GetFileName(file.FileName),
-                        FilePath = relativePath,
-                        UploadedDate = DateTime.UtcNow,
-                        VerificationStatus = "Pending",
-                        VerifiedBy = null,
-                        VerifiedDate = null,
-                        Remarks = null,
+                    // =================================
+                    // CREATE EVIDENCE RECORD
+                    // =================================
 
-                        // Link to the TutorCourse entity
-                        TutorCourse = tutorCourse
-                    };
+                    db.TutorCourseEvidences.Add(
+                        new TutorCourseEvidence
+                        {
+                            TutorId = tutor.TutorId,
+                            CourseId = tutorCourse.CourseId,
 
-                    db.TutorCourseEvidences.Add(evidence);
+                            EvidenceType = "Transcript",
+
+                            FileName = Path.GetFileName(file.FileName),
+                            FilePath = relativePath,
+
+                            UploadedDate = DateTime.UtcNow,
+
+                            VerificationStatus = "Pending",
+
+                            VerifiedBy = null,
+                            VerifiedDate = null,
+                            Remarks = null,
+
+                            TutorCourse = tutorCourse
+                        });
                 }
 
-                // =====================================================
-                // 15. Save evidence and commit
-                // =====================================================
+                // =========================================
+                // 19. SAVE EVIDENCE
+                // =========================================
 
                 await db.SaveChangesAsync();
 
+                // =========================================
+                // 20. COMMIT TRANSACTION
+                // =========================================
+
                 await transaction.CommitAsync();
+
+                // =========================================
+                // 21. SUCCESS RESPONSE
+                // =========================================
 
                 return Ok(new
                 {
+                    success = true,
+
                     message = "Tutor courses and transcripts submitted successfully.",
+
                     added,
                     resubmitted,
                     skipped,
+
                     verification_status = "Pending"
                 });
             }
@@ -2688,7 +2132,8 @@ namespace HouseofTutorAPI.Controllers
             {
                 await transaction.RollbackAsync();
 
-                // Delete uploaded files if database operation fails
+                // Delete uploaded files if database operation fails.
+
                 foreach (var filePath in savedFilePaths)
                 {
                     try
@@ -2700,159 +2145,20 @@ namespace HouseofTutorAPI.Controllers
                     }
                     catch
                     {
-                        // Do not hide the original exception
+                        // Preserve original exception.
                     }
                 }
 
                 return StatusCode(500, new
                 {
+                    success = false,
+
                     message = "Error submitting tutor courses and transcripts.",
+
                     error = ex.InnerException?.Message ?? ex.Message
                 });
             }
         }
-        //           [Authorize]
-        //          [HttpGet("my-courses")]
-        //          public async Task<IActionResult> GetTutorCourses()
-        //{
-        //    try
-        //    {
-        //        // 1. Get logged-in user ID
-        //        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
-
-        //        if (userIdClaim == null ||
-        //            !int.TryParse(userIdClaim.Value, out int userId))
-        //        {
-        //            return Unauthorized(new
-        //            {
-        //                message = "Invalid token."
-        //            });
-        //        }
-
-        //        // 2. Find tutor
-        //        var tutor = await db.Tutors
-        //            .FirstOrDefaultAsync(t => t.UserId == userId);
-
-        //        if (tutor == null)
-        //        {
-        //            return NotFound(new
-        //            {
-        //                message = "Tutor not found."
-        //            });
-        //        }
-
-        //        // 3. Get enrolled courses with rate information
-        //        var courses = await (
-        //            from tc in db.TutorCourses
-
-        //            join c in db.Courses
-        //                on tc.CourseId equals c.CourseId
-
-        //            // Left Join: Tutor Course Rate
-        //            join rate in db.TutorCourseRates
-        //                on new { tc.TutorId, tc.CourseId }
-        //                equals new { rate.TutorId, rate.CourseId }
-        //                into rates
-
-        //            from rate in rates.DefaultIfEmpty()
-
-        //            where tc.TutorId == tutor.TutorId
-
-        //            select new
-        //            {
-        //                // Course Information
-        //                course_id = c.CourseId,
-        //                course_name = c.CourseTitle,
-
-        //                // Tutor Course Information
-        //                grade = tc.Grade,
-        //                institute = tc.Institute,
-
-        //                // Tutor Selected Hourly Rate
-        //                hourly_rate = rate != null
-        //                    ? rate.HourlyRate
-        //                    : 0,
-
-        //                // ADMIN RATE LIMITS
-        //                admin_min_hourly_rate = c.AdminSetMinHourlyRate,
-
-        //                admin_max_hourly_rate = c.AdminSetMaxHourlyRate,
-
-        //                // Previous Teacher Information
-        //                previous_teacher = db.TutorPreviousTeachers
-        //                    .Where(p =>
-        //                        p.TutorId == tc.TutorId &&
-        //                        p.CourseId == tc.CourseId)
-        //                    .Select(p => p.TeacherName)
-        //                    .FirstOrDefault(),
-
-        //                previous_teacher_institute = db.TutorPreviousTeachers
-        //                    .Where(p =>
-        //                        p.TutorId == tc.TutorId &&
-        //                        p.CourseId == tc.CourseId)
-        //                    .Select(p => p.Institute)
-        //                    .FirstOrDefault(),
-
-        //                study_year = db.TutorPreviousTeachers
-        //                    .Where(p =>
-        //                        p.TutorId == tc.TutorId &&
-        //                        p.CourseId == tc.CourseId)
-        //                    .Select(p => p.StudyYear)
-        //                    .FirstOrDefault(),
-
-        //                previous_teacher_description = db.TutorPreviousTeachers
-        //                    .Where(p =>
-        //                        p.TutorId == tc.TutorId &&
-        //                        p.CourseId == tc.CourseId)
-        //                    .Select(p => p.Description)
-        //                    .FirstOrDefault(),
-
-        //                // Programming Subject Information
-        //                is_programming_subject =
-        //                    db.TutorCourseProgrammingLanguages.Any(p =>
-        //                        p.TutorId == tc.TutorId &&
-        //                        p.CourseId == tc.CourseId),
-
-        //                programming_language = (
-        //                    from tcp in db.TutorCourseProgrammingLanguages
-
-        //                    join pl in db.ProgrammingLanguages
-        //                        on tcp.LanguageId equals pl.LanguageId
-
-        //                    where tcp.TutorId == tc.TutorId
-        //                          && tcp.CourseId == tc.CourseId
-
-        //                    select pl.LanguageName
-        //                ).FirstOrDefault(),
-
-        //                // Lab Information
-        //                lab_completed = tc.LabCompleted,
-
-        //                // Grade Verification Information
-        //                grade_verification_status = tc.GradeVerificationStatus,
-        //                verified_by = tc.VerifiedBy,
-        //                verified_date = tc.VerifiedDate,
-        //                verification_remarks = tc.VerificationRemarks
-        //            }
-        //        ).ToListAsync();
-
-        //        // 4. Return Response
-        //        return Ok(new
-        //        {
-        //            message = "Tutor courses retrieved successfully.",
-        //            total_courses = courses.Count,
-        //            courses = courses
-        //        });
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        return StatusCode(500, new
-        //        {
-        //            message = "An error occurred while retrieving tutor courses.",
-        //            error = ex.Message
-        //        });
-        //    }
-        //}
 
         [Authorize]
         [HttpGet("my-courses")]
@@ -2860,9 +2166,9 @@ namespace HouseofTutorAPI.Controllers
         {
             try
             {
-                // =====================================================
-                // 1. Get logged-in user ID from JWT token
-                // =====================================================
+                // =========================================
+                // 1. GET LOGGED-IN USER
+                // =========================================
 
                 var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
 
@@ -2875,9 +2181,9 @@ namespace HouseofTutorAPI.Controllers
                     });
                 }
 
-                // =====================================================
-                // 2. Find logged-in tutor
-                // =====================================================
+                // =========================================
+                // 2. FIND TUTOR
+                // =========================================
 
                 var tutor = await db.Tutors
                     .FirstOrDefaultAsync(t => t.UserId == userId);
@@ -2890,9 +2196,9 @@ namespace HouseofTutorAPI.Controllers
                     });
                 }
 
-                // =====================================================
-                // 3. Retrieve all tutor courses
-                // =====================================================
+                // =========================================
+                // 3. GET TUTOR COURSES
+                // =========================================
 
                 var courses = await (
                     from tc in db.TutorCourses
@@ -2900,18 +2206,11 @@ namespace HouseofTutorAPI.Controllers
                     join c in db.Courses
                         on tc.CourseId equals c.CourseId
 
-                    // LEFT JOIN: Tutor Course Rate
+                    // LEFT JOIN RATE
+
                     join rate in db.TutorCourseRates
-                        on new
-                        {
-                            tc.TutorId,
-                            tc.CourseId
-                        }
-                        equals new
-                        {
-                            rate.TutorId,
-                            rate.CourseId
-                        }
+                        on new { tc.TutorId, tc.CourseId }
+                        equals new { rate.TutorId, rate.CourseId }
                         into rates
 
                     from rate in rates.DefaultIfEmpty()
@@ -2920,31 +2219,29 @@ namespace HouseofTutorAPI.Controllers
 
                     select new
                     {
-                        // =================================================
-                        // A. COURSE INFORMATION
-                        // =================================================
+                        // =================================
+                        // COURSE INFORMATION
+                        // =================================
 
                         course_id = c.CourseId,
 
                         course_name = c.CourseTitle,
 
-                        // =================================================
-                        // B. TUTOR COURSE INFORMATION
-                        // =================================================
+                        is_programming_subject = c.IsProgramming,
 
-                        tutor_id = tc.TutorId,
+                        has_lab_component = c.HasLabComponent,
+
+                        // =================================
+                        // TUTOR COURSE INFORMATION
+                        // =================================
 
                         grade = tc.Grade,
 
                         institute = tc.Institute,
 
-                        is_completed = tc.IsCompleted,
-
-                        completed_date = tc.CompletedDate,
-
-                        // =================================================
-                        // C. HOURLY RATE INFORMATION
-                        // =================================================
+                        // =================================
+                        // HOURLY RATE
+                        // =================================
 
                         hourly_rate = rate != null
                             ? rate.HourlyRate
@@ -2956,30 +2253,33 @@ namespace HouseofTutorAPI.Controllers
                         admin_max_hourly_rate =
                             c.AdminSetMaxHourlyRate,
 
-                        // =================================================
-                        // D. PREVIOUS TEACHER INFORMATION
-                        // =================================================
+                        // =================================
+                        // PREVIOUS TEACHER
+                        // =================================
 
-                        previous_teacher = db.TutorPreviousTeachers
-                            .Where(p =>
-                                p.TutorId == tc.TutorId &&
-                                p.CourseId == tc.CourseId)
-                            .Select(p => p.TeacherName)
-                            .FirstOrDefault(),
+                        previous_teacher =
+                            db.TutorPreviousTeachers
+                                .Where(p =>
+                                    p.TutorId == tc.TutorId &&
+                                    p.CourseId == tc.CourseId)
+                                .Select(p => p.TeacherName)
+                                .FirstOrDefault(),
 
-                        previous_teacher_institute = db.TutorPreviousTeachers
-                            .Where(p =>
-                                p.TutorId == tc.TutorId &&
-                                p.CourseId == tc.CourseId)
-                            .Select(p => p.Institute)
-                            .FirstOrDefault(),
+                        previous_teacher_institute =
+                            db.TutorPreviousTeachers
+                                .Where(p =>
+                                    p.TutorId == tc.TutorId &&
+                                    p.CourseId == tc.CourseId)
+                                .Select(p => p.Institute)
+                                .FirstOrDefault(),
 
-                        study_year = db.TutorPreviousTeachers
-                            .Where(p =>
-                                p.TutorId == tc.TutorId &&
-                                p.CourseId == tc.CourseId)
-                            .Select(p => p.StudyYear)
-                            .FirstOrDefault(),
+                        study_year =
+                            db.TutorPreviousTeachers
+                                .Where(p =>
+                                    p.TutorId == tc.TutorId &&
+                                    p.CourseId == tc.CourseId)
+                                .Select(p => p.StudyYear)
+                                .FirstOrDefault(),
 
                         previous_teacher_description =
                             db.TutorPreviousTeachers
@@ -2989,15 +2289,9 @@ namespace HouseofTutorAPI.Controllers
                                 .Select(p => p.Description)
                                 .FirstOrDefault(),
 
-                        // =================================================
-                        // E. PROGRAMMING SUBJECT INFORMATION
-                        // =================================================
-
-                        is_programming_subject =
-                            db.TutorCourseProgrammingLanguages
-                                .Any(p =>
-                                    p.TutorId == tc.TutorId &&
-                                    p.CourseId == tc.CourseId),
+                        // =================================
+                        // PROGRAMMING LANGUAGE
+                        // =================================
 
                         programming_language = (
                             from tcp in db.TutorCourseProgrammingLanguages
@@ -3006,21 +2300,25 @@ namespace HouseofTutorAPI.Controllers
                                 on tcp.LanguageId equals pl.LanguageId
 
                             where tcp.TutorId == tc.TutorId
-                                  && tcp.CourseId == tc.CourseId
+                                && tcp.CourseId == tc.CourseId
 
                             select pl.LanguageName
 
                         ).FirstOrDefault(),
 
-                        // =================================================
-                        // F. LAB INFORMATION
-                        // =================================================
+                        // =================================
+                        // LAB COMPLETION / ABILITY
+                        // =================================
 
+                        // Existing response field
                         lab_completed = tc.LabCompleted,
 
-                        // =================================================
-                        // G. GRADE VERIFICATION INFORMATION
-                        // =================================================
+                        // Clearer response field
+                        can_complete_lab = tc.LabCompleted,
+
+                        // =================================
+                        // GRADE VERIFICATION
+                        // =================================
 
                         grade_verification_status =
                             tc.GradeVerificationStatus,
@@ -3032,9 +2330,9 @@ namespace HouseofTutorAPI.Controllers
                         verification_remarks =
                             tc.VerificationRemarks,
 
-                        // =================================================
-                        // H. TRANSCRIPT EVIDENCE INFORMATION
-                        // =================================================
+                        // =================================
+                        // TRANSCRIPT EVIDENCE
+                        // =================================
 
                         transcript_evidence =
                             db.TutorCourseEvidences
@@ -3046,8 +2344,6 @@ namespace HouseofTutorAPI.Controllers
                                 .Select(e => new
                                 {
                                     evidence_id = e.EvidenceId,
-
-                                    evidence_type = e.EvidenceType,
 
                                     file_name = e.FileName,
 
@@ -3064,20 +2360,21 @@ namespace HouseofTutorAPI.Controllers
 
                                     remarks = e.Remarks
                                 })
-                                .ToList()
+                                .FirstOrDefault()
                     }
+                )
+                .OrderBy(c => c.course_name)
+                .ToListAsync();
 
-                ).ToListAsync();
-
-                // =====================================================
-                // 4. Return response
-                // =====================================================
+                // =========================================
+                // 4. RESPONSE
+                // =========================================
 
                 return Ok(new
                 {
-                    message = "Tutor courses retrieved successfully.",
+                    success = true,
 
-                    tutor_id = tutor.TutorId,
+                    message = "Tutor courses retrieved successfully.",
 
                     total_courses = courses.Count,
 
@@ -3088,12 +2385,15 @@ namespace HouseofTutorAPI.Controllers
             {
                 return StatusCode(500, new
                 {
-                    message = "An error occurred while retrieving tutor courses.",
+                    success = false,
+
+                    message = "Error retrieving tutor courses.",
 
                     error = ex.InnerException?.Message ?? ex.Message
                 });
             }
         }
+
         [Authorize]
         [HttpGet("my-profile")]
         public async Task<IActionResult> GetTutorProfile()
@@ -3135,6 +2435,67 @@ namespace HouseofTutorAPI.Controllers
                 });
             }
         }
+
+        // STUDENT PROFILE API
+        [Authorize]
+        [HttpGet("student-profile/{studentId}")]
+        public async Task<IActionResult> GetStudentProfile(int studentId)
+        {
+            try
+            {
+                // Debug Check
+                Console.WriteLine($"Student ID Received: {studentId}");
+
+                var studentData = await db.Students
+                    .Include(s => s.User)
+                    .Where(s => s.StudentId == studentId)
+                    .Select(s => new
+                    {
+                        student_id = s.StudentId,
+
+                        full_name = s.User.FullName,
+
+                        email = s.User.Email,
+
+                        cnic = s.User.Cnic,
+
+                        phone = s.User.Phone,
+
+                        //gender = s.User.Gender,
+
+                        //address = s.User.Address,
+
+                        //profile_image = s.User.ProfileImage,
+
+                        location = s.Location,
+
+                        latitude = s.Latitude,
+
+                        longitude = s.Longitude,
+
+                        //created_at = s.User.CreatedAt
+                    })
+                    .FirstOrDefaultAsync();
+
+                if (studentData == null)
+                {
+                    return NotFound(new
+                    {
+                        message = "Student not found"
+                    });
+                }
+
+                return Ok(studentData);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new
+                {
+                    message = ex.Message
+                });
+            }
+        }
+
 
         [Authorize]
         [HttpPut("edit-profile")]
@@ -3276,65 +2637,6 @@ namespace HouseofTutorAPI.Controllers
             }
         }
 
-        // STUDENT PROFILE API
-        [Authorize]
-        [HttpGet("student-profile/{studentId}")]
-        public async Task<IActionResult> GetStudentProfile(int studentId)
-        {
-            try
-            {
-                // Debug Check
-                Console.WriteLine($"Student ID Received: {studentId}");
-
-                var studentData = await db.Students
-                    .Include(s => s.User)
-                    .Where(s => s.StudentId == studentId)
-                    .Select(s => new
-                    {
-                        student_id = s.StudentId,
-
-                        full_name = s.User.FullName,
-
-                        email = s.User.Email,
-
-                        cnic = s.User.Cnic,
-
-                        phone = s.User.Phone,
-
-                        //gender = s.User.Gender,
-
-                        //address = s.User.Address,
-
-                        //profile_image = s.User.ProfileImage,
-
-                        location = s.Location,
-
-                        latitude = s.Latitude,
-
-                        longitude = s.Longitude,
-
-                        //created_at = s.User.CreatedAt
-                    })
-                    .FirstOrDefaultAsync();
-
-                if (studentData == null)
-                {
-                    return NotFound(new
-                    {
-                        message = "Student not found"
-                    });
-                }
-
-                return Ok(studentData);
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(new
-                {
-                    message = ex.Message
-                });
-            }
-        }
 
         // TUTOR TODAY CLASSES API METHOD
         [Authorize]
@@ -3516,464 +2818,1147 @@ namespace HouseofTutorAPI.Controllers
             }
         }
 
-        // AUTO RESCHEDULE
-        [Authorize]
+
+        // ============================================================
+        // 1. GET ALL AVAILABLE SLOTS FOR RE-SCHEDULE / PRE-SCHEDULE
+        // ============================================================
+
+        [HttpGet("available-slots/{requestId}/{requestType}")]
+        public async Task<IActionResult> GetAvailableRescheduleSlots(int requestId, string requestType)
+        {
+            try
+            {
+                // STEP 1: GET ORIGINAL REQUEST
+
+                var request = await db.Requests
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(x => x.RequestId == requestId);
+
+                if (request == null)
+                {
+                    return NotFound(new
+                    {
+                        message = "Original class not found."
+                    });
+                }
+
+                if (!request.ClassDate.HasValue)
+                {
+                    return BadRequest(new
+                    {
+                        message = "Original class date is missing."
+                    });
+                }
+
+                // STEP 2: VALIDATE REQUEST TYPE
+
+                if (string.IsNullOrWhiteSpace(requestType))
+                {
+                    return BadRequest(new
+                    {
+                        message = "Request type is required."
+                    });
+                }
+
+                requestType = requestType.Trim();
+
+                bool isReschedule = requestType.Equals(
+                    "Reschedule",
+                    StringComparison.OrdinalIgnoreCase);
+
+                bool isPreschedule = requestType.Equals(
+                    "Preschedule",
+                    StringComparison.OrdinalIgnoreCase);
+
+                if (!isReschedule && !isPreschedule)
+                {
+                    return BadRequest(new
+                    {
+                        message = "Request type must be Reschedule or Preschedule."
+                    });
+                }
+
+                // STEP 3: GET ORIGINAL DATE AND DAY
+
+                DateOnly originalDate = request.ClassDate.Value;
+
+                DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+
+                string originalDay = NormalizeDay(
+                    originalDate.DayOfWeek.ToString());
+
+                // STEP 4-9: FIND AVAILABLE SLOTS
+                // (logic extracted to FindRescheduleSlotsAsync)
+
+                var availableSlots = await FindRescheduleSlotsAsync(
+                    request,
+                    isReschedule);
+
+                // STEP 10: RETURN RESULT
+
+                return Ok(new
+                {
+                    requestId = request.RequestId,
+                    requestType = requestType,
+                    originalClassDate = originalDate,
+                    originalDay = originalDate.DayOfWeek.ToString(),
+                    totalAvailableSlots = availableSlots.Count,
+                    availableSlots
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    message = "Error getting available slots.",
+                    error = ex.Message
+                });
+            }
+        }
+
+        // ============================================================
+        // HELPER: FIND AVAILABLE RESCHEDULE / PRESCHEDULE SLOTS
+        // ============================================================
+
+        private async Task<List<AvailableSlotDto>> FindRescheduleSlotsAsync(Request request, bool isReschedule)
+        {
+            DateOnly originalDate = request.ClassDate!.Value;
+
+            DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+
+            string originalDay = NormalizeDay(
+                originalDate.DayOfWeek.ToString());
+
+            // TUTOR SCHEDULES
+            var tutorSchedules = await db.Schedules
+                .AsNoTracking()
+                .Where(x => x.TutorId == request.TutorId)
+                .ToListAsync();
+
+            // STUDENT SCHEDULES
+            var studentSchedules = await db.StudentSchedules
+                .AsNoTracking()
+                .Where(x => x.StudentId == request.StudentId)
+                .ToListAsync();
+
+            if (!tutorSchedules.Any() || !studentSchedules.Any())
+                return new List<AvailableSlotDto>();
+
+            // ACCEPTED CLASSES (exclude the original request itself)
+            var bookedRequests = await db.Requests
+                .AsNoTracking()
+                .Where(x =>
+                    x.Status == "Accepted" &&
+                    x.RequestId != request.RequestId &&
+                    (
+                        x.TutorId == request.TutorId ||
+                        x.StudentId == request.StudentId
+                    ))
+                .ToListAsync();
+
+            // COMMON WEEKDAY + TIME SLOTS
+            var matchingSlots = new List<(string Day, string Time)>();
+
+            foreach (var tutorSlot in tutorSchedules)
+            {
+                if (NormalizeDay(tutorSlot.Day) != originalDay)
+                    continue;
+
+                if (!studentSchedules.Any(s =>
+                        NormalizeDay(s.Day) == originalDay &&
+                        NormalizeTime(s.Time) ==
+                            NormalizeTime(tutorSlot.Time)))
+                    continue;
+
+                if (matchingSlots.Any(s =>
+                        NormalizeTime(s.Time) ==
+                        NormalizeTime(tutorSlot.Time)))
+                    continue;
+
+                matchingSlots.Add((
+                    originalDay,
+                    tutorSlot.Time
+                ));
+            }
+
+            if (!matchingSlots.Any())
+                return new List<AvailableSlotDto>();
+
+            // GENERATE CANDIDATE DATES
+            // Scan a wide window (120 days) instead of only a few
+            // occurrences, so free dates beyond a fully-booked
+            // weekly series are still found.
+
+            var availableSlots = new List<AvailableSlotDto>();
+
+            DateOnly scanStart;
+            DateOnly scanEnd;
+
+            if (isReschedule)
+            {
+                // Re-schedule: scan forward from the original date
+                // (or today) up to 120 days ahead.
+
+                DateOnly anchorDate =
+                    originalDate > today ? originalDate : today;
+
+                scanStart = anchorDate.AddDays(1);
+
+                scanEnd = today.AddDays(120);
+            }
+            else
+            {
+                // Pre-schedule: scan backward from the day before the
+                // original date, but never before today.
+
+                scanStart = today;
+
+                scanEnd = originalDate.AddDays(-1);
+            }
+
+            for (
+                DateOnly currentDate = scanStart;
+                currentDate <= scanEnd && availableSlots.Count < 8;
+                currentDate = currentDate.AddDays(1))
+            {
+                // Only the original class weekday is allowed.
+                if (
+                    NormalizeDay(currentDate.DayOfWeek.ToString())
+                    != originalDay)
+                {
+                    continue;
+                }
+
+                foreach (var slot in matchingSlots)
+                {
+                    if (availableSlots.Count >= 8)
+                        break;
+
+                    // CHECK TUTOR AVAILABILITY
+                    if (!tutorSchedules.Any(t =>
+                            NormalizeDay(t.Day) == slot.Day &&
+                            NormalizeTime(t.Time) ==
+                                NormalizeTime(slot.Time)))
+                        continue;
+
+                    // CHECK STUDENT AVAILABILITY
+                    if (!studentSchedules.Any(s =>
+                            NormalizeDay(s.Day) == slot.Day &&
+                            NormalizeTime(s.Time) ==
+                                NormalizeTime(slot.Time)))
+                        continue;
+
+                    // CHECK ACCEPTED CLASS CONFLICTS
+                    if (bookedRequests.Any(x =>
+                            x.ClassDate == currentDate &&
+                            NormalizeTime(x.Time) ==
+                                NormalizeTime(slot.Time)))
+                        continue;
+
+                    // PREVENT DUPLICATES
+                    if (availableSlots.Any(x =>
+                            DateOnly.FromDateTime(x.ClassDate) ==
+                                currentDate &&
+                            NormalizeTime(x.Time) ==
+                                NormalizeTime(slot.Time)))
+                        continue;
+
+                    // ADD AVAILABLE SLOT
+                    availableSlots.Add(new AvailableSlotDto
+                    {
+                        Day = currentDate.DayOfWeek.ToString(),
+                        Time = slot.Time,
+                        ClassDate =
+                            currentDate.ToDateTime(TimeOnly.MinValue)
+                    });
+                }
+            }
+
+            return availableSlots
+                .OrderBy(x => x.ClassDate)
+                .ThenBy(x => x.Time)
+                .ToList();
+        }
+
+        // ============================================================
+        // AUTO RE-SCHEDULE (Tutor Today Classes)
+        // ============================================================
+
         [HttpPost("reschedule")]
-        public async Task<IActionResult> AutoReschedule(AutoScheduleDto dto)
+        public async Task<IActionResult> Reschedule([FromBody] RescheduleRequestIdDto dto)
         {
             try
             {
-                // Get Logged In User
-                var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
+                // STEP 1: GET ORIGINAL REQUEST
 
-                if (userIdClaim == null)
-                {
-                    return Unauthorized(new
-                    {
-                        success = false,
-                        message = "Invalid token"
-                    });
-                }
-
-                int userId = Convert.ToInt32(userIdClaim.Value);
-
-                // Find Tutor
-                var tutor = await db.Tutors
-                    .FirstOrDefaultAsync(x => x.UserId == userId);
-
-                if (tutor == null)
-                {
-                    return NotFound(new
-                    {
-                        success = false,
-                        message = "Tutor not found"
-                    });
-                }
-
-                // Find Original Request
                 var request = await db.Requests
                     .FirstOrDefaultAsync(x =>
-                        x.RequestId == dto.RequestId &&
-                        x.TutorId == tutor.TutorId);
+                        x.RequestId == dto.RequestId);
 
                 if (request == null)
-                {
                     return NotFound(new
                     {
-                        success = false,
-                        message = "Class not found"
+                        message = "Original class not found."
                     });
-                }
 
-                // Cannot reschedule completed class
-                if (request.Status == "Completed")
-                {
+                if (!request.ClassDate.HasValue)
                     return BadRequest(new
                     {
-                        success = false,
-                        message = "Completed class cannot be rescheduled."
+                        message = "Original class date is missing."
                     });
-                }
 
-                //// Cannot reschedule cancelled class
-                //if (request.Status == "Cancelled")
-                //{
-                //    return BadRequest(new
-                //    {
-                //        success = false,
-                //        message = "Cancelled class cannot be rescheduled."
-                //    });
-                //}
+                if (request.Status != "Accepted")
+                    return BadRequest(new
+                    {
+                        message = "Only accepted (upcoming) classes can be rescheduled or pre-scheduled."
+                    });
 
-                //---------------------------------------------------
-                // FIND COMMON SLOT
-                //---------------------------------------------------
+                // STEP 2: FIND A FREE SLOT
 
-                var slot = await FindCommonSlot(
-                    request.TutorId.Value,
-                    request.StudentId.Value);
+                var availableSlots = await FindRescheduleSlotsAsync(
+                    request,
+                    true);
 
-                //---------------------------------------------------
-                // COMMON SLOT FOUND
-                //---------------------------------------------------
-
-                if (slot.Found)
+                if (availableSlots.Count == 0)
                 {
-                    await AutoMoveClass(
-                        request,
-                        slot,
-                        "Reschedule");
-
+                    // NO FREE SLOT -> ask for manual scheduling
                     return Ok(new
                     {
                         success = true,
-
-                        autoScheduled = true,
-
-                        manualRequired = false,
-
-                        message = "Class automatically rescheduled.",
-
-                        data = new
-                        {
-                            request.RequestId,
-
-                            slot.Day,
-
-                            slot.Time,
-
-                            slot.ClassDate,
-
-                            RequestType = "Reschedule",
-
-                            Status = "Accepted"
-                        }
+                        autoScheduled = false,
+                        manualRequired = true,
+                        message =
+                            "No common free slot was found. Please select a day, time and date."
                     });
                 }
 
-                //---------------------------------------------------
-                // NO COMMON SLOT
-                //---------------------------------------------------
+                // STEP 3: AUTO-PICK THE EARLIEST FREE SLOT
+
+                var slot = availableSlots.First();
+
+                DateOnly originalDate = request.ClassDate.Value;
+
+                DateOnly newDate =
+                    DateOnly.FromDateTime(slot.ClassDate);
+
+                // STEP 4: CREATE THE RE-SCHEDULE REQUEST
+
+                var newRequest = new Request
+                {
+                    StudentId = request.StudentId,
+
+                    TutorId = request.TutorId,
+
+                    CourseId = request.CourseId,
+
+                    Day = originalDate.DayOfWeek.ToString(),
+
+                    Time = slot.Time,
+
+                    ClassDate = newDate,
+
+                    OriginalClassDate = originalDate,
+
+                    Status = "RequestedByTutor",
+
+                    RequestType = "Reschedule",
+
+                    ParentRequestId = request.RequestId,
+
+                    RequestDate = DateTime.Now,
+
+                    LearningMode = request.LearningMode,
+
+                    LearningDuration = request.LearningDuration,
+
+                    LearningDurationUnit = request.LearningDurationUnit,
+
+                    RequestGroupId = request.RequestGroupId,
+
+                    TutorSequence = request.TutorSequence,
+
+                    StudyGroupId = request.StudyGroupId
+                };
+
+                // SUPERSEDED ORIGINAL CLASS (no duplicate count)
+                request.Status = "Rescheduled";
+
+                db.Requests.Add(newRequest);
+
+                await db.SaveChangesAsync();
+
+                // STEP 5: RESPONSE
 
                 return Ok(new
                 {
                     success = true,
 
-                    autoScheduled = false,
+                    autoScheduled = true,
 
-                    manualRequired = true,
-
-                    message = "No common free slot found. Please choose a day, time and date.",
+                    message = "Class rescheduled successfully.",
 
                     data = new
                     {
-                        request.RequestId,
+                        Day = slot.Day,
 
-                        request.StudentId,
+                        Time = slot.Time,
 
-                        request.CourseId
+                        ClassDate =
+                            newDate.ToDateTime(TimeOnly.MinValue)
                     }
                 });
-
             }
             catch (Exception ex)
             {
                 return StatusCode(500, new
                 {
-                    success = false,
-                    message = ex.Message
+                    message = "Error rescheduling class.",
+                    error = ex.Message
                 });
             }
         }
 
-        // AUTO PRESCHEDULE
-        [Authorize]
-        [HttpPost("preschedule")]
-        public async Task<IActionResult> AutoPreschedule(AutoScheduleDto dto)
-        {
-            try
-            {
-                // Get Logged In User
-                var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
+        // ============================================================
+        // MANUAL RE-SCHEDULE (Tutor Today Classes fallback)
+        // ============================================================
 
-                if (userIdClaim == null)
-                {
-                    return Unauthorized(new
-                    {
-                        success = false,
-                        message = "Invalid token"
-                    });
-                }
-
-                int userId = Convert.ToInt32(userIdClaim.Value);
-
-                // Find Tutor
-                var tutor = await db.Tutors
-                    .FirstOrDefaultAsync(x => x.UserId == userId);
-
-                if (tutor == null)
-                {
-                    return NotFound(new
-                    {
-                        success = false,
-                        message = "Tutor not found"
-                    });
-                }
-
-                // Find Original Request
-                var request = await db.Requests
-                    .FirstOrDefaultAsync(x =>
-                        x.RequestId == dto.RequestId &&
-                        x.TutorId == tutor.TutorId);
-
-                if (request == null)
-                {
-                    return NotFound(new
-                    {
-                        success = false,
-                        message = "Class not found"
-                    });
-                }
-
-                // Cannot preschedule completed class
-                if (request.Status == "Completed")
-                {
-                    return BadRequest(new
-                    {
-                        success = false,
-                        message = "Completed class cannot be prescheduled."
-                    });
-                }
-
-                // Cannot preschedule cancelled class
-                if (request.Status == "Cancelled")
-                {
-                    return BadRequest(new
-                    {
-                        success = false,
-                        message = "Cancelled class cannot be prescheduled."
-                    });
-                }
-
-                //---------------------------------------------------
-                // FIND COMMON SLOT
-                //---------------------------------------------------
-
-                var slot = await FindCommonSlot(
-                    request.TutorId.Value,
-                    request.StudentId.Value);
-
-                //---------------------------------------------------
-                // COMMON SLOT FOUND
-                //---------------------------------------------------
-
-                if (slot.Found)
-                {
-                    await AutoMoveClass(
-                        request,
-                        slot,
-                        "Preschedule");
-
-                    return Ok(new
-                    {
-                        success = true,
-
-                        autoScheduled = true,
-
-                        manualRequired = false,
-
-                        message = "Class automatically prescheduled.",
-
-                        data = new
-                        {
-                            request.RequestId,
-
-                            slot.Day,
-
-                            slot.Time,
-
-                            slot.ClassDate,
-
-                            RequestType = "Preschedule",
-
-                            Status = "Accepted"
-                        }
-                    });
-                }
-
-                //---------------------------------------------------
-                // NO COMMON SLOT
-                //---------------------------------------------------
-
-                return Ok(new
-                {
-                    success = true,
-
-                    autoScheduled = false,
-
-                    manualRequired = true,
-
-                    message = "No common free slot found. Please choose a day, time and date.",
-
-                    data = new
-                    {
-                        request.RequestId,
-
-                        request.StudentId,
-
-                        request.CourseId
-                    }
-                });
-
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new
-                {
-                    success = false,
-                    message = ex.Message
-                });
-            }
-        }
-
-        // MANUAL SCHEDULE
-        [Authorize]
         [HttpPost("manual-schedule")]
-        public async Task<IActionResult> ManualSchedule(ManualScheduleDto dto)
+        public async Task<IActionResult> ManualSchedule([FromBody] ManualScheduleDto dto)
         {
             try
             {
-                //--------------------------------------------------
-                // LOGIN USER
-                //--------------------------------------------------
+                // STEP 1: GET ORIGINAL REQUEST
 
-                var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
-
-                if (userIdClaim == null)
-                {
-                    return Unauthorized(new
-                    {
-                        success = false,
-                        message = "Invalid Token"
-                    });
-                }
-
-                int userId = Convert.ToInt32(userIdClaim.Value);
-
-                //--------------------------------------------------
-                // FIND TUTOR
-                //--------------------------------------------------
-
-                var tutor = await db.Tutors
-                    .FirstOrDefaultAsync(x => x.UserId == userId);
-
-                if (tutor == null)
-                {
-                    return NotFound(new
-                    {
-                        success = false,
-                        message = "Tutor not found"
-                    });
-                }
-
-                //--------------------------------------------------
-                // FIND ORIGINAL CLASS
-                //--------------------------------------------------
-
-                var oldRequest = await db.Requests
+                var request = await db.Requests
                     .FirstOrDefaultAsync(x =>
-                        x.RequestId == dto.RequestId &&
-                        x.TutorId == tutor.TutorId);
+                        x.RequestId == dto.RequestId);
 
-                if (oldRequest == null)
-                {
+                if (request == null)
                     return NotFound(new
                     {
-                        success = false,
-                        message = "Original class not found"
+                        message = "Original class not found."
                     });
-                }
 
-                //--------------------------------------------------
-                // NULL CHECK
-                //--------------------------------------------------
+                if (!request.ClassDate.HasValue)
+                    return BadRequest(new
+                    {
+                        message = "Original class date is missing."
+                    });
 
-                if (!oldRequest.TutorId.HasValue ||
-                    !oldRequest.StudentId.HasValue ||
-                    !oldRequest.CourseId.HasValue)
+                if (request.Status != "Accepted")
+                    return BadRequest(new
+                    {
+                        message = "Only accepted (upcoming) classes can be rescheduled or pre-scheduled."
+                    });
+
+                // STEP 2: VALIDATE INPUTS
+
+                if (string.IsNullOrWhiteSpace(dto.Day) ||
+                    string.IsNullOrWhiteSpace(dto.Time) ||
+                    dto.ClassDate == null)
                 {
                     return BadRequest(new
                     {
-                        success = false,
-                        message = "Invalid class information."
+                        message = "Day, time and class date are required."
                     });
                 }
 
-                //--------------------------------------------------
-                // CHECK SLOT BUSY
-                //--------------------------------------------------
+                DateOnly originalDate = request.ClassDate.Value;
 
-                bool busy = await IsSlotBusy(
-                    oldRequest.TutorId.Value,
-                    oldRequest.StudentId.Value,
-                    DateOnly.FromDateTime(dto.ClassDate),
-                    dto.Time);
+                DateOnly newDate =
+                    DateOnly.FromDateTime(dto.ClassDate.Value);
 
-                if (busy)
+                DateOnly today =
+                    DateOnly.FromDateTime(DateTime.Today);
+
+                string requestType =
+                    (dto.RequestType ?? "Reschedule").Trim();
+
+                bool isReschedule = requestType.Equals(
+                    "Reschedule",
+                    StringComparison.OrdinalIgnoreCase);
+
+                if (isReschedule)
+                {
+                    if (newDate <= today || newDate <= originalDate)
+                        return BadRequest(new
+                        {
+                            message =
+                                "Rescheduled date must be after today and the original class date."
+                        });
+                }
+                else
+                {
+                    if (newDate < today)
+                        return BadRequest(new
+                        {
+                            message =
+                                "You cannot select a date in the past."
+                        });
+
+                    if (newDate >= originalDate)
+                        return BadRequest(new
+                        {
+                            message =
+                                "Pre-scheduled date must be before the original class date."
+                        });
+                }
+
+                string expectedDay =
+                    NormalizeDay(originalDate.DayOfWeek.ToString());
+
+                if (
+                    NormalizeDay(newDate.DayOfWeek.ToString())
+                    != expectedDay)
                 {
                     return BadRequest(new
                     {
-                        success = false,
+                        message =
+                            "Selected date must have the same weekday as the original class."
+                    });
+                }
+
+                if (NormalizeDay(dto.Day) != expectedDay)
+                {
+                    return BadRequest(new
+                    {
+                        message =
+                            "Selected day does not match the original class weekday."
+                    });
+                }
+
+                // STEP 3: CHECK AVAILABILITY
+
+                var tutorSchedules = await db.Schedules
+                    .AsNoTracking()
+                    .Where(x => x.TutorId == request.TutorId)
+                    .ToListAsync();
+
+                var studentSchedules = await db.StudentSchedules
+                    .AsNoTracking()
+                    .Where(x => x.StudentId == request.StudentId)
+                    .ToListAsync();
+
+                bool tutorAvailable = tutorSchedules.Any(x =>
+                    NormalizeDay(x.Day) == expectedDay &&
+                    NormalizeTime(x.Time) == NormalizeTime(dto.Time)
+                );
+
+                bool studentAvailable = studentSchedules.Any(x =>
+                    NormalizeDay(x.Day) == expectedDay &&
+                    NormalizeTime(x.Time) == NormalizeTime(dto.Time)
+                );
+
+                if (!tutorAvailable || !studentAvailable)
+                {
+                    return BadRequest(new
+                    {
+                        message =
+                            "Selected slot is not available for both tutor and student."
+                    });
+                }
+
+                // STEP 4: CHECK ACCEPTED CLASS CONFLICT
+
+                var bookedRequests = await db.Requests
+                    .AsNoTracking()
+                    .Where(x =>
+                        x.Status == "Accepted" &&
+                        x.RequestId != request.RequestId &&
+                        x.ClassDate == newDate &&
+                        (
+                            x.TutorId == request.TutorId ||
+                            x.StudentId == request.StudentId
+                        ))
+                    .ToListAsync();
+
+                if (bookedRequests.Any(x =>
+                        NormalizeTime(x.Time) ==
+                        NormalizeTime(dto.Time)))
+                {
+                    return BadRequest(new
+                    {
                         message = "Selected slot is already booked."
                     });
                 }
 
-                //--------------------------------------------------
-                // CREATE REQUEST
-                //--------------------------------------------------
+                // STEP 5: CREATE THE REQUEST
 
-                Request request = new Request
+                var newRequest = new Request
                 {
-                    TutorId = oldRequest.TutorId,
+                    StudentId = request.StudentId,
 
-                    StudentId = oldRequest.StudentId,
+                    TutorId = request.TutorId,
 
-                    CourseId = oldRequest.CourseId,
+                    CourseId = request.CourseId,
 
-                    ParentRequestId = oldRequest.RequestId,
-
-                    Day = dto.Day,
+                    Day = originalDate.DayOfWeek.ToString(),
 
                     Time = dto.Time,
 
-                    ClassDate = DateOnly.FromDateTime(dto.ClassDate),
+                    ClassDate = newDate,
 
-                    RequestType = dto.RequestType,
+                    OriginalClassDate = originalDate,
 
                     Status = "RequestedByTutor",
 
-                    RequestDate = DateTime.Now
+                    RequestType = isReschedule ?
+                        "Reschedule" :
+                        "Preschedule",
+
+                    ParentRequestId = request.RequestId,
+
+                    RequestDate = DateTime.Now,
+
+                    LearningMode = request.LearningMode,
+
+                    LearningDuration = request.LearningDuration,
+
+                    LearningDurationUnit = request.LearningDurationUnit,
+
+                    RequestGroupId = request.RequestGroupId,
+
+                    TutorSequence = request.TutorSequence,
+
+                    StudyGroupId = request.StudyGroupId
                 };
 
-                db.Requests.Add(request);
+                // SUPERSEDED ORIGINAL CLASS (no duplicate count)
+                request.Status = "Rescheduled";
+
+                db.Requests.Add(newRequest);
 
                 await db.SaveChangesAsync();
 
-                //--------------------------------------------------
-                // RESPONSE
-                //--------------------------------------------------
+                // STEP 6: RESPONSE
 
                 return Ok(new
                 {
                     success = true,
-
-                    message = "Schedule request sent to student successfully.",
-
-                    data = new
-                    {
-                        request.RequestId,
-
-                        request.Day,
-
-                        request.Time,
-
-                        request.ClassDate,
-
-                        request.RequestType,
-
-                        request.Status
-                    }
+                    message =
+                        "Schedule request sent to student successfully."
                 });
             }
             catch (Exception ex)
             {
                 return StatusCode(500, new
                 {
-                    success = false,
-                    message = ex.Message
+                    message = "Error creating manual schedule request.",
+                    error = ex.Message
                 });
             }
         }
+
+        // ============================================================
+        // 2. CREATE RE-SCHEDULE REQUEST
+        // ============================================================
+
+        [HttpPost("create-reschedule")]
+        public async Task<IActionResult> CreateReschedule([FromBody] RescheduleRequestDto dto)
+        {
+            try
+            {
+                // ==========================================
+                // STEP 1: GET ORIGINAL REQUEST
+                // ==========================================
+
+                var oldRequest = await db.Requests
+                    .FirstOrDefaultAsync(x =>
+                        x.RequestId == dto.ParentRequestId);
+
+                if (oldRequest == null)
+                    return NotFound("Original class not found.");
+
+                if (!oldRequest.ClassDate.HasValue)
+                    return BadRequest("Original class date is missing.");
+
+                // Only an accepted (upcoming) class can be rescheduled or
+                // pre-scheduled. Rescheduling a class that is already
+                // "Complete" (held) or already superseded would create a
+                // duplicate class and inflate the total classes to hold.
+                if (oldRequest.Status != "Accepted")
+                {
+                    return BadRequest(
+                        "Only accepted (upcoming) classes can be rescheduled or pre-scheduled.");
+                }
+
+                if (string.IsNullOrWhiteSpace(dto.Time) ||
+                    string.IsNullOrWhiteSpace(dto.Day))
+                {
+                    return BadRequest("Day and time are required.");
+                }
+
+                DateOnly originalDate = oldRequest.ClassDate.Value;
+
+                DateOnly newDate =
+                    DateOnly.FromDateTime(dto.NewClassDate);
+
+                string expectedDay =
+                    NormalizeDay(originalDate.DayOfWeek.ToString());
+
+                string selectedDay = NormalizeDay(dto.Day);
+                string selectedTime = NormalizeTime(dto.Time);
+
+                // ==========================================
+                // STEP 2: VALIDATE DATE
+                // ==========================================
+
+                DateOnly today =
+                    DateOnly.FromDateTime(DateTime.Today);
+
+                if (newDate <= today || newDate <= originalDate)
+                {
+                    return BadRequest(
+                        "Rescheduled date must be after today and the original class date.");
+                }
+
+                if (NormalizeDay(newDate.DayOfWeek.ToString()) != expectedDay)
+                {
+                    return BadRequest(
+                        "Selected date must have the same weekday as the original class.");
+                }
+
+                if (selectedDay != expectedDay)
+                {
+                    return BadRequest(
+                        "Selected day does not match the original class weekday.");
+                }
+
+                // ==========================================
+                // STEP 3: GET TUTOR SCHEDULES
+                // Tutor_Schedule
+                // ==========================================
+
+                var tutorSchedules = await db.Schedules
+                    .AsNoTracking()
+                    .Where(x => x.TutorId == oldRequest.TutorId)
+                    .ToListAsync();
+
+                // ==========================================
+                // STEP 4: GET STUDENT SCHEDULES
+                // Student_Schedule
+                // ==========================================
+
+                var studentSchedules = await db.StudentSchedules
+                    .AsNoTracking()
+                    .Where(x => x.StudentId == oldRequest.StudentId)
+                    .ToListAsync();
+
+                // ==========================================
+                // STEP 5: CHECK TUTOR AVAILABILITY
+                // C# MEMORY COMPARISON
+                // NO StartDate / EndDate
+                // ==========================================
+
+                bool tutorAvailable = tutorSchedules.Any(x =>
+                    NormalizeDay(x.Day) == selectedDay &&
+                    NormalizeTime(x.Time) == selectedTime
+                );
+
+                // ==========================================
+                // STEP 6: CHECK STUDENT AVAILABILITY
+                // C# MEMORY COMPARISON
+                // NO StartDate / EndDate
+                // ==========================================
+
+                bool studentAvailable = studentSchedules.Any(x =>
+                    NormalizeDay(x.Day) == selectedDay &&
+                    NormalizeTime(x.Time) == selectedTime
+                );
+
+                if (!tutorAvailable || !studentAvailable)
+                {
+                    return BadRequest(
+                        "Selected slot is not available for both tutor and student.");
+                }
+
+                // ==========================================
+                // STEP 7: CHECK ACCEPTED CLASS CONFLICT
+                // ==========================================
+
+                var bookedRequests = await db.Requests
+                    .AsNoTracking()
+                    .Where(x =>
+                        x.Status == "Accepted" &&
+                        x.ClassDate == newDate &&
+                        (
+                            x.TutorId == oldRequest.TutorId ||
+                            x.StudentId == oldRequest.StudentId
+                        ))
+                    .ToListAsync();
+
+                bool slotBusy = bookedRequests.Any(x =>
+                    NormalizeTime(x.Time) == selectedTime
+                );
+
+                if (slotBusy)
+                {
+                    return BadRequest(
+                        "Selected slot is already booked.");
+                }
+
+                // ==========================================
+                // STEP 8: CHECK PENDING REQUEST
+                // ==========================================
+
+                bool pendingExists = await db.Requests.AnyAsync(x =>
+                    x.ParentRequestId == dto.ParentRequestId &&
+                    x.RequestType == "Reschedule" &&
+                    (
+                        x.Status == "Pending" ||
+                        x.Status == "RequestedByTutor"
+                    ));
+
+                if (pendingExists)
+                {
+                    return BadRequest(
+                        "A reschedule request is already pending.");
+                }
+
+                // ==========================================
+                // STEP 9: CREATE NEW REQUEST
+                // ==========================================
+
+                var newRequest = new Request
+                {
+                    StudentId = oldRequest.StudentId,
+
+                    TutorId = oldRequest.TutorId,
+
+                    CourseId = oldRequest.CourseId,
+
+                    Day = originalDate.DayOfWeek.ToString(),
+
+                    Time = dto.Time,
+
+                    ClassDate = newDate,
+
+                    OriginalClassDate = originalDate,
+
+                    Status = "RequestedByTutor",
+
+                    RequestType = "Reschedule",
+
+                    ParentRequestId = oldRequest.RequestId,
+
+                    RequestDate = DateTime.Now,
+
+                    LearningMode = oldRequest.LearningMode,
+
+                    LearningDuration = oldRequest.LearningDuration,
+
+                    LearningDurationUnit = oldRequest.LearningDurationUnit,
+
+                    RequestGroupId = oldRequest.RequestGroupId,
+
+                    TutorSequence = oldRequest.TutorSequence,
+
+                    StudyGroupId = oldRequest.StudyGroupId
+                };
+
+                // SUPERSEDED ORIGINAL CLASS:
+                // The original class is replaced by this new request.
+                // Mark it "Rescheduled" so it is no longer counted as a
+                // class to hold (prevents 16 -> 17 duplicate class bug).
+                oldRequest.Status = "Rescheduled";
+
+                db.Requests.Add(newRequest);
+
+                await db.SaveChangesAsync();
+
+                // ==========================================
+                // STEP 10: RESPONSE
+                // ==========================================
+
+                return Ok(new
+                {
+                    message = "Reschedule request sent successfully.",
+
+                    requestId = newRequest.RequestId,
+
+                    parentRequestId = oldRequest.RequestId,
+
+                    parent_status = oldRequest.Status,
+
+                    originalClassDate = originalDate,
+
+                    newClassDate = newDate,
+
+                    day = newRequest.Day,
+
+                    time = newRequest.Time,
+
+                    status = newRequest.Status
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    message = "Error creating reschedule request.",
+                    error = ex.Message
+                });
+            }
+        }
+
+        // ============================================================
+        // 3. CREATE PRE-SCHEDULE REQUEST
+        // ============================================================
+
+        [HttpPost("create-preschedule")]
+        public async Task<IActionResult> CreatePreschedule([FromBody] RescheduleRequestDto dto)
+        {
+            try
+            {
+                // ==========================================
+                // STEP 1: GET ORIGINAL REQUEST
+                // ==========================================
+
+                var oldRequest = await db.Requests
+                    .FirstOrDefaultAsync(x =>
+                        x.RequestId == dto.ParentRequestId);
+
+                if (oldRequest == null)
+                    return NotFound("Original class not found.");
+
+                if (!oldRequest.ClassDate.HasValue)
+                    return BadRequest("Original class date is missing.");
+
+                // Only an accepted (upcoming) class can be rescheduled or
+                // pre-scheduled. Rescheduling a class that is already
+                // "Complete" (held) or already superseded would create a
+                // duplicate class and inflate the total classes to hold.
+                if (oldRequest.Status != "Accepted")
+                {
+                    return BadRequest(
+                        "Only accepted (upcoming) classes can be rescheduled or pre-scheduled.");
+                }
+
+                if (string.IsNullOrWhiteSpace(dto.Time) ||
+                    string.IsNullOrWhiteSpace(dto.Day))
+                {
+                    return BadRequest("Day and time are required.");
+                }
+
+                DateOnly originalDate = oldRequest.ClassDate.Value;
+
+                DateOnly newDate =
+                    DateOnly.FromDateTime(dto.NewClassDate);
+
+                string expectedDay =
+                    NormalizeDay(originalDate.DayOfWeek.ToString());
+
+                string selectedDay = NormalizeDay(dto.Day);
+                string selectedTime = NormalizeTime(dto.Time);
+
+                // ==========================================
+                // STEP 2: VALIDATE PRESCHEDULE DATE
+                // ==========================================
+
+                DateOnly today =
+                    DateOnly.FromDateTime(DateTime.Today);
+
+                if (newDate < today)
+                {
+                    return BadRequest(
+                        "You cannot select a date in the past.");
+                }
+
+                if (newDate >= originalDate)
+                {
+                    return BadRequest(
+                        "Pre-scheduled date must be before the original class date.");
+                }
+
+                if (NormalizeDay(newDate.DayOfWeek.ToString()) != expectedDay)
+                {
+                    return BadRequest(
+                        "Selected date must have the same weekday as the original class.");
+                }
+
+                if (selectedDay != expectedDay)
+                {
+                    return BadRequest(
+                        "Selected day does not match the original class weekday.");
+                }
+
+                // ==========================================
+                // STEP 3: GET TUTOR SCHEDULES
+                // Tutor_Schedule
+                // ==========================================
+
+                var tutorSchedules = await db.Schedules
+                    .AsNoTracking()
+                    .Where(x => x.TutorId == oldRequest.TutorId)
+                    .ToListAsync();
+
+                // ==========================================
+                // STEP 4: GET STUDENT SCHEDULES
+                // Student_Schedule
+                // ==========================================
+
+                var studentSchedules = await db.StudentSchedules
+                    .AsNoTracking()
+                    .Where(x => x.StudentId == oldRequest.StudentId)
+                    .ToListAsync();
+
+                // ==========================================
+                // STEP 5: CHECK TUTOR AVAILABILITY
+                // C# MEMORY COMPARISON
+                // NO StartDate / EndDate
+                // ==========================================
+
+                bool tutorAvailable = tutorSchedules.Any(x =>
+                    NormalizeDay(x.Day) == selectedDay &&
+                    NormalizeTime(x.Time) == selectedTime
+                );
+
+                // ==========================================
+                // STEP 6: CHECK STUDENT AVAILABILITY
+                // C# MEMORY COMPARISON
+                // NO StartDate / EndDate
+                // ==========================================
+
+                bool studentAvailable = studentSchedules.Any(x =>
+                    NormalizeDay(x.Day) == selectedDay &&
+                    NormalizeTime(x.Time) == selectedTime
+                );
+
+                if (!tutorAvailable || !studentAvailable)
+                {
+                    return BadRequest(
+                        "Selected slot is not available for both tutor and student.");
+                }
+
+                // ==========================================
+                // STEP 7: CHECK ACCEPTED CLASS CONFLICT
+                // ==========================================
+
+                var bookedRequests = await db.Requests
+                    .AsNoTracking()
+                    .Where(x =>
+                        x.Status == "Accepted" &&
+                        x.ClassDate == newDate &&
+                        (
+                            x.TutorId == oldRequest.TutorId ||
+                            x.StudentId == oldRequest.StudentId
+                        ))
+                    .ToListAsync();
+
+                bool slotBusy = bookedRequests.Any(x =>
+                    NormalizeTime(x.Time) == selectedTime
+                );
+
+                if (slotBusy)
+                {
+                    return BadRequest(
+                        "Selected slot is already booked.");
+                }
+
+                // ==========================================
+                // STEP 8: CHECK DUPLICATE PENDING REQUEST
+                // ==========================================
+
+                bool pendingExists = await db.Requests.AnyAsync(x =>
+                    x.ParentRequestId == dto.ParentRequestId &&
+                    x.RequestType == "Preschedule" &&
+                    (
+                        x.Status == "Pending" ||
+                        x.Status == "RequestedByTutor"
+                    ));
+
+                if (pendingExists)
+                {
+                    return BadRequest(
+                        "A preschedule request is already pending.");
+                }
+
+                // ==========================================
+                // STEP 9: CREATE NEW REQUEST
+                // ==========================================
+
+                var newRequest = new Request
+                {
+                    StudentId = oldRequest.StudentId,
+
+                    TutorId = oldRequest.TutorId,
+
+                    CourseId = oldRequest.CourseId,
+
+                    Day = originalDate.DayOfWeek.ToString(),
+
+                    Time = dto.Time,
+
+                    ClassDate = newDate,
+
+                    OriginalClassDate = originalDate,
+
+                    Status = "RequestedByTutor",
+
+                    RequestType = "Preschedule",
+
+                    ParentRequestId = oldRequest.RequestId,
+
+                    RequestDate = DateTime.Now,
+
+                    LearningMode = oldRequest.LearningMode,
+
+                    LearningDuration = oldRequest.LearningDuration,
+
+                    LearningDurationUnit = oldRequest.LearningDurationUnit,
+
+                    RequestGroupId = oldRequest.RequestGroupId,
+
+                    TutorSequence = oldRequest.TutorSequence,
+
+                    StudyGroupId = oldRequest.StudyGroupId
+                };
+
+                // SUPERSEDED ORIGINAL CLASS:
+                // The original class is replaced by this new request.
+                // Mark it "Rescheduled" so it is no longer counted as a
+                // class to hold (prevents 16 -> 17 duplicate class bug).
+                oldRequest.Status = "Rescheduled";
+
+                db.Requests.Add(newRequest);
+
+                await db.SaveChangesAsync();
+
+                // ==========================================
+                // STEP 10: RESPONSE
+                // ==========================================
+
+                return Ok(new
+                {
+                    message = "Preschedule request sent successfully.",
+
+                    requestId = newRequest.RequestId,
+
+                    parentRequestId = oldRequest.RequestId,
+
+                    parent_status = oldRequest.Status,
+
+                    originalClassDate = originalDate,
+
+                    newClassDate = newDate,
+
+                    day = newRequest.Day,
+
+                    time = newRequest.Time,
+
+                    status = newRequest.Status
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    message = "Error creating preschedule request.",
+                    error = ex.Message
+                });
+            }
+        }
+
 
         //Complete the class
         [Authorize]
@@ -4074,7 +4059,9 @@ namespace HouseofTutorAPI.Controllers
 
                             r.Status != "Cancelled" &&
 
-                            r.Status != "Rejected")
+                            r.Status != "Rejected" &&
+
+                            r.Status != "Rescheduled")
                         .ToListAsync();
 
                     completedClasses = courseRequests
@@ -4430,7 +4417,6 @@ namespace HouseofTutorAPI.Controllers
             return Ok(result);
         }
 
-
         [Authorize]
         [HttpPost("mark-course-done")]
         public async Task<IActionResult> MarkCourseDone([FromBody] MarkCourseDoneRequest request)
@@ -4441,15 +4427,14 @@ namespace HouseofTutorAPI.Controllers
                 var userIdClaim =
                     User.FindFirst(ClaimTypes.NameIdentifier);
 
-                if (userIdClaim == null)
+                if (userIdClaim == null ||
+                    !int.TryParse(userIdClaim.Value, out int userId))
                 {
                     return Unauthorized(new
                     {
                         message = "Invalid token."
                     });
                 }
-
-                int userId = int.Parse(userIdClaim.Value);
 
                 var tutor = await db.Tutors
                     .FirstOrDefaultAsync(t => t.UserId == userId);
@@ -4489,41 +4474,27 @@ namespace HouseofTutorAPI.Controllers
                     });
                 }
 
-                // STEP 4: Get the approved course plan
+                // STEP 4: Get the approved course plan (if any)
                 var plan = await db.RequestCoursePlans
                     .Include(p => p.RequestGroup)
                     .Where(p =>
                         p.RequestGroup.StudentId == request.StudentId &&
-
                         p.RequestGroup.CourseId == request.CourseId &&
-
                         p.ApprovedByTutorId == tutor.TutorId)
                     .OrderByDescending(p => p.CreatedDate)
                     .FirstOrDefaultAsync();
 
-                if (plan != null)
-                {
-                    // Course must already be completed through
-                    // individual class completion.
-                    if (plan.Status != "Completed")
-                    {
-                        return BadRequest(new
-                        {
-                            message = "You cannot mark this course done yet. All required classes must first be completed.",
-
-                            required_classes = plan.TotalClasses,
-
-                            plan_status = plan.Status
-                        });
-                    }
-                }
+                // NOTE:
+                // The plan status is NOT used to block this action anymore.
+                // A plan stays "Approved" while its classes are being
+                // completed one by one, so checking
+                // (plan.Status != "Completed") always blocked the tutor.
+                // The real check is done below on the actual class rows.
 
                 // STEP 5: Get actual classes
                 var classesQuery = db.Requests.Where(r =>
                     r.StudentId == request.StudentId &&
-
                     r.TutorId == tutor.TutorId &&
-
                     r.CourseId == request.CourseId);
 
                 if (plan != null)
@@ -4542,12 +4513,40 @@ namespace HouseofTutorAPI.Controllers
                     });
                 }
 
-                // Never automatically complete remaining classes.
-                int completedCount = classes.Count(c =>
+                // A class row is superseded when another reschedule /
+                // preschedule request replaced it (ParentRequestId points
+                // to it). Superseded rows must not be counted again.
+                var supersededIds = classes
+                    .Where(c => c.ParentRequestId != null)
+                    .Select(c => c.ParentRequestId.Value)
+                    .ToHashSet();
+
+                // Only "live" class rows must be completed. Cancelled /
+                // Rejected / Expired / Rescheduled rows are not part of
+                // the active series.
+                var liveClasses = classes
+                    .Where(c =>
+                        c.Status != "Cancelled" &&
+                        c.Status != "Rejected" &&
+                        c.Status != "Expired" &&
+                        c.Status != "Rescheduled" &&
+                        !supersededIds.Contains(c.RequestId))
+                    .ToList();
+
+                if (!liveClasses.Any())
+                {
+                    return BadRequest(new
+                    {
+                        message = "No active classes found for this course."
+                    });
+                }
+
+                int completedCount = liveClasses.Count(c =>
                     c.Status == "Complete");
 
-                int requiredCount = plan?.TotalClasses ?? classes.Count;
+                int requiredCount = liveClasses.Count;
 
+                // Never automatically complete remaining classes.
                 if (completedCount < requiredCount)
                 {
                     return BadRequest(new
@@ -4559,14 +4558,6 @@ namespace HouseofTutorAPI.Controllers
                         required_classes = requiredCount,
 
                         remaining_classes = requiredCount - completedCount
-                    });
-                }
-
-                if (classes.Any(c => c.Status != "Complete"))
-                {
-                    return BadRequest(new
-                    {
-                        message = "Some scheduled classes are not completed."
                     });
                 }
 
@@ -4585,9 +4576,11 @@ namespace HouseofTutorAPI.Controllers
                 }
 
                 // STEP 7: Calculate total hours
-                double totalHours = 0;
+                // Only classes that were actually held (Complete + live).
+                decimal totalHours = 0;
 
-                foreach (var cls in classes)
+                foreach (var cls in liveClasses.Where(c =>
+                    c.Status == "Complete"))
                 {
                     if (string.IsNullOrWhiteSpace(cls.Time))
                         continue;
@@ -4597,21 +4590,58 @@ namespace HouseofTutorAPI.Controllers
                     if (parts.Length != 2)
                         continue;
 
-                    if (DateTime.TryParse(
-                        parts[0].Trim(),
-                        out DateTime start) &&
+                    string startText = parts[0].Trim();
+                    string endText = parts[1].Trim();
 
-                        DateTime.TryParse(
-                            parts[1].Trim(),
-                            out DateTime end))
+                    // Detect AM/PM from ending time
+                    bool endHasPM = endText.EndsWith(
+                        "pm", StringComparison.OrdinalIgnoreCase);
+
+                    bool endHasAM = endText.EndsWith(
+                        "am", StringComparison.OrdinalIgnoreCase);
+
+                    bool startHasAMPM =
+                        startText.EndsWith("am", StringComparison.OrdinalIgnoreCase) ||
+                        startText.EndsWith("pm", StringComparison.OrdinalIgnoreCase);
+
+                    // If starting time has no AM/PM, inherit it from ending time.
+                    if (!startHasAMPM)
                     {
-                        totalHours +=
-                            (end - start).TotalHours;
+                        if (endHasPM)
+                            startText += " PM";
+                        else if (endHasAM)
+                            startText += " AM";
+                    }
+
+                    if (TimeOnly.TryParse(startText, out TimeOnly start) &&
+                        TimeOnly.TryParse(endText, out TimeOnly end))
+                    {
+                        decimal classHours =
+                            (decimal)(end - start).TotalHours;
+
+                        // Handle ranges such as 11:00-1:00 pm.
+                        if (classHours <= 0 && !startHasAMPM && endHasPM)
+                        {
+                            string alternativeStart =
+                                parts[0].Trim() + " AM";
+
+                            if (TimeOnly.TryParse(
+                                alternativeStart, out TimeOnly morningStart))
+                            {
+                                classHours =
+                                    (decimal)(end - morningStart).TotalHours;
+                            }
+                        }
+
+                        // Handle overnight classes.
+                        if (classHours < 0)
+                            classHours += 24;
+
+                        totalHours += classHours;
                     }
                 }
 
-                decimal totalFee =
-                    (decimal)totalHours * rate.HourlyRate;
+                decimal totalFee = totalHours * rate.HourlyRate;
 
                 // STEP 8: Save tutor course completion
                 tutorCourse.IsCompleted = true;
@@ -4624,13 +4654,18 @@ namespace HouseofTutorAPI.Controllers
                         request.Grade.Trim().ToUpper();
                 }
 
+                // Mark the plan as completed too, so the plan status
+                // matches the real state of the course.
+                if (plan != null && plan.Status != "Completed")
+                {
+                    plan.Status = "Completed";
+                }
+
                 // STEP 9: Create or update student course fee
                 var fee = await db.StudentCourseFees
                     .FirstOrDefaultAsync(f =>
                         f.StudentId == request.StudentId &&
-
                         f.TutorId == tutor.TutorId &&
-
                         f.CourseId == request.CourseId);
 
                 if (fee == null)
@@ -4785,7 +4820,7 @@ namespace HouseofTutorAPI.Controllers
             var students = await db.Requests
                 .Where(r =>
                     r.TutorId == tutor.TutorId &&
-                    r.Status == "Accepted")
+                    (r.Status == "Accepted" || r.Status == "Complete" || r.Status == "Cancelled"))
                 .Select(r => new TutorStudentCourseDto
                 {
                     StudentId = r.Student.StudentId,
@@ -4858,356 +4893,152 @@ namespace HouseofTutorAPI.Controllers
             });
         }
 
-        //[Authorize]
-        //[HttpPost("give-feedback")]
-        //public async Task<IActionResult> GiveFeedback([FromBody] TutorFeedbackRequest request)
-        //{
-        //    var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
-
-        //    if (userIdClaim == null)
-        //        return Unauthorized(new { message = "Invalid token" });
-
-        //    int userId = int.Parse(userIdClaim.Value);
-
-        //    var tutor = await db.Tutors
-        //        .FirstOrDefaultAsync(t => t.UserId == userId);
-
-        //    if (tutor == null)
-        //        return NotFound();
-
-        //    bool exists = await db.Feedbacks.AnyAsync(f =>
-        //        f.StudentId == request.StudentId &&
-        //        f.CourseId == request.CourseId &&
-        //        f.TutorId == tutor.TutorId);
-
-        //    if (exists)
-        //    {
-        //        return BadRequest(new
-        //        {
-        //            message = "Feedback already submitted"
-        //        });
-        //    }
-
-        //    Feedback feedback = new Feedback
-        //    {
-        //        StudentId = request.StudentId,
-        //        TutorId = tutor.TutorId,
-        //        CourseId = request.CourseId,
-        //        Rating = request.Rating,
-        //        Comment = request.Comment,
-        //        FeedbackBy = "Tutor",
-        //        FeedbackDate = DateTime.UtcNow
-        //    };
-
-        //    db.Feedbacks.Add(feedback);
-
-        //    await db.SaveChangesAsync();
-
-        //    return Ok(new
-        //    {
-        //        message = "Feedback submitted successfully"
-        //    });
-        //}
-
-        //To get pre and re schedule notification's
-
         [Authorize]
         [HttpPost("give-feedback")]
         public async Task<IActionResult> GiveFeedback([FromBody] TutorFeedbackRequest request)
         {
-            try
-            {
-                // 1. Get logged-in tutor
-                var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
-
-                if (userIdClaim == null)
-                    return Unauthorized(new { message = "Invalid token" });
-
-                int userId = int.Parse(userIdClaim.Value);
-
-                // 2. Validate request
-                if (request == null)
-                    return BadRequest(new { message = "Invalid request data" });
-
-                if (request.StudentId <= 0 || request.CourseId <= 0)
-                    return BadRequest(new { message = "Invalid student or course ID" });
-
-                if (request.Rating < 1 || request.Rating > 5)
-                    return BadRequest(new { message = "Rating must be between 1 and 5" });
-
-                // 3. Find tutor
-                var tutor = await db.Tutors
-                    .FirstOrDefaultAsync(t => t.UserId == userId);
-
-                if (tutor == null)
-                    return NotFound(new { message = "Tutor not found" });
-
-                // 4. Check student exists
-                bool studentExists = await db.Students
-                    .AnyAsync(s => s.StudentId == request.StudentId);
-
-                if (!studentExists)
-                    return NotFound(new { message = "Student not found" });
-
-                // 5. Check duplicate feedback
-                bool exists = await db.Feedbacks.AnyAsync(f =>
-                    f.StudentId == request.StudentId &&
-                    f.CourseId == request.CourseId &&
-                    f.TutorId == tutor.TutorId &&
-                    f.FeedbackBy == "Tutor");
-
-                if (exists)
-                {
-                    return BadRequest(new
-                    {
-                        message = "You have already submitted feedback for this student and course. Please update your existing feedback."
-                    });
-                }
-
-                // 6. Create feedback
-                Feedback feedback = new Feedback
-                {
-                    StudentId = request.StudentId,
-                    TutorId = tutor.TutorId,
-                    CourseId = request.CourseId,
-                    Rating = request.Rating,
-                    Comment = request.Comment,
-                    FeedbackBy = "Tutor",
-                    FeedbackDate = DateTime.UtcNow
-                };
-
-                db.Feedbacks.Add(feedback);
-
-                await db.SaveChangesAsync();
-
-                // 7. Return response
-                return Ok(new
-                {
-                    message = "Feedback submitted successfully",
-                    feedback_id = feedback.FeedbackId,
-                    student_id = feedback.StudentId,
-                    tutor_id = feedback.TutorId,
-                    course_id = feedback.CourseId,
-                    rating = feedback.Rating,
-                    comment = feedback.Comment,
-                    feedback_date = feedback.FeedbackDate
-                });
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("TUTOR GIVE FEEDBACK ERROR: " + ex.Message);
-
-                return StatusCode(500, new
-                {
-                    message = "Internal server error",
-                    error = ex.Message
-                });
-            }
-        }
-
-
-        [Authorize]
-        [HttpPut("update-feedback/{feedbackId}")]
-        public async Task<IActionResult> UpdateFeedback(int feedbackId,[FromBody] TutorUpdateFeedbackRequest request)
-        {
-            try
-            {
-                // 1. Get logged-in tutor
-                var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
-
-                if (userIdClaim == null)
-                    return Unauthorized(new { message = "Invalid token" });
-
-                int userId = int.Parse(userIdClaim.Value);
-
-                // 2. Validate request
-                if (request == null)
-                    return BadRequest(new { message = "Invalid request data" });
-
-                if (request.Rating < 1 || request.Rating > 5)
-                {
-                    return BadRequest(new
-                    {
-                        message = "Rating must be between 1 and 5"
-                    });
-                }
-
-                // 3. Find tutor
-                var tutor = await db.Tutors
-                    .FirstOrDefaultAsync(t => t.UserId == userId);
-
-                if (tutor == null)
-                    return NotFound(new { message = "Tutor not found" });
-
-                // 4. Find tutor's own feedback
-                var feedback = await db.Feedbacks
-                    .FirstOrDefaultAsync(f =>
-                        f.FeedbackId == feedbackId &&
-                        f.TutorId == tutor.TutorId &&
-                        f.FeedbackBy == "Tutor");
-
-                if (feedback == null)
-                {
-                    return NotFound(new
-                    {
-                        message = "Feedback not found or you are not authorized to update it"
-                    });
-                }
-
-                // 5. Update feedback
-                feedback.Rating = request.Rating;
-                feedback.Comment = request.Comment;
-                feedback.FeedbackDate = DateTime.UtcNow;
-
-                // 6. Save changes
-                await db.SaveChangesAsync();
-
-                return Ok(new
-                {
-                    message = "Feedback updated successfully",
-                    feedback_id = feedback.FeedbackId,
-                    student_id = feedback.StudentId,
-                    tutor_id = feedback.TutorId,
-                    course_id = feedback.CourseId,
-                    rating = feedback.Rating,
-                    comment = feedback.Comment,
-                    feedback_date = feedback.FeedbackDate
-                });
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("TUTOR UPDATE FEEDBACK ERROR: " + ex.Message);
-
-                return StatusCode(500, new
-                {
-                    message = "Internal server error",
-                    error = ex.Message
-                });
-            }
-        }
-
-        [Authorize]
-        [HttpDelete("delete-feedback/{feedbackId}")]
-        public async Task<IActionResult> DeleteFeedback(int feedbackId)
-        {
-            try
-            {
-                // 1. Get logged-in tutor
-                var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
-
-                if (userIdClaim == null)
-                    return Unauthorized(new { message = "Invalid token" });
-
-                int userId = int.Parse(userIdClaim.Value);
-
-                // 2. Find tutor
-                var tutor = await db.Tutors
-                    .FirstOrDefaultAsync(t => t.UserId == userId);
-
-                if (tutor == null)
-                    return NotFound(new { message = "Tutor not found" });
-
-                // 3. Find tutor's own feedback
-                var feedback = await db.Feedbacks
-                    .FirstOrDefaultAsync(f =>
-                        f.FeedbackId == feedbackId &&
-                        f.TutorId == tutor.TutorId &&
-                        f.FeedbackBy == "Tutor");
-
-                if (feedback == null)
-                {
-                    return NotFound(new
-                    {
-                        message = "Feedback not found or you are not authorized to delete it"
-                    });
-                }
-
-                // 4. Delete feedback
-                db.Feedbacks.Remove(feedback);
-
-                await db.SaveChangesAsync();
-
-                return Ok(new
-                {
-                    message = "Feedback deleted successfully",
-                    feedback_id = feedbackId
-                });
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("TUTOR DELETE FEEDBACK ERROR: " + ex.Message);
-
-                return StatusCode(500, new
-                {
-                    message = "Internal server error",
-                    error = ex.Message
-                });
-            }
-        }
-
-        [HttpGet("notifications")]
-        [Authorize]
-        public async Task<IActionResult> GetNotifications()
-        {
             var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
 
             if (userIdClaim == null)
-                return Unauthorized(new
-                {
-                    message = "Invalid token"
-                });
+                return Unauthorized(new { message = "Invalid token" });
 
             int userId = int.Parse(userIdClaim.Value);
 
             var tutor = await db.Tutors
-                .AsNoTracking()
                 .FirstOrDefaultAsync(t => t.UserId == userId);
 
             if (tutor == null)
-                return Unauthorized(new
+                return NotFound();
+
+            bool exists = await db.Feedbacks.AnyAsync(f =>
+                f.StudentId == request.StudentId &&
+                f.CourseId == request.CourseId &&
+                f.TutorId == tutor.TutorId);
+
+            if (exists)
+            {
+                return BadRequest(new
                 {
-                    message = "Tutor not found"
+                    message = "Feedback already submitted"
                 });
+            }
 
-            var notifications = await (
-                from r in db.Requests
+            Feedback feedback = new Feedback
+            {
+                StudentId = request.StudentId,
+                TutorId = tutor.TutorId,
+                CourseId = request.CourseId,
+                Rating = request.Rating,
+                Comment = request.Comment,
+                FeedbackBy = "Tutor",
+                FeedbackDate = DateTime.UtcNow
+            };
 
-                join s in db.Students
-                    on r.StudentId equals s.StudentId
+            db.Feedbacks.Add(feedback);
 
-                join u in db.Users
-                    on s.UserId equals u.UserId
+            await db.SaveChangesAsync();
 
-                join c in db.Courses
-                    on r.CourseId equals c.CourseId
-
-                where r.TutorId == tutor.TutorId
-                      && r.Status == "RequestedByStudent"
-                      && (
-                            r.RequestType == "Reschedule" ||
-                            r.RequestType == "Preschedule"
-                         )
-
-                orderby r.RequestDate descending
-
-                select new
-                {
-                    r.RequestId,
-                    r.ParentRequestId,
-                    r.RequestType,
-                    r.Day,
-                    r.Time,
-                    r.ClassDate,
-                    r.RequestDate,
-
-                    StudentName = u.FullName,
-
-                    c.CourseTitle
-                }
-            ).ToListAsync();
-
-            return Ok(notifications);
+            return Ok(new
+            {
+                message = "Feedback submitted successfully"
+            });
         }
+
+
+        // To get Pre-Schedule and Re-Schedule notifications
+        [HttpGet("notifications")]
+        [Authorize]
+        public async Task<IActionResult> GetNotifications()
+        {
+            try
+            {
+                var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
+
+                if (userIdClaim == null)
+                {
+                    return Unauthorized(new
+                    {
+                        success = false,
+                        message = "Invalid token"
+                    });
+                }
+
+                int userId = int.Parse(userIdClaim.Value);
+
+                var tutor = await db.Tutors
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(t => t.UserId == userId);
+
+                if (tutor == null)
+                {
+                    return Unauthorized(new
+                    {
+                        success = false,
+                        message = "Tutor not found"
+                    });
+                }
+
+                var notifications = await (
+                    from r in db.Requests
+
+                    join s in db.Students
+                        on r.StudentId equals s.StudentId
+
+                    join u in db.Users
+                        on s.UserId equals u.UserId
+
+                    join c in db.Courses
+                        on r.CourseId equals c.CourseId
+
+                    where r.TutorId == tutor.TutorId
+                          && r.Status == "RequestedByStudent"
+                          && (
+                                r.RequestType == "Reschedule" ||
+                                r.RequestType == "Preschedule"
+                             )
+
+                    orderby r.RequestDate descending
+
+                    select new
+                    {
+                        // Current request information
+                        r.RequestId,
+                        r.ParentRequestId,
+                        r.RequestType,
+                        r.Day,
+                        r.Time,
+                        r.ClassDate,
+
+                        // Original class date
+                        r.OriginalClassDate,
+
+                        r.RequestDate,
+
+                        // Student information
+                        StudentName = u.FullName,
+
+                        // Course information
+                        c.CourseTitle
+                    }
+                ).ToListAsync();
+
+                return Ok(new
+                {
+                    success = true,
+                    notifications
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    success = false,
+                    message = "An error occurred while fetching notifications.",
+                    error = ex.Message
+                });
+            }
+        }
+
 
         //Accept Re & Pre Schedule Request
         [HttpPut("accept-re-and-pre-schedule-request/{requestId}")]
@@ -5251,7 +5082,9 @@ namespace HouseofTutorAPI.Controllers
 
             if (parent != null)
             {
-                parent.Status = "Cancelled";
+                // Keep the original class marked as superseded so it is
+                // never counted again as a class to hold.
+                parent.Status = "Rescheduled";
             }
 
             request.Status = "Accepted";
@@ -5302,6 +5135,19 @@ namespace HouseofTutorAPI.Controllers
                 });
 
             request.Status = "Rejected";
+
+            // RESTORE THE ORIGINAL CLASS:
+            // The reschedule/preschedule request was rejected, so the
+            // original class (marked "Rescheduled" when the request was
+            // created) must come back as an accepted class.
+            var parent = await db.Requests
+                .FirstOrDefaultAsync(x =>
+                    x.RequestId == request.ParentRequestId);
+
+            if (parent != null && parent.Status == "Rescheduled")
+            {
+                parent.Status = "Accepted";
+            }
 
             await db.SaveChangesAsync();
 
@@ -5696,49 +5542,75 @@ namespace HouseofTutorAPI.Controllers
             }
         }
 
+
+
+        // ============================================================
+        // 2. NORMALIZE DAY
+        // Handles Mon vs Monday, Sat vs Saturday, etc.
+        // ============================================================
+
         private string NormalizeDay(string day)
         {
             if (string.IsNullOrWhiteSpace(day))
                 return "";
 
-            day = day.Trim().ToLower();
+            string value = day.Trim().ToLowerInvariant();
 
-            return day switch
+            switch (value)
             {
-                "monday" => "mon",
-                "mon" => "mon",
+                case "mon":
+                case "monday":
+                    return "monday";
 
-                "tuesday" => "tue",
-                "tue" => "tue",
-                "tues" => "tue",
+                case "tue":
+                case "tues":
+                case "tuesday":
+                    return "tuesday";
 
-                "wednesday" => "wed",
-                "wed" => "wed",
+                case "wed":
+                case "wednesday":
+                    return "wednesday";
 
-                "thursday" => "thu",
-                "thu" => "thu",
-                "thur" => "thu",
-                "thurs" => "thu",
+                case "thu":
+                case "thur":
+                case "thurs":
+                case "thursday":
+                    return "thursday";
 
-                "friday" => "fri",
-                "fri" => "fri",
+                case "fri":
+                case "friday":
+                    return "friday";
 
-                // Fix incorrect database values
-                "fir" => "fri",
+                case "sat":
+                case "saturday":
+                    return "saturday";
 
-                "saturday" => "sat",
-                "sat" => "sat",
+                case "sun":
+                case "sunday":
+                    return "sunday";
 
-                "sunday" => "sun",
-                "sun" => "sun",
-
-                _ => day.Length >= 3 ? day.Substring(0, 3) : day
-            };
+                default:
+                    return value;
+            }
         }
+
+
+        // ============================================================
+        // 3. NORMALIZE TIME
+        // Handles spaces, capitalization and dash differences.
+        // ============================================================
+
         private string NormalizeTime(string time)
         {
-            return time.Replace(" ", "")
-                       .ToLower();
+            if (string.IsNullOrWhiteSpace(time))
+                return "";
+
+            return time
+                .Trim()
+                .ToLowerInvariant()
+                .Replace(" ", "")
+                .Replace("–", "-")
+                .Replace("—", "-");
         }
 
         private string NormalizePlanDay(string? day)
@@ -5811,121 +5683,143 @@ namespace HouseofTutorAPI.Controllers
             return fromDate.AddDays(daysToAdd);
         }
 
-        //Check Busy Slot
-        private async Task<bool> IsSlotBusy(int tutorId, int studentId, DateOnly classDate, string time)
+        // =========================================================
+        // Parses a time range string like "4:00-5:00 pm" into
+        // start/end TimeOfDay values. Used to match the weekly
+        // slots stored in Request_Slot (start/end TIME columns)
+        // against the schedule strings.
+        // =========================================================
+
+        private bool TryParsePlanTimeRange(string? timeRange, out TimeSpan startTime,out TimeSpan endTime)
         {
-            return await db.Requests.AnyAsync(x =>
-                x.Status == "Accepted"
-                && x.ClassDate == classDate
-                && x.Time == time
-                && (
-                    x.TutorId == tutorId ||
-                    x.StudentId == studentId
-                ));
-        }
+            startTime = TimeSpan.Zero;
+            endTime = TimeSpan.Zero;
 
-        private DateOnly GetNextDate(string day)
-        {
-            day = NormalizeDay(day);
-
-            DayOfWeek target = day switch
+            if (string.IsNullOrWhiteSpace(timeRange))
             {
-                "sun" => DayOfWeek.Sunday,
-                "mon" => DayOfWeek.Monday,
-                "tue" => DayOfWeek.Tuesday,
-                "wed" => DayOfWeek.Wednesday,
-                "thu" => DayOfWeek.Thursday,
-                "fri" => DayOfWeek.Friday,
-                "sat" => DayOfWeek.Saturday,
-                _ => throw new Exception($"Invalid day value: {day}")
-            };
-
-            DateTime today = DateTime.Today;
-
-            while (today.DayOfWeek != target)
-            {
-                today = today.AddDays(1);
+                return false;
             }
 
-            return DateOnly.FromDateTime(today);
-        }
+            string value =
+                timeRange
+                    .Trim()
+                    .ToLower()
+                    .Replace(" ", "");
 
-        //Find First Common Free Slot
-        private async Task<CommonSlotDto> FindCommonSlot(int tutorId, int studentId)
-        {
-            var tutorSchedules = await db.Schedules
-                .Where(x => x.TutorId == tutorId)
-                .ToListAsync();
 
-            var studentSchedules = await db.StudentSchedules
-                .Where(x => x.StudentId == studentId)
-                .ToListAsync();
+            // =====================================================
+            // EXAMPLE:
+            // 4:00-5:00pm
+            // =====================================================
 
-            foreach (var tutorSlot in tutorSchedules)
+            var parts =
+                value.Split(
+                    '-',
+                    StringSplitOptions.RemoveEmptyEntries);
+
+            if (parts.Length != 2)
             {
-                foreach (var studentSlot in studentSchedules)
-                {
-                    if (NormalizeDay(tutorSlot.Day) != NormalizeDay(studentSlot.Day))
-                        continue;
-
-                    if (NormalizeTime(tutorSlot.Time) != NormalizeTime(studentSlot.Time))
-                        continue;
-
-                    DateOnly nextDate = GetNextDate(studentSlot.Day);
-
-                    bool busy = await IsSlotBusy(
-                        tutorId,
-                        studentId,
-                        nextDate,
-                        tutorSlot.Time);
-
-                    if (busy)
-                        continue;
-
-                    return new CommonSlotDto
-                    {
-                        Found = true,
-
-                        Day = tutorSlot.Day,
-
-                        Time = tutorSlot.Time,
-
-                        ClassDate = nextDate
-                    };
-                }
+                return false;
             }
 
-            return new CommonSlotDto
+
+            string startPart = parts[0];
+            string endPart = parts[1];
+
+
+            // =====================================================
+            // IF AM/PM ONLY EXISTS ON END TIME
+            //
+            // 4:00-5:00pm
+            //
+            // APPLY SAME AM/PM TO START
+            // =====================================================
+
+            bool endHasAm =
+                endPart.Contains("am");
+
+            bool endHasPm =
+                endPart.Contains("pm");
+
+            bool startHasAm =
+                startPart.Contains("am");
+
+            bool startHasPm =
+                startPart.Contains("pm");
+
+
+            if (!startHasAm &&
+                !startHasPm &&
+                (endHasAm || endHasPm))
             {
-                Found = false
-            };
+                startPart +=
+                    endHasAm ? "am" : "pm";
+            }
+
+
+            // =====================================================
+            // ADD SPACE BEFORE AM/PM
+            // =====================================================
+
+            startPart =
+                startPart
+                    .Replace("am", " am")
+                    .Replace("pm", " pm")
+                    .Trim();
+
+            endPart =
+                endPart
+                    .Replace("am", " am")
+                    .Replace("pm", " pm")
+                    .Trim();
+
+
+            // =====================================================
+            // PARSE START
+            // =====================================================
+
+            if (!DateTime.TryParse(
+                    startPart,
+                    out DateTime startDateTime))
+            {
+                return false;
+            }
+
+
+            // =====================================================
+            // PARSE END
+            // =====================================================
+
+            if (!DateTime.TryParse(
+                    endPart,
+                    out DateTime endDateTime))
+            {
+                return false;
+            }
+
+
+            startTime =
+                startDateTime.TimeOfDay;
+
+            endTime =
+                endDateTime.TimeOfDay;
+
+
+            // =====================================================
+            // VALID RANGE
+            // =====================================================
+
+            if (startTime >= endTime)
+            {
+                return false;
+            }
+
+
+            return true;
         }
 
-        //Auto Update Existing Request 
-        private async Task AutoMoveClass(Request request, CommonSlotDto slot, string requestType)
-        {
-            request.Day = slot.Day;
-
-            request.Time = slot.Time;
-
-            request.ClassDate = slot.ClassDate;
-
-            request.RequestType = requestType;
-
-            request.Status = "Accepted";
-
-            request.RequestDate = DateTime.Now;
-
-            db.Requests.Update(request);
-
-            await db.SaveChangesAsync();
-        }
     }
 
-    public class UploadTranscriptRequest
-    {
-        public IFormFile File { get; set; }
-    }
     //Dto stand for (Data Transfer Object)
     public class SaveScheduleDto
     {
@@ -5983,25 +5877,35 @@ namespace HouseofTutorAPI.Controllers
 
     public class AddTutorCoursesDto
     {
-        public List<AddTutorCourseItemDto> Courses { get; set; } = new();
+        public List<TutorCourseItemDto> Courses { get; set; }
+            = new List<TutorCourseItemDto>();
     }
 
-    public class AddTutorCourseItemDto
+    public class TutorCourseItemDto
     {
         public int CourseId { get; set; }
+
         public string Grade { get; set; }
+
         public string Institute { get; set; }
-        public decimal HourlyRate { get; set; }
+
         public string PreviousTeacher { get; set; }
 
-        public bool IsProgrammingSubject { get; set; }
-        public string? ProgrammingLanguage { get; set; }
-        public bool? LabCompleted { get; set; }
+        public string PreviousTeacherInstitute { get; set; }
+
         public int? StudyYear { get; set; }
 
-        // REQUIRED TRANSCRIPT FILE
+        public decimal HourlyRate { get; set; }
+
+        // Required only for programming subjects.
+        public string? ProgrammingLanguage { get; set; }
+
+        // Required only when Admin enables the lab component.
+        public bool? LabCompleted { get; set; }
+
         public IFormFile? TranscriptFile { get; set; }
     }
+
     public class TutorClassDto
     {
         public int request_id { get; set; }
@@ -6010,23 +5914,6 @@ namespace HouseofTutorAPI.Controllers
         public string day { get; set; }
         public string time { get; set; }
         public string date { get; set; }
-    }
-    public class AvailableSlotDto
-    {
-        public string Day { get; set; }
-        public string Time { get; set; }
-        public DateTime ClassDate { get; set; }
-    }
-
-    public class RescheduleRequestDto
-    {
-        public int ParentRequestId { get; set; }
-
-        public DateTime NewClassDate { get; set; }
-
-        public string Day { get; set; }
-
-        public string Time { get; set; }
     }
 
     //For Tutor Dashboard
@@ -6097,43 +5984,50 @@ namespace HouseofTutorAPI.Controllers
         public string Comment { get; set; }
     }
 
-    //Re and Pre Schedule DTO's
-    public class AutoScheduleDto
-    {
-        public int RequestId { get; set; }
-
-        // Reschedule OR Preschedule
-        public string RequestType { get; set; } = "";
-    }
-
-    public class ManualScheduleDto
-    {
-        public int RequestId { get; set; }
-
-        public string RequestType { get; set; } = "";
-
-        public string Day { get; set; } = "";
-
-        public string Time { get; set; } = "";
-
-        public DateTime ClassDate { get; set; }
-    }
-
-    public class CommonSlotDto
-    {
-        public bool Found { get; set; }
-
-        public string Day { get; set; } = "";
-
-        public string Time { get; set; } = "";
-
-        public DateOnly ClassDate { get; set; }
-    }
-
     public class PaymentStatusModel
     {
         public int PaymentId { get; set; }
         public string Status { get; set; } // Received / NotReceived
+    }
+
+    public class RescheduleRequestDto
+    {
+        public int ParentRequestId { get; set; }
+
+        public DateTime NewClassDate { get; set; }
+
+        public string Day { get; set; }
+
+        public string Time { get; set; }
+    }
+
+    // DTO for POST /Tutor/reschedule (auto re-schedule)
+    public class RescheduleRequestIdDto
+    {
+        public int RequestId { get; set; }
+    }
+
+    // DTO for POST /Tutor/manual-schedule (manual re-schedule fallback)
+    public class ManualScheduleDto
+    {
+        public int RequestId { get; set; }
+
+        public string? Day { get; set; }
+
+        public string? Time { get; set; }
+
+        public DateTime? ClassDate { get; set; }
+
+        public string? RequestType { get; set; }
+    }
+
+    public class AvailableSlotDto
+    {
+        public string Day { get; set; }
+
+        public string Time { get; set; }
+
+        public DateTime ClassDate { get; set; }
     }
 
     public class EditTutorProfileDTO
@@ -6151,12 +6045,9 @@ namespace HouseofTutorAPI.Controllers
         public int? Radius { get; set; }
     }
 
-    public class TutorUpdateFeedbackRequest
+    public class UploadTranscriptRequest
     {
-        public int Rating { get; set; }
-
-        public string? Comment { get; set; }
+        public IFormFile File { get; set; }
     }
-
 
 }

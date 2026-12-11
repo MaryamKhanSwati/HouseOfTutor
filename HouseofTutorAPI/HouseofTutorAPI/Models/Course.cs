@@ -21,6 +21,10 @@ public partial class Course
 
     public int? TotalStandardClasses { get; set; }
 
+    public bool IsProgramming { get; set; }
+
+    public string? ProgrammingLanguage { get; set; }
+
     public virtual ICollection<CourseCode> CourseCodes { get; set; } = new List<CourseCode>();
 
     public virtual ICollection<Feedback> Feedbacks { get; set; } = new List<Feedback>();

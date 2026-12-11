@@ -1,8 +1,8 @@
-
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:house_of_tutor/StudentAddCourses.dart';
+import 'package:house_of_tutor/StudentAddFriend.dart';
 import 'package:house_of_tutor/StudentAllClasses.dart';
 import 'package:house_of_tutor/StudentCourses.dart';
 import 'package:house_of_tutor/StudentDrawer.dart';
@@ -17,23 +17,44 @@ class StudentHome extends StatefulWidget {
 }
 
 class _StudentHomeState extends State<StudentHome> {
+  // ============================================================
+  // THEME COLORS
+  // ============================================================
 
-  // ================= BASIC VARIABLES =================
+  static const Color _teal = Color(0xFF0F766E);
+  static const Color _tealLight = Color(0xFF14998E);
+  static const Color _tealSoft = Color(0xFFE6F4F1);
+  static const Color _bg = Color(0xFFF4F7F6);
+  static const Color _ink = Color(0xFF16302B);
+  static const Color _muted = Color(0xFF6B7F7A);
+  static const Color _line = Color(0xFFE3ECEA);
 
-  final GlobalKey<ScaffoldState> scaffoldKey =
-      GlobalKey<ScaffoldState>();
+  // Slot colors
+  static const Color _freeFill = Color(0xFFE8F5EE);
+  static const Color _freeBorder = Color(0xFFBFE3CF);
+  static const Color _classFill = Color(0xFFFDE8E8);
+  static const Color _classBorder = Color(0xFFF6C4C4);
+  static const Color _classIcon = Color(0xFFDC2626);
+  static const Color _rescheduleFill = Color(0xFFFEF3D6);
+  static const Color _rescheduleBorder = Color(0xFFF5DB9A);
+  static const Color _rescheduleIcon = Color(0xFFB45309);
+
+  // ============================================================
+  // BASIC VARIABLES
+  // ============================================================
+
+  final GlobalKey<ScaffoldState> scaffoldKey = GlobalKey<ScaffoldState>();
 
   int selectedIndex = 0;
 
   bool loading = true;
   bool saving = false;
 
+  // Availability type: Full Time / Specific Time
   bool isSpecificTime = false;
 
   DateTime? startDate;
   DateTime? endDate;
-
-  // ================= DAYS =================
 
   final List<String> days = [
     "Mon",
@@ -45,23 +66,22 @@ class _StudentHomeState extends State<StudentHome> {
     "Sun",
   ];
 
-  // ================= TIMES =================
-
+  // MUST match the tutor slot labels character-for-character.
   final List<String> times = [
-    '8:00-9:00 am',
-    '9:00-10:00 am',
-    '10:00-11:00 am',
-    '11:00-12:00 pm',
-    '12:00-1:00 pm',
-    '1:00-2:00 pm',
-    '2:00-3:00 pm',
-    '3:00-4:00 pm',
-    '4:00-5:00 pm',
-    '5:00-6:00 pm',
-    '6:00-7:00 pm',
-    '7:00-8:00 pm',
-    '8:00-9:00 pm',
-    '9:00-10:00 pm',
+    "8:00-9:00 am",
+    "9:00-10:00 am",
+    "10:00-11:00 am",
+    "11:00-12:00 pm",
+    "12:00-1:00 pm",
+    "1:00-2:00 pm",
+    "2:00-3:00 pm",
+    "3:00-4:00 pm",
+    "4:00-5:00 pm",
+    "5:00-6:00 pm",
+    "6:00-7:00 pm",
+    "7:00-8:00 pm",
+    "8:00-9:00 pm",
+    "9:00-10:00 pm",
   ];
 
   static const List<String> _months = [
@@ -70,15 +90,143 @@ class _StudentHomeState extends State<StudentHome> {
     "Sep", "Oct", "Nov", "Dec",
   ];
 
-  // Selected schedule slots
-  // Example: Mon_8:00-9:00 am
+  // ============================================================
+  // SLOT STATUS
+  //
+  // green  = Available
+  // red    = Normal Class
+  // yellow = Re-Schedule / Pre-Schedule
+  // ============================================================
 
-  final Map<String, bool> selectedSlots = {};
+  final Map<String, String> slotStatuses = {};
 
-  // ================= LAYOUT SIZES =================
+  // Only green slots can be selected for availability.
+  final Set<String> selectedSlots = {};
 
-  static const double timeColWidth = 58;
-  static const double cellHeight = 42;
+  // ============================================================
+  // HELPERS
+  // ============================================================
+
+  String normalizeDay(String day) {
+    final value = day.trim().toLowerCase();
+
+    if (value.startsWith("mon")) return "Mon";
+    if (value.startsWith("tue")) return "Tue";
+    if (value.startsWith("wed")) return "Wed";
+    if (value.startsWith("thu")) return "Thu";
+    if (value.startsWith("fri")) return "Fri";
+    if (value.startsWith("sat")) return "Sat";
+    if (value.startsWith("sun")) return "Sun";
+
+    return day.trim();
+  }
+
+  String normalizeTime(String value) {
+    return value
+        .trim()
+        .toLowerCase()
+        .replaceAll("–", "-")
+        .replaceAll("—", "-")
+        .replaceAll(RegExp(r'\s+'), "");
+  }
+
+  // Time is normalized inside the key, so keys from the
+  // server and keys from the grid always match.
+  String slotKey(String day, String time) {
+    return "${normalizeDay(day)}_${normalizeTime(time)}";
+  }
+
+  // Converts a normalized time back to the original label
+  // (example: "8:00-9:00am" -> "8:00-9:00 am") before saving.
+  String originalTimeLabel(String normalized) {
+    for (final t in times) {
+      if (normalizeTime(t) == normalized) return t;
+    }
+    return normalized;
+  }
+
+  String showDate(DateTime d) {
+    return "${d.day.toString().padLeft(2, '0')} "
+        "${_months[d.month - 1]} ${d.year}";
+  }
+
+  // Backend DateOnly format: yyyy-MM-dd
+  String apiDate(DateTime d) {
+    final m = d.month.toString().padLeft(2, '0');
+    final day = d.day.toString().padLeft(2, '0');
+
+    return "${d.year}-$m-$day";
+  }
+
+  void showMessage(String message, {bool error = false}) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            message,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          backgroundColor: error ? const Color(0xFFB91C1C) : _teal,
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      );
+  }
+
+  bool isBookedSlot(String day, String time) {
+    final status = slotStatuses[slotKey(day, time)] ?? "green";
+    return status == "red" || status == "yellow";
+  }
+
+  bool isAvailableSlot(String day, String time) {
+    return !isBookedSlot(day, time);
+  }
+
+  // ============================================================
+  // COUNTS
+  // ============================================================
+
+  int get selectedCount => selectedSlots.length;
+
+  int get freeCount {
+    return slotStatuses.values.where((s) => s == "green").length;
+  }
+
+  int get bookedCount {
+    return slotStatuses.values
+        .where((s) => s == "red" || s == "yellow")
+        .length;
+  }
+
+  // ============================================================
+  // CHECK DAY / TIME SELECTION
+  // ============================================================
+
+  bool isDaySelected(String day) {
+    final availableTimes = times.where((time) => isAvailableSlot(day, time));
+
+    if (availableTimes.isEmpty) return false;
+
+    return availableTimes.every(
+      (time) => selectedSlots.contains(slotKey(day, time)),
+    );
+  }
+
+  bool isTimeSelected(String time) {
+    final availableDays = days.where((day) => isAvailableSlot(day, time));
+
+    if (availableDays.isEmpty) return false;
+
+    return availableDays.every(
+      (day) => selectedSlots.contains(slotKey(day, time)),
+    );
+  }
 
   @override
   void initState() {
@@ -86,113 +234,131 @@ class _StudentHomeState extends State<StudentHome> {
     fetchSchedule();
   }
 
-  // ================= SHOW MESSAGE =================
+  // ============================================================
+  // FETCH STUDENT SCHEDULE
+  // ============================================================
 
-  void _msg(String text) {
+  Future<void> fetchSchedule({bool silent = false}) async {
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(text)),
-    );
-  }
-
-  // ================= DATE FORMAT =================
-
-  String _showDate(DateTime d) {
-    return "${d.day.toString().padLeft(2, '0')} "
-        "${_months[d.month - 1]} ${d.year}";
-  }
-
-  // Backend DateOnly format: yyyy-MM-dd
-
-  String _apiDate(DateTime d) {
-    final m = d.month.toString().padLeft(2, '0');
-    final day = d.day.toString().padLeft(2, '0');
-
-    return "${d.year}-$m-$day";
-  }
-
-  // ================= FETCH SCHEDULE API =================
-
-  Future<void> fetchSchedule() async {
-
-    setState(() {
-      loading = true;
-    });
+    if (!silent) {
+      setState(() {
+        loading = true;
+      });
+    }
 
     try {
-
       final response = await ApiClient.get(
         "/api/Student/get-student-schedules",
       );
 
       if (response.statusCode == 200) {
+        final data = jsonDecode(utf8.decode(response.bodyBytes));
 
-        final data = jsonDecode(
-          utf8.decode(response.bodyBytes),
-        );
+        final Map<String, String> loadedStatuses = {};
+        final Set<String> loadedSelected = {};
 
-        selectedSlots.clear();
+        bool loadedSpecific = false;
+        DateTime? loadedStart;
+        DateTime? loadedEnd;
 
-        if (data != null && data is List && data.isNotEmpty) {
-
-          final first = data.first;
-
-          isSpecificTime = first["type"] == "Specific Time";
-
-          if (first["startDate"] != null) {
-            startDate = DateTime.parse(first["startDate"]);
-          } else {
-            startDate = null;
-          }
-
-          if (first["endDate"] != null) {
-            endDate = DateTime.parse(first["endDate"]);
-          } else {
-            endDate = null;
-          }
-
+        if (data is List) {
           for (var item in data) {
+            if (item is! Map) continue;
 
-            final key = "${item["day"]}_${item["time"]}";
+            final day = normalizeDay(item["day"]?.toString() ?? "");
+            final time = normalizeTime(item["time"]?.toString() ?? "");
 
-            selectedSlots[key] = true;
+            if (day.isEmpty || time.isEmpty) continue;
+
+            final key = slotKey(day, time);
+
+            String status =
+                item["slot_status"]?.toString().toLowerCase() ?? "green";
+
+            if (!["green", "red", "yellow"].contains(status)) {
+              status = "green";
+            }
+
+            loadedStatuses[key] = status;
+
+            // Only free slots are selectable.
+            // Existing booked slots remain protected.
+            if (status == "green") {
+              loadedSelected.add(key);
+            }
+
+            // Availability type and date range
+            final type = item["type"]?.toString().toLowerCase() ?? "";
+
+            if (type.contains("specific")) {
+              loadedSpecific = true;
+            }
+
+            if (item["startDate"] != null) {
+              loadedStart = DateTime.tryParse(item["startDate"].toString());
+            }
+
+            if (item["endDate"] != null) {
+              loadedEnd = DateTime.tryParse(item["endDate"].toString());
+            }
           }
-
-        } else {
-
-          selectedSlots.clear();
-          startDate = null;
-          endDate = null;
         }
+
+        if (!mounted) return;
+
+        setState(() {
+          slotStatuses
+            ..clear()
+            ..addAll(loadedStatuses);
+
+          selectedSlots
+            ..clear()
+            ..addAll(loadedSelected);
+
+          isSpecificTime = loadedSpecific;
+          startDate = loadedStart;
+          endDate = loadedEnd;
+        });
+      } else {
+        showMessage(
+          "Unable to load schedule (${response.statusCode})",
+          error: true,
+        );
       }
-
     } catch (e) {
-
-      _msg(e.toString());
+      showMessage("Error: $e", error: true);
     }
 
-    if (!mounted) return;
-
-    setState(() {
-      loading = false;
-    });
+    if (mounted && !silent) {
+      setState(() {
+        loading = false;
+      });
+    }
   }
 
-  // ================= SAVE SCHEDULE API =================
+  // ============================================================
+  // SAVE STUDENT SCHEDULE
+  // ============================================================
 
   Future<void> saveSchedule() async {
+    if (saving) return;
 
     if (selectedSlots.isEmpty) {
-      _msg("Please select schedule slots");
+      showMessage("Please select available schedule slots");
       return;
     }
 
-    if (isSpecificTime &&
-        (startDate == null || endDate == null)) {
+    if (isSpecificTime) {
+      if (startDate == null || endDate == null) {
+        showMessage("Please select start and end date");
+        return;
+      }
 
-      _msg("Please select start and end date");
-      return;
+      if (endDate!.isBefore(startDate!)) {
+        showMessage("End date cannot be before start date");
+        return;
+      }
     }
 
     setState(() {
@@ -200,37 +366,26 @@ class _StudentHomeState extends State<StudentHome> {
     });
 
     try {
-
       final List<Map<String, dynamic>> slots = [];
 
-      selectedSlots.forEach((key, value) {
+      for (final key in selectedSlots) {
+        final index = key.indexOf("_");
 
-        if (value) {
+        if (index == -1) continue;
 
-          final index = key.indexOf("_");
+        slots.add({
+          "day": key.substring(0, index),
+          "time": originalTimeLabel(key.substring(index + 1)),
+        });
+      }
 
-          slots.add({
-            "day": key.substring(0, index),
-            "time": key.substring(index + 1),
-          });
-        }
-      });
-
-      final body = {
-
-        "availabilityType":
-            isSpecificTime ? "specific" : "full",
-
-        "startDate":
-            isSpecificTime && startDate != null
-                ? _apiDate(startDate!)
-                : null,
-
+      final Map<String, dynamic> body = {
+        "availabilityType": isSpecificTime ? "specific" : "full",
+        "startDate": isSpecificTime && startDate != null
+            ? apiDate(startDate!)
+            : null,
         "endDate":
-            isSpecificTime && endDate != null
-                ? _apiDate(endDate!)
-                : null,
-
+            isSpecificTime && endDate != null ? apiDate(endDate!) : null,
         "slots": slots,
       };
 
@@ -240,1023 +395,1167 @@ class _StudentHomeState extends State<StudentHome> {
       );
 
       if (response.statusCode == 200) {
-
-        _msg("Schedule Saved Successfully");
-
-        await fetchSchedule();
-
+        showMessage("Schedule saved successfully");
+        await fetchSchedule(silent: true);
       } else {
-
-        String message = "Save Failed";
+        String errorMessage = "Save failed";
 
         try {
+          final data = jsonDecode(utf8.decode(response.bodyBytes));
 
-          final data = jsonDecode(response.body);
+          if (data is Map) {
+            errorMessage = data["error"]?.toString() ??
+                data["message"]?.toString() ??
+                "Save failed";
+          }
+        } catch (_) {
+          if (response.body.isNotEmpty) {
+            errorMessage = response.body;
+          }
+        }
 
-          message = data["message"] ?? message;
-
-        } catch (_) {}
-
-        _msg(message);
+        showMessage(errorMessage, error: true);
       }
-
     } catch (e) {
-
-      _msg(e.toString());
+      showMessage("Error: $e", error: true);
     }
 
-    if (!mounted) return;
-
-    setState(() {
-      saving = false;
-    });
+    if (mounted) {
+      setState(() {
+        saving = false;
+      });
+    }
   }
 
-  // ================= DATE PICKER =================
+  // ============================================================
+  // DATE PICKER
+  // ============================================================
 
   Future<void> pickDate(bool isStart) async {
+    if (saving) return;
 
     final now = DateTime.now();
 
-    final today = DateTime(
-      now.year,
-      now.month,
-      now.day,
-    );
+    final today = DateTime(now.year, now.month, now.day);
 
-    DateTime first = isStart
-        ? today
-        : (startDate ?? today);
+    DateTime first = isStart ? today : (startDate ?? today);
 
-    final DateTime initial =
-        (isStart ? startDate : endDate) ?? first;
+    final DateTime initial = (isStart ? startDate : endDate) ?? first;
 
     // Allow already saved past dates
-
     if (initial.isBefore(first)) {
       first = initial;
     }
 
     final picked = await showDatePicker(
-
       context: context,
-
       initialDate: initial,
-
       firstDate: first,
-
       lastDate: DateTime(2035),
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: const ColorScheme.light(
+              primary: _teal,
+              onPrimary: Colors.white,
+              surface: Colors.white,
+              onSurface: _ink,
+            ),
+          ),
+          child: child!,
+        );
+      },
     );
 
     if (picked == null) return;
 
     setState(() {
-
       if (isStart) {
-
         startDate = picked;
 
-        if (endDate != null &&
-            endDate!.isBefore(picked)) {
-
+        if (endDate != null && endDate!.isBefore(picked)) {
           endDate = null;
         }
-
       } else {
-
         endDate = picked;
       }
     });
   }
 
-  // ================= SELECT WHOLE DAY =================
+  // ============================================================
+  // SELECTION ACTIONS
+  // ============================================================
 
-  void toggleDay(String day) {
+  void selectSlot(String day, String time) {
+    if (saving) return;
 
-    final allSelected = times.every(
-      (t) => selectedSlots["${day}_$t"] == true,
+    // Booked slots cannot be changed.
+    if (!isAvailableSlot(day, time)) return;
+
+    final key = slotKey(day, time);
+
+    setState(() {
+      if (selectedSlots.contains(key)) {
+        selectedSlots.remove(key);
+      } else {
+        selectedSlots.add(key);
+      }
+    });
+  }
+
+  void selectDay(String day) {
+    if (saving) return;
+
+    final availableTimes =
+        times.where((time) => isAvailableSlot(day, time)).toList();
+
+    if (availableTimes.isEmpty) return;
+
+    final allSelected = availableTimes.every(
+      (time) => selectedSlots.contains(slotKey(day, time)),
     );
 
     setState(() {
-
-      for (final t in times) {
-
-        final key = "${day}_$t";
+      for (final time in availableTimes) {
+        final key = slotKey(day, time);
 
         if (allSelected) {
-
           selectedSlots.remove(key);
-
         } else {
-
-          selectedSlots[key] = true;
+          selectedSlots.add(key);
         }
       }
     });
   }
 
-  // ================= BOTTOM NAVIGATION =================
+  void selectTime(String time) {
+    if (saving) return;
 
-  void onTapBottom(int index) {
+    final availableDays =
+        days.where((day) => isAvailableSlot(day, time)).toList();
 
+    if (availableDays.isEmpty) return;
+
+    final allSelected = availableDays.every(
+      (day) => selectedSlots.contains(slotKey(day, time)),
+    );
+
+    setState(() {
+      for (final day in availableDays) {
+        final key = slotKey(day, time);
+
+        if (allSelected) {
+          selectedSlots.remove(key);
+        } else {
+          selectedSlots.add(key);
+        }
+      }
+    });
+  }
+
+  void clearAllSlots() {
+    if (saving) return;
+
+    setState(() {
+      selectedSlots.clear();
+      startDate = null;
+      endDate = null;
+    });
+  }
+
+  // ============================================================
+  // NAVIGATION
+  // ============================================================
+
+  void openPage(int index, Widget page) {
     setState(() {
       selectedIndex = index;
     });
 
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => page),
+    ).then((_) {
+      // Back on the Schedule tab when returning
+      if (mounted) {
+        setState(() {
+          selectedIndex = 0;
+        });
+      }
+    });
+  }
+
+  void onTapBottom(int index) {
+    if (index == 0) return;
+
     if (index == 1) {
-
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => const StudentAddCourses(),
-        ),
-      );
-
+      openPage(1, const StudentAddCourses());
     } else if (index == 2) {
-
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => const StudentCourses(),
-        ),
-      );
-
+      openPage(2, const StudentCourses());
     } else if (index == 3) {
-
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => const StudentAllClasses(),
-        ),
-      );
+      openPage(3, const StudentAllClasses());
     }
   }
 
-  // ================= COMMON CARD =================
-
-  Widget _card({
-    required Widget child,
-    EdgeInsets? padding,
-  }) {
-
-    return Container(
-
-      width: double.infinity,
-
-      padding: padding ?? const EdgeInsets.all(14),
-
-      decoration: BoxDecoration(
-
-        color: Colors.white,
-
-        borderRadius: BorderRadius.circular(18),
-
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.06),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-
-      child: child,
+  void openAddFriend() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const StudentAddFriend()),
     );
   }
 
-  // ================= TYPE BUTTONS =================
+  // ============================================================
+  // UI: SUMMARY CARD
+  // ============================================================
 
-  Widget _typeButton(
-    String label,
-    IconData icon,
-    bool selected,
-    bool value,
-  ) {
-
-    return Expanded(
-
-      child: GestureDetector(
-
-        onTap: () {
-
-          setState(() {
-            isSpecificTime = value;
-          });
-        },
-
-        child: AnimatedContainer(
-
-          duration: const Duration(milliseconds: 200),
-
-          padding: const EdgeInsets.symmetric(vertical: 14),
-
-          decoration: BoxDecoration(
-
-            color: selected
-                ? Colors.teal
-                : Colors.transparent,
-
-            borderRadius: BorderRadius.circular(12),
-          ),
-
-          child: Row(
-
-            mainAxisAlignment: MainAxisAlignment.center,
-
-            children: [
-
-              Icon(
-                icon,
-                size: 18,
-                color: selected
-                    ? Colors.white
-                    : Colors.grey.shade600,
-              ),
-
-              const SizedBox(width: 6),
-
-              Flexible(
-                child: Text(
-                  label,
-                  textAlign: TextAlign.center,
-
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: selected
-                        ? Colors.white
-                        : Colors.grey.shade600,
-                  ),
-                ),
-              ),
-            ],
+  Widget buildSummaryCard() {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(22),
+      child: Container(
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [_teal, _tealLight],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
           ),
         ),
-      ),
-    );
-  }
-
-  // ================= DATE TILE =================
-
-  Widget _dateTile(
-    String label,
-    DateTime? date,
-    bool isStart,
-  ) {
-
-    final hasDate = date != null;
-
-    return Expanded(
-
-      child: InkWell(
-
-        borderRadius: BorderRadius.circular(14),
-
-        onTap: () => pickDate(isStart),
-
-        child: Container(
-
-          padding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 12,
-          ),
-
-          decoration: BoxDecoration(
-
-            color: Colors.white,
-
-            borderRadius: BorderRadius.circular(14),
-
-            border: Border.all(
-              color: hasDate
-                  ? Colors.teal
-                  : Colors.grey.shade300,
-            ),
-          ),
-
-          child: Row(
-
-            children: [
-
-              Icon(
-                Icons.calendar_today_rounded,
-                size: 18,
-                color: hasDate
-                    ? Colors.teal
-                    : Colors.grey,
-              ),
-
-              const SizedBox(width: 8),
-
-              Expanded(
-                child: Column(
-
-                  crossAxisAlignment: CrossAxisAlignment.start,
-
-                  children: [
-
-                    Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Colors.grey.shade600,
-                      ),
-                    ),
-
-                    const SizedBox(height: 2),
-
-                    Text(
-                      hasDate
-                          ? _showDate(date)
-                          : "Select",
-
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: hasDate
-                            ? Colors.black87
-                            : Colors.grey,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ================= TIME LABEL =================
-
-  Widget _timeLabel(String time) {
-
-    final parts = time.split(' ');
-
-    final range = parts[0];
-
-    final period = parts.length > 1
-        ? parts[1].toUpperCase()
-        : '';
-
-    return SizedBox(
-
-      width: timeColWidth,
-
-      height: cellHeight,
-
-      child: Padding(
-
-        padding: const EdgeInsets.only(right: 3),
-
-        child: Column(
-
-          mainAxisAlignment: MainAxisAlignment.center,
-
-          crossAxisAlignment: CrossAxisAlignment.start,
-
+        child: Stack(
           children: [
-
-            Text(
-              range,
-              maxLines: 1,
-              style: const TextStyle(
-                fontSize: 9,
-                fontWeight: FontWeight.w600,
-                color: Colors.black87,
+            // Soft decorative circles
+            Positioned(
+              right: -30,
+              top: -30,
+              child: Container(
+                height: 110,
+                width: 110,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0x14FFFFFF),
+                ),
+              ),
+            ),
+            Positioned(
+              right: 40,
+              bottom: -40,
+              child: Container(
+                height: 90,
+                width: 90,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0x0FFFFFFF),
+                ),
               ),
             ),
 
-            Text(
-              period,
-              style: TextStyle(
-                fontSize: 9,
-                color: Colors.grey.shade600,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ================= SLOT CELL =================
-
-  Widget _slotCell(
-    String day,
-    String time,
-    double width,
-  ) {
-
-    final key = "${day}_$time";
-
-    final selected = selectedSlots[key] ?? false;
-
-    return GestureDetector(
-
-      onTap: () {
-
-        setState(() {
-
-          if (selected) {
-
-            selectedSlots.remove(key);
-
-          } else {
-
-            selectedSlots[key] = true;
-          }
-        });
-      },
-
-      child: SizedBox(
-
-        height: cellHeight,
-
-        child: AnimatedContainer(
-
-          duration: const Duration(milliseconds: 150),
-
-          margin: const EdgeInsets.all(2),
-
-          decoration: BoxDecoration(
-
-            color: selected
-                ? Colors.teal
-                : Colors.grey.shade100,
-
-            borderRadius: BorderRadius.circular(7),
-
-            border: Border.all(
-              color: selected
-                  ? Colors.teal
-                  : Colors.grey.shade300,
-              width: 0.8,
-            ),
-          ),
-
-          child: selected
-              ? const Center(
-                  child: Icon(
-                    Icons.check_rounded,
-                    color: Colors.white,
-                    size: 15,
-                  ),
-                )
-              : null,
-        ),
-      ),
-    );
-  }
-
-  // ================= SCHEDULE GRID =================
-  // All 7 days fit together.
-  // No horizontal scrolling.
-
-  Widget _scheduleGrid() {
-
-    return _card(
-
-      padding: const EdgeInsets.symmetric(
-        horizontal: 8,
-        vertical: 12,
-      ),
-
-      child: LayoutBuilder(
-
-        builder: (context, constraints) {
-
-          final double dayWidth =
-              (constraints.maxWidth - timeColWidth) /
-                  days.length;
-
-          return Column(
-
-            children: [
-
-              // ================= DAYS HEADER =================
-
-              Row(
-
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-
-                  const SizedBox(width: timeColWidth),
-
-                  ...days.map((day) {
-
-                    final allSelected = times.every(
-                      (t) => selectedSlots["${day}_$t"] == true,
-                    );
-
-                    return Expanded(
-
-                      child: GestureDetector(
-
-                        onTap: () => toggleDay(day),
-
-                        child: SizedBox(
-
-                          height: 36,
-
-                          child: Center(
-
-                            child: Container(
-
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 2,
-                                vertical: 4,
-                              ),
-
-                              decoration: BoxDecoration(
-
-                                color: allSelected
-                                    ? Colors.teal.withOpacity(0.15)
-                                    : Colors.transparent,
-
-                                borderRadius:
-                                    BorderRadius.circular(8),
-                              ),
-
-                              child: Text(
-                                day,
-
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 11,
-                                  color: Colors.teal,
-                                ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: const [
+                            Text(
+                              "MY AVAILABILITY",
+                              style: TextStyle(
+                                color: Color(0xB3FFFFFF),
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 1.2,
                               ),
                             ),
-                          ),
+                            SizedBox(height: 4),
+                            Text(
+                              "Manage your schedule",
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 21,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.3,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    );
-                  }),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0x2EFFFFFF),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              isSpecificTime
+                                  ? Icons.date_range_rounded
+                                  : Icons.all_inclusive_rounded,
+                              color: Colors.white,
+                              size: 14,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              isSpecificTime ? "Specific" : "Full Time",
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    "Choose the time slots you are free to learn.",
+                    style: TextStyle(
+                      color: Color(0xCCFFFFFF),
+                      fontSize: 12.5,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    decoration: BoxDecoration(
+                      color: const Color(0x26FFFFFF),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      children: [
+                        buildStat(selectedCount, "Selected"),
+                        buildStatDivider(),
+                        buildStat(freeCount, "Free"),
+                        buildStatDivider(),
+                        buildStat(bookedCount, "Booked"),
+                      ],
+                    ),
+                  ),
                 ],
               ),
-
-              const SizedBox(height: 4),
-
-              Divider(
-                height: 1,
-                color: Colors.grey.shade300,
-              ),
-
-              const SizedBox(height: 4),
-
-              // ================= TIME ROWS =================
-
-              ...times.map((time) {
-
-                return Row(
-
-                  children: [
-
-                    // Time column
-
-                    _timeLabel(time),
-
-                    // Seven days in one row
-
-                    ...days.map((day) {
-
-                      return Expanded(
-
-                        child: _slotCell(
-                          day,
-                          time,
-                          dayWidth,
-                        ),
-                      );
-                    }),
-                  ],
-                );
-              }),
-            ],
-          );
-        },
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  // ================= LEGEND =================
-
-  Widget _legend() {
-
-    Widget dot(Color color, String text) {
-
-      return Row(
-
-        mainAxisSize: MainAxisSize.min,
-
+  Widget buildStat(int value, String label) {
+    return Expanded(
+      child: Column(
         children: [
-
-          Container(
-
-            width: 14,
-            height: 14,
-
-            decoration: BoxDecoration(
-
-              color: color,
-
-              borderRadius: BorderRadius.circular(4),
-
-              border: Border.all(
-                color: Colors.grey.shade300,
-                width: 0.8,
-              ),
+          Text(
+            "$value",
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
             ),
           ),
-
-          const SizedBox(width: 6),
-
+          const SizedBox(height: 2),
           Text(
-            text,
-            style: TextStyle(
-              fontSize: 12,
-              color: Colors.grey.shade700,
+            label,
+            style: const TextStyle(
+              color: Color(0xB3FFFFFF),
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
-      );
-    }
+      ),
+    );
+  }
 
-    return Row(
+  Widget buildStatDivider() {
+    return Container(
+      width: 1,
+      height: 28,
+      color: const Color(0x33FFFFFF),
+    );
+  }
 
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  // ============================================================
+  // UI: SECTION TITLE
+  // ============================================================
 
+  Widget buildSectionTitle(String title, String subtitle) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-
-        Row(
-
-          children: [
-
-            dot(Colors.teal, "Selected"),
-
-            const SizedBox(width: 14),
-
-            dot(Colors.grey.shade100, "Free"),
-          ],
-        ),
-
         Text(
-          "${selectedSlots.length} slot(s)",
-
+          title,
+          style: const TextStyle(
+            fontSize: 15.5,
+            fontWeight: FontWeight.w800,
+            color: _ink,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          subtitle,
           style: const TextStyle(
             fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: Colors.teal,
+            color: _muted,
           ),
         ),
       ],
     );
   }
 
-  // ================= BUILD =================
+  // ============================================================
+  // UI: AVAILABILITY TYPE (FULL TIME / SPECIFIC TIME)
+  // ============================================================
+
+  Widget buildTypeSelector() {
+    return Container(
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(
+        color: const Color(0xFFE6EEEC),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          typeOption("Specific Time", Icons.date_range_rounded, true),
+          typeOption("Full Time", Icons.all_inclusive_rounded, false),
+        ],
+      ),
+    );
+  }
+
+  Widget typeOption(String label, IconData icon, bool value) {
+    final bool selected = isSpecificTime == value;
+
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: saving
+            ? null
+            : () {
+                setState(() {
+                  isSpecificTime = value;
+                });
+              },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(vertical: 13),
+          decoration: BoxDecoration(
+            color: selected ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: selected
+                ? const [
+                    BoxShadow(
+                      color: Color(0x14000000),
+                      blurRadius: 8,
+                      offset: Offset(0, 2),
+                    ),
+                  ]
+                : const [],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 18,
+                color: selected ? _teal : _muted,
+              ),
+              const SizedBox(width: 7),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: selected ? _teal : _muted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // UI: DATE RANGE (ONLY FOR SPECIFIC TIME)
+  // ============================================================
+
+  Widget buildDateRange() {
+    int? totalDays;
+
+    if (startDate != null && endDate != null) {
+      totalDays = endDate!.difference(startDate!).inDays + 1;
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: buildSectionTitle(
+                  "Date range",
+                  "Set the period for this availability.",
+                ),
+              ),
+              if (totalDays != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _tealSoft,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    totalDays == 1 ? "1 day" : "$totalDays days",
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: _teal,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              dateTile("START DATE", startDate, true),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8),
+                child: Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 18,
+                  color: _muted,
+                ),
+              ),
+              dateTile("END DATE", endDate, false),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget dateTile(String label, DateTime? date, bool isStart) {
+    final bool hasDate = date != null;
+
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => pickDate(isStart),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          decoration: BoxDecoration(
+            color: hasDate ? _tealSoft : const Color(0xFFF8FAF9),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: hasDate ? _teal : _line,
+              width: hasDate ? 1.2 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.calendar_month_rounded,
+                size: 20,
+                color: hasDate ? _teal : _muted,
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.6,
+                        color: _muted,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      hasDate ? showDate(date) : "Select date",
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: hasDate ? _ink : _muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // UI: LEGEND
+  // ============================================================
+
+  Widget buildLegend(
+    Color fill,
+    Color border,
+    String label, {
+    bool check = false,
+  }) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          height: 16,
+          width: 16,
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: BorderRadius.circular(5),
+            border: Border.all(color: border, width: 1.2),
+          ),
+          child: check
+              ? const Icon(Icons.check, color: Colors.white, size: 11)
+              : null,
+        ),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: _ink,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget buildLegendRow() {
+    return Wrap(
+      spacing: 16,
+      runSpacing: 8,
+      children: [
+        buildLegend(_teal, _teal, "Selected", check: true),
+        buildLegend(_freeFill, _freeBorder, "Available"),
+        buildLegend(_classFill, _classBorder, "Class"),
+        buildLegend(_rescheduleFill, _rescheduleBorder, "Re/Pre-schedule"),
+      ],
+    );
+  }
+
+  // ============================================================
+  // UI: GRID PIECES
+  // ============================================================
+
+  // Day header chip
+  Widget buildDayHeader(String day) {
+    final bool daySelected = isDaySelected(day);
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => selectDay(day),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(2.5, 0, 2.5, 6),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          decoration: BoxDecoration(
+            color: daySelected ? _teal : _tealSoft,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    day,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: daySelected ? Colors.white : _teal,
+                    ),
+                  ),
+                  if (daySelected) ...[
+                    const SizedBox(width: 2),
+                    const Icon(Icons.check, size: 10, color: Colors.white),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Time label cell
+  Widget buildTimeCell(String time) {
+    final bool timeSelected = isTimeSelected(time);
+
+    // "8:00-9:00 am" -> start "8:00", end "9:00 am"
+    final parts = time.split("-");
+    final String start = parts.first.trim();
+    final String end = parts.length > 1 ? parts[1].trim() : "";
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => selectTime(time),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(0, 2.5, 4, 2.5),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          decoration: BoxDecoration(
+            color: timeSelected ? _tealSoft : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                start,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: timeSelected ? _teal : _ink,
+                ),
+              ),
+              Text(
+                end,
+                style: const TextStyle(
+                  fontSize: 8.5,
+                  fontWeight: FontWeight.w600,
+                  color: _muted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Single slot cell
+  Widget buildSlot(String day, String time) {
+    final key = slotKey(day, time);
+    final String status = slotStatuses[key] ?? "green";
+    final bool booked = status == "red" || status == "yellow";
+    final bool selected = selectedSlots.contains(key);
+
+    Color fill;
+    Color border;
+    Widget? icon;
+
+    if (status == "red") {
+      fill = _classFill;
+      border = _classBorder;
+      icon = const Icon(Icons.lock_outline, color: _classIcon, size: 14);
+    } else if (status == "yellow") {
+      fill = _rescheduleFill;
+      border = _rescheduleBorder;
+      icon = const Icon(Icons.event_repeat, color: _rescheduleIcon, size: 14);
+    } else if (selected) {
+      fill = _teal;
+      border = _teal;
+      icon = const Icon(Icons.check, color: Colors.white, size: 16);
+    } else {
+      fill = _freeFill;
+      border = _freeBorder;
+      icon = null;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.all(2.5),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: booked ? null : () => selectSlot(day, time),
+        child: AspectRatio(
+          aspectRatio: 1,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            decoration: BoxDecoration(
+              color: fill,
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(color: border, width: 1.2),
+            ),
+            child: icon == null ? null : Center(child: icon),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Schedule grid card
+  Widget buildScheduleCard() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _line),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A000000),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Row(
+              children: [
+                const Text(
+                  "Weekly schedule",
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: _ink,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    "Tap a day or time to select all",
+                    textAlign: TextAlign.right,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: _muted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Table(
+            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+            columnWidths: const {
+              0: FixedColumnWidth(46),
+              1: FlexColumnWidth(),
+              2: FlexColumnWidth(),
+              3: FlexColumnWidth(),
+              4: FlexColumnWidth(),
+              5: FlexColumnWidth(),
+              6: FlexColumnWidth(),
+              7: FlexColumnWidth(),
+            },
+            children: [
+              TableRow(
+                children: [
+                  const SizedBox(),
+                  ...days.map(buildDayHeader),
+                ],
+              ),
+              ...times.map((time) {
+                return TableRow(
+                  children: [
+                    buildTimeCell(time),
+                    ...days.map((day) => buildSlot(day, time)),
+                  ],
+                );
+              }),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // UI: BOTTOM ACTION BAR
+  // ============================================================
+
+  Widget buildActionBar() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: _line)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _ink,
+                side: const BorderSide(color: Color(0xFFCFDAD7)),
+                padding: const EdgeInsets.symmetric(vertical: 15),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              onPressed: saving ? null : clearAllSlots,
+              child: const Text(
+                "Clear all",
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 2,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _teal,
+                disabledBackgroundColor: _teal.withAlpha(150),
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(vertical: 15),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              onPressed: saving ? null : saveSchedule,
+              child: saving
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(
+                        color: Colors.white,
+                        strokeWidth: 2.2,
+                      ),
+                    )
+                  : const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.check_circle_outline,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                        SizedBox(width: 8),
+                        Text(
+                          "Save schedule",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // BUILD
+  // ============================================================
 
   @override
   Widget build(BuildContext context) {
-
     return Scaffold(
-
       key: scaffoldKey,
-
-      backgroundColor: const Color(0xfff5f6f8),
-
-      // ================= APP BAR =================
+      backgroundColor: _bg,
 
       appBar: AppBar(
-
         backgroundColor: Colors.white,
-
-        elevation: 1,
-
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
         leading: IconButton(
-
-          icon: const Icon(
-            Icons.menu,
-            color: Colors.teal,
-          ),
-
+          icon: const Icon(Icons.menu_rounded, color: _ink),
           onPressed: () {
             scaffoldKey.currentState!.openDrawer();
           },
         ),
-
         centerTitle: true,
-
-        title: Column(
-
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-
             Image.asset(
               "assets/images/logo.png",
-              height: 36,
+              height: 30,
+              errorBuilder: (context, error, stackTrace) {
+                return const Icon(
+                  Icons.school_rounded,
+                  color: _teal,
+                  size: 28,
+                );
+              },
             ),
-
+            const SizedBox(width: 8),
             const Text(
               "House of Tutor",
-
               style: TextStyle(
-                color: Colors.teal,
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
+                color: _ink,
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
               ),
             ),
           ],
         ),
-
         actions: [
-
           IconButton(
-
-            icon: const Icon(
-              Icons.notifications,
-              color: Colors.teal,
-              size: 26,
-            ),
-
+            tooltip: "Add friend",
+            icon: const Icon(Icons.person_add_alt_1_outlined, color: _ink),
+            onPressed: openAddFriend,
+          ),
+          IconButton(
+            tooltip: "Notifications",
+            icon: const Icon(Icons.notifications_none_rounded, color: _ink),
             onPressed: () {
-
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) =>
-                      const StudentNotifications(),
+                  builder: (context) => const StudentNotfications(),
                 ),
               );
             },
           ),
+          const SizedBox(width: 4),
         ],
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 1, color: _line),
+        ),
       ),
 
       drawer: const StudentDrawer(),
 
-      // ================= BODY =================
-
       body: loading
-
           ? const Center(
-              child: CircularProgressIndicator(),
+              child: CircularProgressIndicator(color: _teal),
             )
-
-          : SingleChildScrollView(
-
-              padding: const EdgeInsets.fromLTRB(
-                14,
-                16,
-                14,
-                24,
-              ),
-
+          : SafeArea(
               child: Column(
-
-                crossAxisAlignment: CrossAxisAlignment.start,
-
                 children: [
+                  Expanded(
+                    child: RefreshIndicator(
+                      color: _teal,
+                      onRefresh: () => fetchSchedule(silent: true),
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Summary
+                            buildSummaryCard(),
 
-                  const Text(
-                    "Select Your Availability",
+                            const SizedBox(height: 22),
 
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.teal,
-                    ),
-                  ),
+                            // Availability type
+                            buildSectionTitle(
+                              "Availability type",
+                              "Select your preferred learning schedule.",
+                            ),
+                            const SizedBox(height: 12),
+                            buildTypeSelector(),
 
-                  const SizedBox(height: 4),
-
-                  Text(
-                    "Tap a slot to select it. Tap a day name to select the whole day.",
-
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: Colors.grey.shade600,
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // ================= TYPE BUTTONS =================
-
-                  Container(
-
-                    padding: const EdgeInsets.all(5),
-
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade200,
-                      borderRadius: BorderRadius.circular(15),
-                    ),
-
-                    child: Row(
-
-                      children: [
-
-                        _typeButton(
-                          "Specific Time",
-                          Icons.date_range_rounded,
-                          isSpecificTime,
-                          true,
-                        ),
-
-                        const SizedBox(width: 6),
-
-                        _typeButton(
-                          "Full Time",
-                          Icons.all_inclusive_rounded,
-                          !isSpecificTime,
-                          false,
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 14),
-
-                  // ================= DATES =================
-
-                  if (isSpecificTime) ...[
-
-                    Row(
-                      children: [
-                        _dateTile(
-                          "Start date",
-                          startDate,
-                          true,
-                        ),
-
-                        const SizedBox(width: 10),
-
-                        _dateTile(
-                          "End date",
-                          endDate,
-                          false,
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 14),
-                  ],
-
-                  // ================= SCHEDULE GRID =================
-
-                  _scheduleGrid(),
-
-                  const SizedBox(height: 12),
-
-                  // ================= LEGEND =================
-
-                  _legend(),
-
-                  const SizedBox(height: 20),
-
-                  // ================= SAVE AND CLEAR =================
-
-                  Row(
-
-                    children: [
-
-                      Expanded(
-
-                        flex: 2,
-
-                        child: ElevatedButton.icon(
-
-                          style: ElevatedButton.styleFrom(
-
-                            backgroundColor: Colors.teal,
-
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 16,
+                            // Date range
+                            AnimatedSize(
+                              duration: const Duration(milliseconds: 220),
+                              curve: Curves.easeOut,
+                              alignment: Alignment.topCenter,
+                              child: isSpecificTime
+                                  ? Padding(
+                                      padding:
+                                          const EdgeInsets.only(top: 16),
+                                      child: buildDateRange(),
+                                    )
+                                  : const SizedBox(width: double.infinity),
                             ),
 
-                            shape: RoundedRectangleBorder(
-                              borderRadius:
-                                  BorderRadius.circular(14),
-                            ),
-                          ),
+                            const SizedBox(height: 22),
 
-                          onPressed: saving
-                              ? null
-                              : saveSchedule,
+                            // Legend
+                            buildLegendRow(),
 
-                          icon: saving
+                            const SizedBox(height: 14),
 
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    color: Colors.white,
-                                    strokeWidth: 2,
-                                  ),
-                                )
-
-                              : const Icon(
-                                  Icons.save_rounded,
-                                  color: Colors.white,
-                                ),
-
-                          label: Text(
-                            saving ? "Saving..." : "Save",
-
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+                            // Grid
+                            buildScheduleCard(),
+                          ],
                         ),
                       ),
-
-                      const SizedBox(width: 12),
-
-                      Expanded(
-
-                        child: OutlinedButton(
-
-                          style: OutlinedButton.styleFrom(
-
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 16,
-                            ),
-
-                            side: const BorderSide(
-                              color: Colors.teal,
-                            ),
-
-                            shape: RoundedRectangleBorder(
-                              borderRadius:
-                                  BorderRadius.circular(14),
-                            ),
-                          ),
-
-                          onPressed: () {
-
-                            setState(() {
-
-                              selectedSlots.clear();
-
-                              startDate = null;
-
-                              endDate = null;
-                            });
-                          },
-
-                          child: const Text(
-                            "Clear",
-
-                            style: TextStyle(
-                              fontSize: 17,
-                              color: Colors.teal,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
+
+                  // Save / Clear
+                  buildActionBar(),
                 ],
               ),
             ),
 
-      // ================= BOTTOM NAVIGATION =================
-
-      bottomNavigationBar: BottomNavigationBar(
-
-        currentIndex: selectedIndex,
-
-        type: BottomNavigationBarType.fixed,
-
-        selectedItemColor: Colors.teal,
-
-        unselectedItemColor: Colors.grey,
-
-        onTap: onTapBottom,
-
-        items: const [
-
-          BottomNavigationBarItem(
-            icon: Icon(Icons.calendar_month),
-            label: "Schedule",
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: _line)),
+        ),
+        child: BottomNavigationBar(
+          currentIndex: selectedIndex,
+          type: BottomNavigationBarType.fixed,
+          backgroundColor: Colors.white,
+          elevation: 0,
+          selectedItemColor: _teal,
+          unselectedItemColor: const Color(0xFF93A5A1),
+          selectedLabelStyle: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w800,
           ),
-
-          BottomNavigationBarItem(
-            icon: Icon(Icons.add_box),
-            label: "Add Courses",
+          unselectedLabelStyle: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
           ),
-
-          BottomNavigationBarItem(
-            icon: Icon(Icons.menu_book),
-            label: "Request",
-          ),
-
-          BottomNavigationBarItem(
-            icon: Icon(Icons.school),
-            label: "Classes",
-          ),
-        ],
+          onTap: onTapBottom,
+          items: const [
+            BottomNavigationBarItem(
+              icon: Icon(Icons.calendar_today_outlined),
+              activeIcon: Icon(Icons.calendar_today),
+              label: "Schedule",
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.add_box_outlined),
+              activeIcon: Icon(Icons.add_box),
+              label: "Add courses",
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.menu_book_outlined),
+              activeIcon: Icon(Icons.menu_book),
+              label: "My courses",
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.class_outlined),
+              activeIcon: Icon(Icons.class_),
+              label: "Classes",
+            ),
+          ],
+        ),
       ),
     );
   }

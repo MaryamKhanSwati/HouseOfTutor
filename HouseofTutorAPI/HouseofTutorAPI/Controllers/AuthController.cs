@@ -31,393 +31,6 @@ namespace HouseofTutorAPI.Controllers
             _geoService = geoService;
         }
 
-        [HttpPost("register")]
-        public async Task<IActionResult> Register([FromBody] RegisterDTO dto)
-        {
-            using var transaction = await db.Database.BeginTransactionAsync();
-
-            try
-            {
-                // =====================================================
-                // 1. VALIDATE REQUEST
-                // =====================================================
-
-                if (dto == null)
-                {
-                    return BadRequest(new
-                    {
-                        message = "Invalid data."
-                    });
-                }
-
-                // =====================================================
-                // 2. NORMALIZE ROLE
-                // =====================================================
-
-                string role = dto.role?.Trim() ?? "";
-
-                if (role.Equals("student", StringComparison.OrdinalIgnoreCase))
-                {
-                    role = "Student";
-                }
-                else if (role.Equals("tutor", StringComparison.OrdinalIgnoreCase))
-                {
-                    role = "Tutor";
-                }
-                else
-                {
-                    return BadRequest(new
-                    {
-                        message = "Invalid role. Only Student and Tutor can register."
-                    });
-                }
-
-                // =====================================================
-                // 3. NORMALIZE EMAIL
-                // =====================================================
-
-                dto.email = dto.email?.Trim().ToLower();
-
-                if (string.IsNullOrWhiteSpace(dto.email))
-                {
-                    return BadRequest(new
-                    {
-                        message = "Email is required."
-                    });
-                }
-
-                // =====================================================
-                // 4. PASSWORD VALIDATION
-                // =====================================================
-
-                string password = dto.password ?? "";
-
-                // Minimum 8 characters
-                if (password.Length < 8)
-                {
-                    return BadRequest(new
-                    {
-                        message = "Password must be at least 8 characters long."
-                    });
-                }
-
-                // At least one uppercase letter
-                if (!password.Any(char.IsUpper))
-                {
-                    return BadRequest(new
-                    {
-                        message = "Password must contain at least one capital letter (A-Z)."
-                    });
-                }
-
-                // At least one lowercase letter
-                if (!password.Any(char.IsLower))
-                {
-                    return BadRequest(new
-                    {
-                        message = "Password must contain at least one small letter (a-z)."
-                    });
-                }
-
-                // At least one number
-                if (!password.Any(char.IsDigit))
-                {
-                    return BadRequest(new
-                    {
-                        message = "Password must contain at least one number (0-9)."
-                    });
-                }
-
-                // At least one special character
-                if (!password.Any(c => !char.IsLetterOrDigit(c)))
-                {
-                    return BadRequest(new
-                    {
-                        message = "Password must contain at least one special character (@, #, $, !, etc.)."
-                    });
-                }
-
-                // =====================================================
-                // 5. NORMALIZE FATHER CNIC
-                // =====================================================
-
-                string fatherCnic = dto.FatherCNIC?
-                    .Replace("-", "")
-                    .Trim() ?? "";
-
-                // =====================================================
-                // 6. STUDENT VALIDATION
-                // =====================================================
-
-                if (role == "Student")
-                {
-                    // Father CNIC
-                    if (string.IsNullOrWhiteSpace(fatherCnic))
-                    {
-                        return BadRequest(new
-                        {
-                            message = "Father CNIC is required."
-                        });
-                    }
-
-                    if (fatherCnic.Length < 5)
-                    {
-                        return BadRequest(new
-                        {
-                            message = "Father CNIC must contain at least 5 digits."
-                        });
-                    }
-
-                    // Fee Responsibility
-                    string feeResponsibility =
-                        dto.feeResponsibility?.Trim() ?? "";
-
-                    if (!feeResponsibility.Equals(
-                            "ByMe",
-                            StringComparison.OrdinalIgnoreCase) &&
-                        !feeResponsibility.Equals(
-                            "ByParent",
-                            StringComparison.OrdinalIgnoreCase))
-                    {
-                        return BadRequest(new
-                        {
-                            message = "Fee responsibility must be either ByMe or ByParent."
-                        });
-                    }
-                }
-
-                // =====================================================
-                // 7. TUTOR VALIDATION
-                // =====================================================
-
-                string? normalizedTeachingMode = null;
-
-                if (role == "Tutor")
-                {
-                    string teachingMode =
-                        dto.teachingMode?.Trim() ?? "";
-
-                    // VISITING TUTOR
-                    if (teachingMode.Equals(
-                            "Visiting",
-                            StringComparison.OrdinalIgnoreCase))
-                    {
-                        normalizedTeachingMode = "Visiting";
-
-                        // Radius is required
-                        if (!dto.radius.HasValue)
-                        {
-                            return BadRequest(new
-                            {
-                                message = "Radius is required for Visiting tutors."
-                            });
-                        }
-
-                        if (dto.radius.Value <= 0)
-                        {
-                            return BadRequest(new
-                            {
-                                message = "Radius must be greater than 0 for Visiting tutors."
-                            });
-                        }
-                    }
-
-                    // NON-VISITING TUTOR
-                    else if (teachingMode.Equals(
-                                 "Non-Visiting",
-                                 StringComparison.OrdinalIgnoreCase))
-                    {
-                        normalizedTeachingMode = "Non-Visiting";
-
-                        // Radius, Latitude, Longitude and Location
-                        // can remain NULL.
-                    }
-
-                    // INVALID TEACHING MODE
-                    else
-                    {
-                        return BadRequest(new
-                        {
-                            message = "Teaching mode must be either Visiting or Non-Visiting."
-                        });
-                    }
-                }
-
-                // =====================================================
-                // 8. CHECK EMAIL
-                // =====================================================
-
-                if (await db.Users.AnyAsync(u => u.Email == dto.email))
-                {
-                    return BadRequest(new
-                    {
-                        message = "Email already exists."
-                    });
-                }
-
-                // =====================================================
-                // 9. CREATE USER
-                // =====================================================
-
-                var user = new User
-                {
-                    FullName = dto.fullName,
-                    Email = dto.email,
-                    Phone = dto.phone,
-                    Cnic = dto.cnic,
-                    Password = password,
-                    Role = role
-                };
-
-                db.Users.Add(user);
-
-                await db.SaveChangesAsync();
-
-                // =====================================================
-                // 10. STUDENT REGISTRATION
-                // =====================================================
-
-                if (role == "Student")
-                {
-                    var student = new Student
-                    {
-                        UserId = user.UserId,
-                        FatherCnic = fatherCnic,
-                        Location = null,
-                        Latitude = null,
-                        Longitude = null,
-                        FeeResponsibility = dto.feeResponsibility
-                    };
-
-                    db.Students.Add(student);
-
-                    // Check whether Parent already exists
-                    bool parentExists = await db.Users.AnyAsync(x =>
-                        x.Role == "Parent" &&
-                        x.Cnic == fatherCnic);
-
-                    // Create Parent if not exists
-                    if (!parentExists)
-                    {
-                        string parentPassword =
-                            fatherCnic.Substring(
-                                fatherCnic.Length - 5,
-                                5
-                            );
-
-                        var parentUser = new User
-                        {
-                            FullName = "Parent",
-                            Email = fatherCnic,
-                            Phone = null,
-                            Cnic = fatherCnic,
-                            Password = parentPassword,
-                            Role = "Parent"
-                        };
-
-                        db.Users.Add(parentUser);
-                    }
-                }
-
-                // =====================================================
-                // 11. TUTOR REGISTRATION
-                // =====================================================
-
-                else if (role == "Tutor")
-                {
-                    var tutor = new Tutor
-                    {
-                        UserId = user.UserId,
-
-                        Qualification = dto.qualification,
-
-                        Experience = dto.experience ?? 0,
-
-                        // Visiting = actual radius
-                        // Non-Visiting = NULL
-                        Radius = normalizedTeachingMode == "Visiting"
-                            ? dto.radius
-                            : null,
-
-                        // Initially NULL for both modes
-                        Location = null,
-                        Latitude = null,
-                        Longitude = null,
-
-                        Status = "Pending",
-
-                        TeachingMode = normalizedTeachingMode
-                    };
-
-                    db.Tutors.Add(tutor);
-                }
-
-                // =====================================================
-                // 12. SAVE CHANGES
-                // =====================================================
-
-                await db.SaveChangesAsync();
-
-                // =====================================================
-                // 13. COMMIT TRANSACTION
-                // =====================================================
-
-                await transaction.CommitAsync();
-
-                // =====================================================
-                // 14. SUCCESS RESPONSE
-                // =====================================================
-
-                return Ok(new
-                {
-                    message = "User registered successfully.",
-
-                    userId = user.UserId,
-
-                    role = role,
-
-                    feeResponsibility =
-                        role == "Student"
-                            ? dto.feeResponsibility
-                            : null,
-
-                    teachingMode =
-                        role == "Tutor"
-                            ? normalizedTeachingMode
-                            : null,
-
-                    radius =
-                        role == "Tutor" &&
-                        normalizedTeachingMode == "Visiting"
-                            ? dto.radius
-                            : null
-                });
-            }
-            catch (Exception ex)
-            {
-                // =====================================================
-                // 15. ROLLBACK TRANSACTION
-                // =====================================================
-
-                await transaction.RollbackAsync();
-
-                // Get database error
-                string errorMessage = ex.Message;
-
-                if (ex.InnerException != null)
-                {
-                    errorMessage +=
-                        " | Inner: " +
-                        ex.InnerException.Message;
-                }
-
-                return BadRequest(new
-                {
-                    message = errorMessage
-                });
-            }
-        }
-
         //[HttpPost("register")]
         //public async Task<IActionResult> Register([FromBody] RegisterDTO dto)
         //{
@@ -474,7 +87,58 @@ namespace HouseofTutorAPI.Controllers
         //        }
 
         //        // =====================================================
-        //        // 4. NORMALIZE FATHER CNIC
+        //        // 4. PASSWORD VALIDATION
+        //        // =====================================================
+
+        //        string password = dto.password ?? "";
+
+        //        // Minimum 8 characters
+        //        if (password.Length < 8)
+        //        {
+        //            return BadRequest(new
+        //            {
+        //                message = "Password must be at least 8 characters long."
+        //            });
+        //        }
+
+        //        // At least one uppercase letter
+        //        if (!password.Any(char.IsUpper))
+        //        {
+        //            return BadRequest(new
+        //            {
+        //                message = "Password must contain at least one capital letter (A-Z)."
+        //            });
+        //        }
+
+        //        // At least one lowercase letter
+        //        if (!password.Any(char.IsLower))
+        //        {
+        //            return BadRequest(new
+        //            {
+        //                message = "Password must contain at least one small letter (a-z)."
+        //            });
+        //        }
+
+        //        // At least one number
+        //        if (!password.Any(char.IsDigit))
+        //        {
+        //            return BadRequest(new
+        //            {
+        //                message = "Password must contain at least one number (0-9)."
+        //            });
+        //        }
+
+        //        // At least one special character
+        //        if (!password.Any(c => !char.IsLetterOrDigit(c)))
+        //        {
+        //            return BadRequest(new
+        //            {
+        //                message = "Password must contain at least one special character (@, #, $, !, etc.)."
+        //            });
+        //        }
+
+        //        // =====================================================
+        //        // 5. NORMALIZE FATHER CNIC
         //        // =====================================================
 
         //        string fatherCnic = dto.FatherCNIC?
@@ -482,15 +146,12 @@ namespace HouseofTutorAPI.Controllers
         //            .Trim() ?? "";
 
         //        // =====================================================
-        //        // 5. STUDENT VALIDATION
+        //        // 6. STUDENT VALIDATION
         //        // =====================================================
 
         //        if (role == "Student")
         //        {
-        //            // -------------------------------------------------
         //            // Father CNIC
-        //            // -------------------------------------------------
-
         //            if (string.IsNullOrWhiteSpace(fatherCnic))
         //            {
         //                return BadRequest(new
@@ -507,10 +168,7 @@ namespace HouseofTutorAPI.Controllers
         //                });
         //            }
 
-        //            // -------------------------------------------------
         //            // Fee Responsibility
-        //            // -------------------------------------------------
-
         //            string feeResponsibility =
         //                dto.feeResponsibility?.Trim() ?? "";
 
@@ -523,47 +181,35 @@ namespace HouseofTutorAPI.Controllers
         //            {
         //                return BadRequest(new
         //                {
-        //                    message =
-        //                        "Fee responsibility must be either ByMe or ByParent."
+        //                    message = "Fee responsibility must be either ByMe or ByParent."
         //                });
         //            }
         //        }
 
         //        // =====================================================
-        //        // 6. TUTOR VALIDATION
+        //        // 7. TUTOR VALIDATION
         //        // =====================================================
 
         //        string? normalizedTeachingMode = null;
 
         //        if (role == "Tutor")
         //        {
-        //            // -------------------------------------------------
-        //            // Get Teaching Mode
-        //            // -------------------------------------------------
-
         //            string teachingMode =
         //                dto.teachingMode?.Trim() ?? "";
 
-        //            // -------------------------------------------------
-        //            // VISITING
-        //            // -------------------------------------------------
-
+        //            // VISITING TUTOR
         //            if (teachingMode.Equals(
         //                    "Visiting",
         //                    StringComparison.OrdinalIgnoreCase))
         //            {
         //                normalizedTeachingMode = "Visiting";
 
-        //                // =================================================
-        //                // Visiting Tutor MUST provide Radius
-        //                // =================================================
-
+        //                // Radius is required
         //                if (!dto.radius.HasValue)
         //                {
         //                    return BadRequest(new
         //                    {
-        //                        message =
-        //                            "Radius is required for Visiting tutors."
+        //                        message = "Radius is required for Visiting tutors."
         //                    });
         //                }
 
@@ -571,48 +217,34 @@ namespace HouseofTutorAPI.Controllers
         //                {
         //                    return BadRequest(new
         //                    {
-        //                        message =
-        //                            "Radius must be greater than 0 for Visiting tutors."
+        //                        message = "Radius must be greater than 0 for Visiting tutors."
         //                    });
         //                }
         //            }
 
-        //            // -------------------------------------------------
-        //            // NON-VISITING
-        //            // -------------------------------------------------
-
+        //            // NON-VISITING TUTOR
         //            else if (teachingMode.Equals(
-        //                    "Non-Visiting",
-        //                    StringComparison.OrdinalIgnoreCase))
+        //                         "Non-Visiting",
+        //                         StringComparison.OrdinalIgnoreCase))
         //            {
         //                normalizedTeachingMode = "Non-Visiting";
 
-        //                // =================================================
-        //                // Non-Visiting Tutor
-        //                //
-        //                // Radius can be NULL
-        //                // Latitude can be NULL
-        //                // Longitude can be NULL
-        //                // Location can be NULL
-        //                // =================================================
+        //                // Radius, Latitude, Longitude and Location
+        //                // can remain NULL.
         //            }
 
-        //            // -------------------------------------------------
         //            // INVALID TEACHING MODE
-        //            // -------------------------------------------------
-
         //            else
         //            {
         //                return BadRequest(new
         //                {
-        //                    message =
-        //                        "Teaching mode must be either Visiting or Non-Visiting."
+        //                    message = "Teaching mode must be either Visiting or Non-Visiting."
         //                });
         //            }
         //        }
 
         //        // =====================================================
-        //        // 7. CHECK EMAIL
+        //        // 8. CHECK EMAIL
         //        // =====================================================
 
         //        if (await db.Users.AnyAsync(u => u.Email == dto.email))
@@ -624,7 +256,7 @@ namespace HouseofTutorAPI.Controllers
         //        }
 
         //        // =====================================================
-        //        // 8. CREATE USER
+        //        // 9. CREATE USER
         //        // =====================================================
 
         //        var user = new User
@@ -633,7 +265,7 @@ namespace HouseofTutorAPI.Controllers
         //            Email = dto.email,
         //            Phone = dto.phone,
         //            Cnic = dto.cnic,
-        //            Password = dto.password,
+        //            Password = password,
         //            Role = role
         //        };
 
@@ -642,7 +274,7 @@ namespace HouseofTutorAPI.Controllers
         //        await db.SaveChangesAsync();
 
         //        // =====================================================
-        //        // 9. STUDENT
+        //        // 10. STUDENT REGISTRATION
         //        // =====================================================
 
         //        if (role == "Student")
@@ -650,32 +282,21 @@ namespace HouseofTutorAPI.Controllers
         //            var student = new Student
         //            {
         //                UserId = user.UserId,
-
         //                FatherCnic = fatherCnic,
-
         //                Location = null,
-
         //                Latitude = null,
-
         //                Longitude = null,
-
         //                FeeResponsibility = dto.feeResponsibility
         //            };
 
         //            db.Students.Add(student);
 
-        //            // -------------------------------------------------
-        //            // Check Parent
-        //            // -------------------------------------------------
-
+        //            // Check whether Parent already exists
         //            bool parentExists = await db.Users.AnyAsync(x =>
         //                x.Role == "Parent" &&
         //                x.Cnic == fatherCnic);
 
-        //            // -------------------------------------------------
-        //            // Create Parent
-        //            // -------------------------------------------------
-
+        //            // Create Parent if not exists
         //            if (!parentExists)
         //            {
         //                string parentPassword =
@@ -687,15 +308,10 @@ namespace HouseofTutorAPI.Controllers
         //                var parentUser = new User
         //                {
         //                    FullName = "Parent",
-
         //                    Email = fatherCnic,
-
         //                    Phone = null,
-
         //                    Cnic = fatherCnic,
-
         //                    Password = parentPassword,
-
         //                    Role = "Parent"
         //                };
 
@@ -704,7 +320,7 @@ namespace HouseofTutorAPI.Controllers
         //        }
 
         //        // =====================================================
-        //        // 10. TUTOR
+        //        // 11. TUTOR REGISTRATION
         //        // =====================================================
 
         //        else if (role == "Tutor")
@@ -717,36 +333,15 @@ namespace HouseofTutorAPI.Controllers
 
         //                Experience = dto.experience ?? 0,
 
-        //                // =================================================
-        //                // IMPORTANT:
-        //                //
-        //                // Visiting:
-        //                //     Radius = required value
-        //                //
-        //                // Non-Visiting:
-        //                //     Radius = NULL
-        //                // =================================================
-
+        //                // Visiting = actual radius
+        //                // Non-Visiting = NULL
         //                Radius = normalizedTeachingMode == "Visiting"
         //                    ? dto.radius
         //                    : null,
 
-        //                // =================================================
-        //                // Location
-        //                //
-        //                // Both are initially NULL.
-        //                //
-        //                // Visiting:
-        //                //     Frontend goes to MapScreen and updates these.
-        //                //
-        //                // Non-Visiting:
-        //                //     They remain NULL.
-        //                // =================================================
-
+        //                // Initially NULL for both modes
         //                Location = null,
-
         //                Latitude = null,
-
         //                Longitude = null,
 
         //                Status = "Pending",
@@ -758,19 +353,19 @@ namespace HouseofTutorAPI.Controllers
         //        }
 
         //        // =====================================================
-        //        // 11. SAVE
+        //        // 12. SAVE CHANGES
         //        // =====================================================
 
         //        await db.SaveChangesAsync();
 
         //        // =====================================================
-        //        // 12. COMMIT
+        //        // 13. COMMIT TRANSACTION
         //        // =====================================================
 
         //        await transaction.CommitAsync();
 
         //        // =====================================================
-        //        // 13. RESPONSE
+        //        // 14. SUCCESS RESPONSE
         //        // =====================================================
 
         //        return Ok(new
@@ -791,13 +386,6 @@ namespace HouseofTutorAPI.Controllers
         //                    ? normalizedTeachingMode
         //                    : null,
 
-        //            // =================================================
-        //            // Return Radius
-        //            //
-        //            // Visiting -> actual radius
-        //            // Non-Visiting -> null
-        //            // =================================================
-
         //            radius =
         //                role == "Tutor" &&
         //                normalizedTeachingMode == "Visiting"
@@ -808,15 +396,12 @@ namespace HouseofTutorAPI.Controllers
         //    catch (Exception ex)
         //    {
         //        // =====================================================
-        //        // ROLLBACK
+        //        // 15. ROLLBACK TRANSACTION
         //        // =====================================================
 
         //        await transaction.RollbackAsync();
 
-        //        // =====================================================
-        //        // GET DEEPEST DATABASE ERROR
-        //        // =====================================================
-
+        //        // Get database error
         //        string errorMessage = ex.Message;
 
         //        if (ex.InnerException != null)
@@ -833,14 +418,406 @@ namespace HouseofTutorAPI.Controllers
         //    }
         //}
 
+
+        [HttpPost("register")]
+        public async Task<IActionResult> Register([FromBody] RegisterDTO dto)
+        {
+            using var transaction = await db.Database.BeginTransactionAsync();
+
+            try
+            {
+                // =====================================================
+                // 1. VALIDATE REQUEST
+                // =====================================================
+
+                if (dto == null)
+                {
+                    return BadRequest(new { message = "Invalid data." });
+                }
+
+                // =====================================================
+                // 2. NORMALIZE ROLE
+                // =====================================================
+
+                string role = dto.role?.Trim() ?? "";
+
+                if (role.Equals("student", StringComparison.OrdinalIgnoreCase))
+                    role = "Student";
+                else if (role.Equals("tutor", StringComparison.OrdinalIgnoreCase))
+                    role = "Tutor";
+                else
+                {
+                    return BadRequest(new
+                    {
+                        message = "Invalid role. Only Student and Tutor can register."
+                    });
+                }
+
+                // =====================================================
+                // 3. NORMALIZE EMAIL
+                // =====================================================
+
+                dto.email = dto.email?.Trim().ToLower();
+
+                if (string.IsNullOrWhiteSpace(dto.email))
+                {
+                    return BadRequest(new { message = "Email is required." });
+                }
+
+                // =====================================================
+                // 4. CNIC VALIDATION (13 DIGITS)
+                // =====================================================
+
+                string cnic = dto.cnic?
+                    .Replace("-", "")
+                    .Trim() ?? "";
+
+                if (string.IsNullOrWhiteSpace(cnic))
+                {
+                    return BadRequest(new
+                    {
+                        message = "CNIC is required."
+                    });
+                }
+
+                if (cnic.Length != 13 || !cnic.All(char.IsAsciiDigit))
+                {
+                    return BadRequest(new
+                    {
+                        message = "CNIC must contain exactly 13 digits."
+                    });
+                }
+
+                // =====================================================
+                // 5. CELL PHONE VALIDATION (11 DIGITS)
+                // =====================================================
+
+                string phone = dto.phone?
+                    .Replace("-", "")
+                    .Replace(" ", "")
+                    .Trim() ?? "";
+
+                if (string.IsNullOrWhiteSpace(phone))
+                {
+                    return BadRequest(new
+                    {
+                        message = "Cell phone number is required."
+                    });
+                }
+
+                if (phone.Length != 11 || !phone.All(char.IsAsciiDigit))
+                {
+                    return BadRequest(new
+                    {
+                        message = "Cell phone number must contain exactly 11 digits."
+                    });
+                }
+
+                // =====================================================
+                // 6. PASSWORD VALIDATION
+                // =====================================================
+
+                string password = dto.password ?? "";
+
+                if (password.Length < 8)
+                {
+                    return BadRequest(new
+                    {
+                        message = "Password must be at least 8 characters long."
+                    });
+                }
+
+                if (!password.Any(char.IsUpper))
+                {
+                    return BadRequest(new
+                    {
+                        message = "Password must contain at least one capital letter (A-Z)."
+                    });
+                }
+
+                if (!password.Any(char.IsLower))
+                {
+                    return BadRequest(new
+                    {
+                        message = "Password must contain at least one small letter (a-z)."
+                    });
+                }
+
+                if (!password.Any(char.IsDigit))
+                {
+                    return BadRequest(new
+                    {
+                        message = "Password must contain at least one number (0-9)."
+                    });
+                }
+
+                if (!password.Any(c => !char.IsLetterOrDigit(c)))
+                {
+                    return BadRequest(new
+                    {
+                        message = "Password must contain at least one special character (@, #, $, !, etc.)."
+                    });
+                }
+
+                // =====================================================
+                // 7. NORMALIZE FATHER CNIC
+                // =====================================================
+
+                string fatherCnic = dto.FatherCNIC?
+                    .Replace("-", "")
+                    .Trim() ?? "";
+
+                // =====================================================
+                // 8. STUDENT VALIDATION
+                // =====================================================
+
+                if (role == "Student")
+                {
+                    if (string.IsNullOrWhiteSpace(fatherCnic))
+                    {
+                        return BadRequest(new
+                        {
+                            message = "Father CNIC is required."
+                        });
+                    }
+
+                    if (fatherCnic.Length != 13 ||
+                        !fatherCnic.All(char.IsAsciiDigit))
+                    {
+                        return BadRequest(new
+                        {
+                            message = "Father CNIC must contain exactly 13 digits."
+                        });
+                    }
+
+                    string feeResponsibility =
+                        dto.feeResponsibility?.Trim() ?? "";
+
+                    if (!feeResponsibility.Equals(
+                            "ByMe",
+                            StringComparison.OrdinalIgnoreCase) &&
+                        !feeResponsibility.Equals(
+                            "ByParent",
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        return BadRequest(new
+                        {
+                            message = "Fee responsibility must be either ByMe or ByParent."
+                        });
+                    }
+                }
+
+                // =====================================================
+                // 9. TUTOR VALIDATION
+                // =====================================================
+
+                string? normalizedTeachingMode = null;
+
+                if (role == "Tutor")
+                {
+                    string teachingMode =
+                        dto.teachingMode?.Trim() ?? "";
+
+                    if (teachingMode.Equals(
+                            "Visiting",
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        normalizedTeachingMode = "Visiting";
+
+                        if (!dto.radius.HasValue || dto.radius.Value <= 0)
+                        {
+                            return BadRequest(new
+                            {
+                                message = "Radius must be greater than 0 for Visiting tutors."
+                            });
+                        }
+                    }
+                    else if (teachingMode.Equals(
+                                 "Non-Visiting",
+                                 StringComparison.OrdinalIgnoreCase))
+                    {
+                        normalizedTeachingMode = "Non-Visiting";
+                    }
+                    else
+                    {
+                        return BadRequest(new
+                        {
+                            message = "Teaching mode must be either Visiting or Non-Visiting."
+                        });
+                    }
+                }
+
+                // =====================================================
+                // 10. CHECK EXISTING EMAIL / CNIC
+                // =====================================================
+
+                if (await db.Users.AnyAsync(u => u.Email == dto.email))
+                {
+                    return BadRequest(new
+                    {
+                        message = "Email already exists."
+                    });
+                }
+
+                if (await db.Users.AnyAsync(u => u.Cnic == cnic))
+                {
+                    return BadRequest(new
+                    {
+                        message = "CNIC already registered."
+                    });
+                }
+
+                // =====================================================
+                // 11. CREATE USER
+                // =====================================================
+
+                var user = new User
+                {
+                    FullName = dto.fullName?.Trim(),
+                    Email = dto.email,
+                    Phone = phone,
+                    Cnic = cnic,
+                    Password = password,
+                    Role = role
+                };
+
+                db.Users.Add(user);
+
+                await db.SaveChangesAsync();
+
+                // =====================================================
+                // 12. STUDENT REGISTRATION
+                // =====================================================
+
+                if (role == "Student")
+                {
+                    var student = new Student
+                    {
+                        UserId = user.UserId,
+                        FatherCnic = fatherCnic,
+                        Location = null,
+                        Latitude = null,
+                        Longitude = null,
+                        FeeResponsibility = dto.feeResponsibility
+                    };
+
+                    db.Students.Add(student);
+
+                    bool parentExists = await db.Users.AnyAsync(x =>
+                        x.Role == "Parent" &&
+                        x.Cnic == fatherCnic);
+
+                    if (!parentExists)
+                    {
+                        string parentPassword =
+                            fatherCnic.Substring(fatherCnic.Length - 5, 5);
+
+                        var parentUser = new User
+                        {
+                            FullName = "Parent",
+                            Email = fatherCnic,
+                            Phone = null,
+                            Cnic = fatherCnic,
+                            Password = parentPassword,
+                            Role = "Parent"
+                        };
+
+                        db.Users.Add(parentUser);
+                    }
+                }
+
+                // =====================================================
+                // 13. TUTOR REGISTRATION
+                // =====================================================
+
+                else if (role == "Tutor")
+                {
+                    var tutor = new Tutor
+                    {
+                        UserId = user.UserId,
+                        Qualification = dto.qualification,
+                        Experience = dto.experience ?? 0,
+
+                        Radius = normalizedTeachingMode == "Visiting"
+                            ? dto.radius
+                            : null,
+
+                        Location = null,
+                        Latitude = null,
+                        Longitude = null,
+
+                        Status = "Pending",
+                        TeachingMode = normalizedTeachingMode
+                    };
+
+                    db.Tutors.Add(tutor);
+                }
+
+                // =====================================================
+                // 14. SAVE CHANGES
+                // =====================================================
+
+                await db.SaveChangesAsync();
+
+                // =====================================================
+                // 15. COMMIT TRANSACTION
+                // =====================================================
+
+                await transaction.CommitAsync();
+
+                return Ok(new
+                {
+                    message = "User registered successfully.",
+                    userId = user.UserId,
+                    role = role,
+
+                    feeResponsibility =
+                        role == "Student" ? dto.feeResponsibility : null,
+
+                    teachingMode =
+                        role == "Tutor" ? normalizedTeachingMode : null,
+
+                    radius =
+                        role == "Tutor" &&
+                        normalizedTeachingMode == "Visiting"
+                            ? dto.radius
+                            : null
+                });
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+
+                string errorMessage = ex.Message;
+
+                if (ex.InnerException != null)
+                {
+                    errorMessage += " | Inner: " + ex.InnerException.Message;
+                }
+
+                return BadRequest(new
+                {
+                    message = errorMessage
+                });
+            }
+        }
+
+
         //[HttpPost("login")]
         //public async Task<IActionResult> Login([FromBody] LoginDTO dto)
         //{
+        //    // =====================================================
+        //    // 1. VALIDATE REQUEST
+        //    // =====================================================
+
         //    if (dto == null ||
         //        string.IsNullOrWhiteSpace(dto.Email) ||
         //        string.IsNullOrWhiteSpace(dto.Password))
         //    {
-        //        return BadRequest(new { message = "Email/CNIC and password required" });
+        //        return BadRequest(new
+        //        {
+        //            message = "Email/CNIC and password required"
+        //        });
         //    }
 
         //    string login = dto.Email.Trim();
@@ -848,6 +825,10 @@ namespace HouseofTutorAPI.Controllers
 
         //    string normalizedEmail = login.ToLower();
         //    string normalizedCnic = login.Replace("-", "").Trim();
+
+        //    // =====================================================
+        //    // 2. FIND USER BY EMAIL OR CNIC
+        //    // =====================================================
 
         //    var user = await db.Users.FirstOrDefaultAsync(u =>
         //        u.Email.ToLower() == normalizedEmail ||
@@ -861,6 +842,10 @@ namespace HouseofTutorAPI.Controllers
         //        });
         //    }
 
+        //    // =====================================================
+        //    // 3. VERIFY PASSWORD
+        //    // =====================================================
+
         //    if ((user.Password ?? "").Trim() != password)
         //    {
         //        return Unauthorized(new
@@ -869,46 +854,125 @@ namespace HouseofTutorAPI.Controllers
         //        });
         //    }
 
+        //    // =====================================================
+        //    // 4. INITIALIZE ROLE DATA
+        //    // =====================================================
+
         //    object? roleData = null;
+
         //    double? latitude = null;
         //    double? longitude = null;
+
+        //    // =====================================================
+        //    // 5. TUTOR LOGIN
+        //    // =====================================================
 
         //    if (user.Role == "Tutor")
         //    {
         //        var tutor = await db.Tutors
         //            .FirstOrDefaultAsync(x => x.UserId == user.UserId);
 
-        //        if (tutor != null)
+        //        // Tutor record must exist
+        //        if (tutor == null)
         //        {
-        //            roleData = new
+        //            return Unauthorized(new
         //            {
-        //                qualification = tutor.Qualification,
-        //                experience = tutor.Experience,
-        //                location = tutor.Location,
-        //                radius = tutor.Radius,
-        //                status = "Pending" // tutor.Status
-        //            };
-
-        //            latitude = tutor.Latitude;
-        //            longitude = tutor.Longitude;
+        //                message = "Tutor account not found."
+        //            });
         //        }
+
+        //        // Blocked Tutor
+        //        if (string.Equals(
+        //            tutor.Status,
+        //            "Blocked",
+        //            StringComparison.OrdinalIgnoreCase))
+        //        {
+        //            return StatusCode(403, new
+        //            {
+        //                message = "Your tutor account has been blocked by Admin. Please contact the administrator."
+        //            });
+        //        }
+
+        //        // Rejected Tutor
+        //        if (string.Equals(
+        //            tutor.Status,
+        //            "Rejected",
+        //            StringComparison.OrdinalIgnoreCase))
+        //        {
+        //            return StatusCode(403, new
+        //            {
+        //                message = "Your tutor account has been rejected by Admin."
+        //            });
+        //        }
+
+        //        roleData = new
+        //        {
+        //            qualification = tutor.Qualification,
+        //            experience = tutor.Experience,
+        //            location = tutor.Location,
+        //            radius = tutor.Radius,
+        //            status = tutor.Status
+        //        };
+
+        //        latitude = tutor.Latitude;
+        //        longitude = tutor.Longitude;
         //    }
+
+        //    // =====================================================
+        //    // 6. STUDENT LOGIN
+        //    // =====================================================
+
         //    else if (user.Role == "Student")
         //    {
         //        var student = await db.Students
         //            .FirstOrDefaultAsync(x => x.UserId == user.UserId);
 
-        //        if (student != null)
+        //        // Student record must exist
+        //        if (student == null)
         //        {
-        //            roleData = new
+        //            return Unauthorized(new
         //            {
-        //                location = student.Location
-        //            };
-
-        //            latitude = student.Latitude;
-        //            longitude = student.Longitude;
+        //                message = "Student account not found."
+        //            });
         //        }
+
+        //        // Blocked Student
+        //        if (string.Equals(
+        //            student.Status,
+        //            "Blocked",
+        //            StringComparison.OrdinalIgnoreCase))
+        //        {
+        //            return StatusCode(403, new
+        //            {
+        //                message = "Your account has been blocked by Admin. Please contact the administrator."
+        //            });
+        //        }
+
+        //        // Rejected Student
+        //        if (string.Equals(
+        //            student.Status,
+        //            "Rejected",
+        //            StringComparison.OrdinalIgnoreCase))
+        //        {
+        //            return StatusCode(403, new
+        //            {
+        //                message = "Your account has been rejected by Admin."
+        //            });
+        //        }
+
+        //        roleData = new
+        //        {
+        //            location = student.Location
+        //        };
+
+        //        latitude = student.Latitude;
+        //        longitude = student.Longitude;
         //    }
+
+        //    // =====================================================
+        //    // 7. PARENT LOGIN
+        //    // =====================================================
+
         //    else if (user.Role == "Parent")
         //    {
         //        roleData = new
@@ -916,6 +980,11 @@ namespace HouseofTutorAPI.Controllers
         //            access = "Parent Access"
         //        };
         //    }
+
+        //    // =====================================================
+        //    // 8. ADMIN LOGIN
+        //    // =====================================================
+
         //    else if (user.Role == "Admin")
         //    {
         //        roleData = new
@@ -923,6 +992,11 @@ namespace HouseofTutorAPI.Controllers
         //            access = "Full Admin Access"
         //        };
         //    }
+
+        //    // =====================================================
+        //    // 9. GENERATE JWT TOKEN
+        //    // Only allowed accounts reach this section
+        //    // =====================================================
 
         //    var token = GenerateJwtToken(
         //        user.UserId.ToString(),
@@ -932,6 +1006,10 @@ namespace HouseofTutorAPI.Controllers
         //        latitude,
         //        longitude
         //    );
+
+        //    // =====================================================
+        //    // 10. RETURN LOGIN RESPONSE
+        //    // =====================================================
 
         //    return Ok(new
         //    {
@@ -1026,18 +1104,6 @@ namespace HouseofTutorAPI.Controllers
                     });
                 }
 
-                // Blocked Tutor
-                if (string.Equals(
-                    tutor.Status,
-                    "Blocked",
-                    StringComparison.OrdinalIgnoreCase))
-                {
-                    return StatusCode(403, new
-                    {
-                        message = "Your tutor account has been blocked by Admin. Please contact the administrator."
-                    });
-                }
-
                 // Rejected Tutor
                 if (string.Equals(
                     tutor.Status,
@@ -1049,6 +1115,9 @@ namespace HouseofTutorAPI.Controllers
                         message = "Your tutor account has been rejected by Admin."
                     });
                 }
+
+                // Blocked Tutor CAN LOGIN
+                // Restricted actions will be handled by other APIs.
 
                 roleData = new
                 {
@@ -1081,18 +1150,6 @@ namespace HouseofTutorAPI.Controllers
                     });
                 }
 
-                // Blocked Student
-                if (string.Equals(
-                    student.Status,
-                    "Blocked",
-                    StringComparison.OrdinalIgnoreCase))
-                {
-                    return StatusCode(403, new
-                    {
-                        message = "Your account has been blocked by Admin. Please contact the administrator."
-                    });
-                }
-
                 // Rejected Student
                 if (string.Equals(
                     student.Status,
@@ -1101,13 +1158,17 @@ namespace HouseofTutorAPI.Controllers
                 {
                     return StatusCode(403, new
                     {
-                        message = "Your account has been rejected by Admin."
+                        message = "Your student account has been rejected by Admin."
                     });
                 }
 
+                // Blocked Student CAN LOGIN
+                // Restricted actions will be handled by other APIs.
+
                 roleData = new
                 {
-                    location = student.Location
+                    location = student.Location,
+                    status = student.Status
                 };
 
                 latitude = student.Latitude;
@@ -1139,8 +1200,19 @@ namespace HouseofTutorAPI.Controllers
             }
 
             // =====================================================
-            // 9. GENERATE JWT TOKEN
-            // Only allowed accounts reach this section
+            // 9. INVALID ROLE
+            // =====================================================
+
+            else
+            {
+                return Unauthorized(new
+                {
+                    message = "Invalid user role."
+                });
+            }
+
+            // =====================================================
+            // 10. GENERATE JWT TOKEN
             // =====================================================
 
             var token = GenerateJwtToken(
@@ -1153,7 +1225,7 @@ namespace HouseofTutorAPI.Controllers
             );
 
             // =====================================================
-            // 10. RETURN LOGIN RESPONSE
+            // 11. RETURN LOGIN RESPONSE
             // =====================================================
 
             return Ok(new
@@ -1170,7 +1242,6 @@ namespace HouseofTutorAPI.Controllers
                 message = "Login successful"
             });
         }
-
 
         [HttpPost("update-location")]
         public async Task<IActionResult> UpdateLocation([FromBody] UpdateLocationDTO dto)

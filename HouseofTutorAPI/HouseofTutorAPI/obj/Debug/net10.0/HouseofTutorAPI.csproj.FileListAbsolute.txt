@@ -160,6 +160,7 @@ D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\HouseofTutorAPI.Ass
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\HouseofTutorAPI.csproj.CoreCompileInputs.cache
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\HouseofTutorAPI.MvcApplicationPartsAssemblyInfo.cs
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\HouseofTutorAPI.MvcApplicationPartsAssemblyInfo.cache
+D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\HouseofTutorAPI.sourcelink.json
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\rjimswa.dswa.cache.json
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\rjsmrazor.dswa.cache.json
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\rjsmcshtml.dswa.cache.json
@@ -167,7 +168,7 @@ D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\jsmodules\jsmodules
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\scopedcss\scopedcss.cache
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\scopedcss\bundle\HouseofTutorAPI.styles.css
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\compressed\zvo3bw8q82-{0}-tchfgznwy8-tchfgznwy8.gz
-D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\compressed\873vnra28b-{0}-fr0rvq7m8g-fr0rvq7m8g.gz
+D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\compressed\873vnra28b-{0}-a2f28crs25-a2f28crs25.gz
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\compressed\hsq2d6ovpn-{0}-v1vy2to33n-v1vy2to33n.gz
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\compressed\0t745r7fyz-{0}-ysew0n4kjn-ysew0n4kjn.gz
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\staticwebassets.build.json

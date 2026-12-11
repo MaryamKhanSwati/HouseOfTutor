@@ -6,7 +6,7 @@ const int kApiHttpPort = 5254;
 /// Physical phone on **Wi‑Fi** — your PC's local IP from `ipconfig`.
 /// Leave as `null` and use `adb reverse` instead if you prefer USB-only setup.
 //const String? kAndroidLanOverride = 'http://192.168.137.1:5254';
-const String? kAndroidLanOverride = 'http://10.106.94.90:5058';//mymobile 
+const String? kAndroidLanOverride = 'http://10.90.47.90:5058';//mymobile 
 /// Backend base URL (no trailing slash).
 ///
 /// **Wi‑Fi setup (current):**

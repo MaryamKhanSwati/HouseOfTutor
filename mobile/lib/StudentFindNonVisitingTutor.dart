@@ -57,10 +57,21 @@ class _StudentFindTutorNonVisitingState
   // The order = tutor queue order on the backend (first = Pending, rest = Queued).
   final Set<int> selectedTutorIds = {};
 
-  String selectedSort = 'feedback';
+  // Weekly slots selected for ALL chosen tutors (the slot
+  // must be common/available for every selected tutor).
+  // The enrolled course plan decides how many slots per week
+  // each tutor needs (Normal = 1, Fast Track 8w/2 = 2, Fast
+  // Track 4w/4 = 4); the backend rejects the request when a
+  // tutor does not have exactly that many slots.
+  final List<Map<String, String>> selectedSlots = [];
 
-  String? selectedDay;
-  String? selectedTime;
+  // Filled from the search response wrapper (plan_type /
+  // required_slots_per_week). The backend reads the plan from
+  // the student's enrollment, NOT from the request body.
+  String enrolledPlanType = '';
+  int requiredSlotsPerWeek = 0;
+
+  String selectedSort = 'feedback';
 
   final TextEditingController searchController = TextEditingController();
 
@@ -125,6 +136,14 @@ class _StudentFindTutorNonVisitingState
           if (responseTutors is List) {
             tutors = responseTutors;
           }
+
+          enrolledPlanType = data['plan_type']?.toString() ?? '';
+
+          final dynamic required =
+              data['required_slots_per_week'];
+
+          requiredSlotsPerWeek =
+              required is num ? required.toInt() : 0;
         } else if (data is List) {
           tutors = data;
         }
@@ -422,9 +441,18 @@ class _StudentFindTutorNonVisitingState
         selectedTutorIds.add(tutorId);
       }
 
-      // Slot must be chosen again after changing tutor selection.
-      selectedDay = null;
-      selectedTime = null;
+      // Drop selected slots that are not available for
+      // every (new) selected tutor.
+      if (selectedTutorIds.isEmpty) {
+        selectedSlots.clear();
+      } else {
+        selectedSlots.removeWhere(
+          (slot) => !_isSlotAvailableForAll(
+            slot['day']!,
+            slot['time']!,
+          ),
+        );
+      }
     });
   }
 
@@ -443,8 +471,7 @@ class _StudentFindTutorNonVisitingState
   void _clearAllSelection() {
     selectedTutorIds.clear();
 
-    selectedDay = null;
-    selectedTime = null;
+    selectedSlots.clear();
   }
 
   void _clearSelection() {
@@ -473,35 +500,47 @@ class _StudentFindTutorNonVisitingState
   }
 
   bool _selectedSlotAvailableForAllTutors() {
-    if (selectedDay == null || selectedTime == null) {
+    if (selectedSlots.isEmpty) {
       return false;
     }
 
-    return _isSlotAvailableForAll(
-      selectedDay!,
-      selectedTime!,
-    );
+    for (final Map<String, String> slot in selectedSlots) {
+      if (!_isSlotAvailableForAll(
+        slot['day']!,
+        slot['time']!,
+      )) {
+        return false;
+      }
+    }
+
+    return true;
   }
 
-  // LT room of each selected tutor for the selected slot.
+  // LT room of each selected tutor for every selected slot.
   List<String> _selectedLtLines() {
     final List<String> lines = [];
 
-    if (selectedDay == null || selectedTime == null) return lines;
+    if (selectedSlots.isEmpty) return lines;
 
-    for (final tutorId in selectedTutorIds) {
-      final Map<String, dynamic>? slot =
-          _findSlot(tutorId, selectedDay!, selectedTime!);
+    for (final Map<String, String> slot in selectedSlots) {
+      for (final tutorId in selectedTutorIds) {
+        final Map<String, dynamic>? found = _findSlot(
+          tutorId,
+          slot['day']!,
+          slot['time']!,
+        );
 
-      if (slot == null) continue;
+        if (found == null) continue;
 
-      final String room = _value(slot['lt_room_name'], 'LT Room');
-      final int remaining = _toInt(slot['lt_remaining_capacity']);
-      final int capacity = _toInt(slot['lt_room_capacity']);
+        final String room = _value(found['lt_room_name'], 'LT Room');
+        final int remaining = _toInt(found['lt_remaining_capacity']);
+        final int capacity = _toInt(found['lt_room_capacity']);
 
-      lines.add(
-        '${_tutorName(tutorId)}: $room ($remaining/$capacity places left)',
-      );
+        lines.add(
+          '${_tutorName(tutorId)} ${slot['day']} ${slot['time']}: '
+          '$room ($remaining/$capacity places left)',
+        );
+      }
     }
 
     return lines;
@@ -511,6 +550,9 @@ class _StudentFindTutorNonVisitingState
   // SELECT SLOT
   // ============================================================
 
+  // Taps toggle a common weekly slot: the slot is added to
+  // (or removed from) every selected tutor at once. The
+  // enrolled plan needs 1, 2 or 4 such slots per week.
   void _selectSlot({
     required String day,
     required String time,
@@ -529,8 +571,20 @@ class _StudentFindTutorNonVisitingState
     }
 
     setState(() {
-      selectedDay = day;
-      selectedTime = time;
+      final int existing = selectedSlots.indexWhere(
+        (slot) =>
+            slot['day'] == day.trim() &&
+            slot['time'] == time.trim(),
+      );
+
+      if (existing >= 0) {
+        selectedSlots.removeAt(existing);
+      } else {
+        selectedSlots.add({
+          'day': day.trim(),
+          'time': time.trim(),
+        });
+      }
     });
   }
 
@@ -606,28 +660,36 @@ class _StudentFindTutorNonVisitingState
       return;
     }
 
-    if (selectedDay == null || selectedTime == null) {
-      _showMessage('Please select a common available slot.');
+    if (selectedSlots.isEmpty) {
+      _showMessage('Please select at least one common time slot.');
+      return;
+    }
+
+    if (requiredSlotsPerWeek > 0 &&
+        selectedSlots.length != requiredSlotsPerWeek) {
+      _showMessage(
+        'Your course plan needs exactly $requiredSlotsPerWeek slot(s) '
+        'per week — you selected ${selectedSlots.length}. '
+        'Please select ${requiredSlotsPerWeek - selectedSlots.length} more '
+        'or remove the extra ones.',
+      );
       return;
     }
 
     if (!_selectedSlotAvailableForAllTutors()) {
       _showMessage(
-        'Selected slot is no longer available for all selected tutors.',
+        'Selected time is no longer available for all selected tutors.',
       );
       return;
     }
 
-    String dialogLearningMode = 'SpecificTime';
-    String dialogDurationUnit = 'Hours';
-    String dialogPlanType = 'Normal';
+    String dialogLearningMode = 'FullTime';
+    String dialogDurationUnit = 'Days';
 
     bool dialogSubmitting = false;
     String? dialogError;
 
     final TextEditingController durationController = TextEditingController();
-    final TextEditingController weeksController = TextEditingController();
-    final TextEditingController classesController = TextEditingController();
 
     final DateTime now = DateTime.now();
     final DateTime today = DateTime(now.year, now.month, now.day);
@@ -692,12 +754,20 @@ class _StudentFindTutorNonVisitingState
 
                       const SizedBox(height: 15),
 
-                      // SELECTED SLOT
-                      _dialogSectionTitle('Selected Schedule'),
+                      // SELECTED SLOTS
+                      _dialogSectionTitle(
+                        'Selected Schedule '
+                        '(${selectedSlots.length}/week)',
+                      ),
 
                       _dialogInfoBox(
                         Icons.calendar_month_outlined,
-                        '$selectedDay  •  $selectedTime',
+                        selectedSlots
+                            .map(
+                              (slot) =>
+                                  '${slot['day']}  •  ${slot['time']}',
+                            )
+                            .join('\n'),
                       ),
 
                       const SizedBox(height: 12),
@@ -714,255 +784,199 @@ class _StudentFindTutorNonVisitingState
                         const SizedBox(height: 15),
                       ],
 
+                      // ============================================================
                       // LEARNING MODE
-                      _dialogSectionTitle('Learning Mode'),
+                      // FullTime is selected by default whenever the dialog opens.
+                      // ============================================================
 
-                      DropdownButtonFormField<String>(
-                        value: dialogLearningMode,
-                        isExpanded: true,
-                        decoration: _dialogInputDecoration(
-                          'Select learning mode',
-                        ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'SpecificTime',
-                            child: Text('Specific Time'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'FullTime',
-                            child: Text('Full Time'),
-                          ),
-                        ],
-                        onChanged: dialogSubmitting
-                            ? null
-                            : (value) {
-                                if (value == null) return;
+                      // _dialogSectionTitle('Learning Mode'),
 
-                                setDialogState(() {
-                                  dialogLearningMode = value;
-                                });
-                              },
-                      ),
+                      // DropdownButtonFormField<String>(
+                      //   value: dialogLearningMode,
+                      //   isExpanded: true,
+                      //   decoration: _dialogInputDecoration('Select learning mode'),
+                      //   items: const [
+                      //     DropdownMenuItem(
+                      //       value: 'FullTime',
+                      //       child: Text('Full Time'),
+                      //     ),
+                      //     DropdownMenuItem(
+                      //       value: 'SpecificTime',
+                      //       child: Text('Specific Time'),
+                      //     ),
+                      //   ],
+                      //   onChanged: dialogSubmitting
+                      //       ? null
+                      //       : (value) {
+                      //           if (value == null) return;
 
-                      if (dialogLearningMode == 'SpecificTime') ...[
-                        const SizedBox(height: 13),
+                      //           setDialogState(() {
+                      //             dialogLearningMode = value;
 
-                        _dialogSectionTitle('Learning Duration'),
+                      //             // Clear duration when switching back to FullTime.
+                      //             if (value == 'FullTime') {
+                      //               durationController.clear();
+                      //               dialogDurationUnit = 'Days';
+                      //             }
+                      //           });
+                      //         },
+                      // ),
 
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: durationController,
-                                enabled: !dialogSubmitting,
-                                keyboardType: TextInputType.number,
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.digitsOnly,
-                                ],
-                                decoration: _dialogInputDecoration(
-                                  'Enter duration',
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 9),
-                            Expanded(
-                              child: DropdownButtonFormField<String>(
-                                value: dialogDurationUnit,
-                                isExpanded: true,
-                                decoration: _dialogInputDecoration('Unit'),
-                                items: const [
-                                  DropdownMenuItem(
-                                    value: 'Hours',
-                                    child: Text('Hours'),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 'Days',
-                                    child: Text('Days'),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 'Weeks',
-                                    child: Text('Weeks'),
-                                  ),
-                                ],
-                                onChanged: dialogSubmitting
-                                    ? null
-                                    : (value) {
-                                        if (value == null) return;
+                      // if (dialogLearningMode == 'SpecificTime') ...[
+                      //   const SizedBox(height: 13),
 
-                                        setDialogState(() {
-                                          dialogDurationUnit = value;
-                                        });
-                                      },
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
+                      //   _dialogSectionTitle('Learning Duration'),
 
+                      //   Row(
+                      //     children: [
+                      //       Expanded(
+                      //         child: TextField(
+                      //           controller: durationController,
+                      //           enabled: !dialogSubmitting,
+                      //           keyboardType: TextInputType.number,
+                      //           inputFormatters: [
+                      //             FilteringTextInputFormatter.digitsOnly,
+                      //           ],
+                      //           decoration: _dialogInputDecoration('Enter duration'),
+                      //         ),
+                      //       ),
+                      //       const SizedBox(width: 9),
+                      //       Expanded(
+                      //         child: DropdownButtonFormField<String>(
+                      //           value: dialogDurationUnit,
+                      //           isExpanded: true,
+                      //           decoration: _dialogInputDecoration('Unit'),
+                      //           items: const [
+                      //             DropdownMenuItem(
+                      //               value: 'Days',
+                      //               child: Text('Days'),
+                      //             ),
+                      //             DropdownMenuItem(
+                      //               value: 'Weeks',
+                      //               child: Text('Weeks'),
+                      //             ),
+                      //             DropdownMenuItem(
+                      //               value: 'Months',
+                      //               child: Text('Months'),
+                      //             ),
+                      //           ],
+                      //           onChanged: dialogSubmitting
+                      //               ? null
+                      //               : (value) {
+                      //                   if (value == null) return;
+
+                      //                   setDialogState(() {
+                      //                     dialogDurationUnit = value;
+                      //                   });
+                      //                 },
+                      //         ),
+                      //       ),
+                      //     ],
+                      //   ),
+                      // ],
                       const SizedBox(height: 18),
 
                       // COURSE PLAN
+                      // The plan is fixed by the enrollment
+                      // (chosen when the course was added) and
+                      // is read by the backend from the
+                      // enrollment record, so it is only shown
+                      // here - it can not be changed per
+                      // request.
                       _dialogSectionTitle('Course Plan'),
 
-                      DropdownButtonFormField<String>(
-                        value: dialogPlanType,
-                        isExpanded: true,
-                        decoration: _dialogInputDecoration(
-                          'Select course plan',
+                      const SizedBox(height: 8),
+
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.teal.shade50,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: Colors.teal.shade200,
+                          ),
                         ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'Normal',
-                            child: Text('Normal Course Plan'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'Accelerated',
-                            child: Text('Accelerated Course Plan'),
-                          ),
-                        ],
-                        onChanged: dialogSubmitting
-                            ? null
-                            : (value) {
-                                if (value == null) return;
-
-                                setDialogState(() {
-                                  dialogPlanType = value;
-                                });
-                              },
-                      ),
-
-                      if (dialogPlanType == 'Normal') ...[
-                        const SizedBox(height: 8),
-                        const Text(
-                          'The normal plan uses the duration and classes per '
-                          'week configured by the admin for this course.',
+                        child: Text(
+                          enrolledPlanType.isNotEmpty
+                              ? '$enrolledPlanType plan — needs exactly '
+                                    '$requiredSlotsPerWeek slot(s) per '
+                                    'week for every tutor. The plan is '
+                                    'fixed by your enrollment and can '
+                                    'not be changed here.'
+                              : 'Your course plan is fixed by your '
+                                    'enrollment and can not be changed '
+                                    'here.',
                           style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.grey,
+                            fontSize: 12,
+                            color: Colors.teal.shade900,
                           ),
                         ),
-                      ],
-
-                      if (dialogPlanType == 'Accelerated') ...[
-                        const SizedBox(height: 10),
-
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: Colors.orange.shade50,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: Colors.orange.shade200,
-                            ),
-                          ),
-                          child: Text(
-                            'Accelerated plan must finish in fewer weeks than '
-                            'the standard course, while keeping the same total '
-                            'number of classes (weeks × classes per week).',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.orange.shade900,
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 12),
-
-                        _dialogSectionTitle('Requested Duration (Weeks)'),
-
-                        TextField(
-                          controller: weeksController,
-                          enabled: !dialogSubmitting,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                          ],
-                          decoration: _dialogInputDecoration(
-                            'Example: 8',
-                          ),
-                        ),
-
-                        const SizedBox(height: 12),
-
-                        _dialogSectionTitle('Classes Per Week'),
-
-                        TextField(
-                          controller: classesController,
-                          enabled: !dialogSubmitting,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                          ],
-                          decoration: _dialogInputDecoration(
-                            'Example: 2',
-                          ),
-                        ),
-                      ],
+                      ),
 
                       const SizedBox(height: 18),
 
                       // START DATE
-                      _dialogSectionTitle('Course Start Date'),
+                      // _dialogSectionTitle('Course Start Date'),
 
-                      InkWell(
-                        onTap: dialogSubmitting
-                            ? null
-                            : () async {
-                                final DateTime? picked = await showDatePicker(
-                                  context: dialogContext,
-                                  initialDate: selectedStartDate,
-                                  firstDate: today,
-                                  lastDate: DateTime(2100),
-                                  builder: (context, child) {
-                                    return Theme(
-                                      data: Theme.of(context).copyWith(
-                                        colorScheme: const ColorScheme.light(
-                                          primary: primaryColor,
-                                        ),
-                                      ),
-                                      child: child!,
-                                    );
-                                  },
-                                );
+                      // InkWell(
+                      //   onTap: dialogSubmitting
+                      //       ? null
+                      //       : () async {
+                      //           final DateTime? picked = await showDatePicker(
+                      //             context: dialogContext,
+                      //             initialDate: selectedStartDate,
+                      //             firstDate: today,
+                      //             lastDate: DateTime(2100),
+                      //             builder: (context, child) {
+                      //               return Theme(
+                      //                 data: Theme.of(context).copyWith(
+                      //                   colorScheme: const ColorScheme.light(
+                      //                     primary: primaryColor,
+                      //                   ),
+                      //                 ),
+                      //                 child: child!,
+                      //               );
+                      //             },
+                      //           );
 
-                                if (picked != null) {
-                                  setDialogState(() {
-                                    selectedStartDate = picked;
-                                  });
-                                }
-                              },
-                        child: Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(13),
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: Colors.grey.shade300,
-                            ),
-                            borderRadius: BorderRadius.circular(11),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.calendar_today_outlined,
-                                color: primaryColor,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  _formatDate(selectedStartDate),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                              const Icon(
-                                Icons.edit_calendar_outlined,
-                                color: Colors.grey,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+                      //           if (picked != null) {
+                      //             setDialogState(() {
+                      //               selectedStartDate = picked;
+                      //             });
+                      //           }
+                      //         },
+                      //   child: Container(
+                      //     width: double.infinity,
+                      //     padding: const EdgeInsets.all(13),
+                      //     decoration: BoxDecoration(
+                      //       border: Border.all(
+                      //         color: Colors.grey.shade300,
+                      //       ),
+                      //       borderRadius: BorderRadius.circular(11),
+                      //     ),
+                      //     child: Row(
+                      //       children: [
+                      //         const Icon(
+                      //           Icons.calendar_today_outlined,
+                      //           color: primaryColor,
+                      //         ),
+                      //         const SizedBox(width: 10),
+                      //         Expanded(
+                      //           child: Text(
+                      //             _formatDate(selectedStartDate),
+                      //             style: const TextStyle(
+                      //               fontWeight: FontWeight.w600,
+                      //             ),
+                      //           ),
+                      //         ),
+                      //         const Icon(
+                      //           Icons.edit_calendar_outlined,
+                      //           color: Colors.grey,
+                      //         ),
+                      //       ],
+                      //     ),
+                      //   ),
+                      // ),
 
                       // INLINE ERROR (snackbar would be hidden behind dialog)
                       if (dialogError != null) ...[
@@ -1032,37 +1046,6 @@ class _StudentFindTutorNonVisitingState
                             }
                           }
 
-                          // ---------- Validate accelerated plan ----------
-                          int? requestedWeeks;
-                          int? requestedClasses;
-
-                          if (dialogPlanType == 'Accelerated') {
-                            requestedWeeks = int.tryParse(
-                              weeksController.text.trim(),
-                            );
-
-                            requestedClasses = int.tryParse(
-                              classesController.text.trim(),
-                            );
-
-                            if (requestedWeeks == null || requestedWeeks <= 0) {
-                              setDialogState(() {
-                                dialogError =
-                                    'Please enter a valid accelerated duration.';
-                              });
-                              return;
-                            }
-
-                            if (requestedClasses == null ||
-                                requestedClasses <= 0) {
-                              setDialogState(() {
-                                dialogError =
-                                    'Please enter valid classes per week.';
-                              });
-                              return;
-                            }
-                          }
-
                           // ---------- Recheck slot ----------
                           if (!_selectedSlotAvailableForAllTutors()) {
                             setDialogState(() {
@@ -1085,9 +1068,6 @@ class _StudentFindTutorNonVisitingState
                                 dialogLearningMode == 'SpecificTime'
                                     ? dialogDurationUnit
                                     : null,
-                            planType: dialogPlanType,
-                            requestedDurationWeeks: requestedWeeks,
-                            requestedClassesPerWeek: requestedClasses,
                             startDate: selectedStartDate,
                           );
 
@@ -1144,8 +1124,6 @@ class _StudentFindTutorNonVisitingState
     // Dispose after the dialog exit animation has finished.
     Future.delayed(const Duration(milliseconds: 500), () {
       durationController.dispose();
-      weeksController.dispose();
-      classesController.dispose();
     });
   }
 
@@ -1231,17 +1209,12 @@ class _StudentFindTutorNonVisitingState
     required String learningMode,
     required int? learningDuration,
     required String? learningDurationUnit,
-    required String planType,
-    required int? requestedDurationWeeks,
-    required int? requestedClassesPerWeek,
     required DateTime startDate,
   }) async {
-    if (selectedTutorIds.isEmpty ||
-        selectedDay == null ||
-        selectedTime == null) {
+    if (selectedTutorIds.isEmpty || selectedSlots.isEmpty) {
       return const _BookingResult(
         success: false,
-        message: 'Please select tutors and an available slot.',
+        message: 'Please select tutors and available slots.',
       );
     }
 
@@ -1249,6 +1222,21 @@ class _StudentFindTutorNonVisitingState
       return const _BookingResult(
         success: false,
         message: 'The selected slot is not available for all selected tutors.',
+      );
+    }
+
+    // The enrolled plan (not the request body) decides how
+    // many slots each tutor must have. The backend rejects
+    // the whole request when the count does not match, so
+    // check it here first.
+    if (requiredSlotsPerWeek > 0 &&
+        selectedSlots.length != requiredSlotsPerWeek) {
+      return _BookingResult(
+        success: false,
+        message:
+            'Your course plan needs exactly '
+            '$requiredSlotsPerWeek slot(s) per week, but '
+            '${selectedSlots.length} selected.',
       );
     }
 
@@ -1260,25 +1248,49 @@ class _StudentFindTutorNonVisitingState
 
     try {
       final bool isSpecific = learningMode == 'SpecificTime';
-      final bool isAccelerated = planType == 'Accelerated';
+
+      // Order matters: first tutor = Pending, others = Queued.
+      // Body shape is identical to the group's React reference
+      // implementation (StudentFindTutorNonVisiting.js):
+      //   tutor_requests[{tutor_id, day, time, slots}]
+      // day/time = the FIRST selected slot (primary) and are
+      // implicitly required (non-nullable strings in
+      // CreateTutorRequestDto + <Nullable>enable</Nullable>).
+      // "slots" holds ALL weekly slots for that tutor; the
+      // backend requires exactly required_slots_per_week of
+      // them. plan_type / requested_duration_weeks /
+      // requested_classes_per_week are NOT sent: the backend
+      // reads the plan from the student's enrollment.
+      final List<Map<String, dynamic>> tutorRequests = [
+        for (final int tutorId in selectedTutorIds)
+          {
+            'tutor_id': tutorId,
+
+            // Primary slot = first selected slot.
+            'day': selectedSlots.first['day'],
+            'time': selectedSlots.first['time'],
+
+            'slots': [
+              for (final Map<String, String> slot in selectedSlots)
+                {'day': slot['day'], 'time': slot['time']},
+            ],
+          },
+      ];
 
       final Map<String, dynamic> requestBody = {
-        // Order matters: first tutor = Pending, others = Queued.
-        'tutor_ids': selectedTutorIds.toList(),
         'course_id': widget.courseId,
-        'day': selectedDay!.trim(),
-        'time': selectedTime!.trim(),
+        'tutor_requests': tutorRequests,
 
         'learning_mode': learningMode,
+
+        // Always sent (null for FullTime), exactly like the
+        // React reference.
         'learning_duration': isSpecific ? learningDuration : null,
         'learning_duration_unit': isSpecific ? learningDurationUnit : null,
 
-        'plan_type': planType,
-        'requested_duration_weeks':
-            isAccelerated ? requestedDurationWeeks : null,
-        'requested_classes_per_week':
-            isAccelerated ? requestedClassesPerWeek : null,
-
+        // Optional field. The React reference omits it (the
+        // backend then defaults to today); this screen keeps its
+        // Course Start Date picker, so the chosen date is sent.
         'start_date': _formatDate(startDate),
       };
 
@@ -2287,14 +2299,10 @@ class _StudentFindTutorNonVisitingState
     final String day = _value(slot['day']);
     final String time = _value(slot['time']);
 
-    final bool isSelected = selectedDay != null &&
-        selectedTime != null &&
-        _sameSlot(
-          selectedDay!,
-          selectedTime!,
-          day,
-          time,
-        );
+    final bool isSelected = selectedSlots.any(
+      (selected) =>
+          _sameSlot(selected['day']!, selected['time']!, day, time),
+    );
 
     final String roomName = _value(slot['lt_room_name'], 'LT Room');
 
@@ -2640,7 +2648,7 @@ class _StudentFindTutorNonVisitingState
   // ============================================================
 
   Widget _buildBottomBookingBar() {
-    final bool hasSlot = selectedDay != null && selectedTime != null;
+    final bool hasSlot = selectedSlots.isNotEmpty;
 
     return SafeArea(
       child: Container(
@@ -2716,7 +2724,12 @@ class _StudentFindTutorNonVisitingState
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        '$selectedDay • $selectedTime',
+                        selectedSlots
+                            .map(
+                              (slot) =>
+                                  '${slot['day']} • ${slot['time']}',
+                            )
+                            .join('  |  '),
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -2771,3 +2784,3569 @@ class _StudentFindTutorNonVisitingState
     );
   }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// import 'dart:collection';
+// import 'dart:convert';
+
+// import 'package:flutter/material.dart';
+// import 'package:flutter/services.dart';
+// import 'package:house_of_tutor/services/api_client.dart';
+
+// // ============================================================
+// // BOOKING RESULT
+// // ============================================================
+
+// class _BookingResult {
+//   final bool success;
+//   final String message;
+//   final Map<String, dynamic> data;
+
+//   const _BookingResult({
+//     required this.success,
+//     required this.message,
+//     this.data = const {},
+//   });
+// }
+
+// // ============================================================
+// // MAIN SCREEN
+// // ============================================================
+
+// class StudentFindTutorNonVisiting extends StatefulWidget {
+//   final int courseId;
+//   final String courseName;
+
+//   const StudentFindTutorNonVisiting({
+//     super.key,
+//     required this.courseId,
+//     required this.courseName,
+//   });
+
+//   @override
+//   State<StudentFindTutorNonVisiting> createState() =>
+//       _StudentFindTutorNonVisitingState();
+// }
+
+// class _StudentFindTutorNonVisitingState
+//     extends State<StudentFindTutorNonVisiting> {
+//   // ============================================================
+//   // COLORS
+//   // ============================================================
+
+//   static const Color primaryColor = Color(0xff1E8E7E);
+//   static const Color darkPrimaryColor = Color(0xff176F64);
+//   static const Color backgroundColor = Color(0xffF4F6F7);
+//   static const Color cardColor = Colors.white;
+//   static const Color textColor = Color(0xff263238);
+//   static const Color secondaryTextColor = Color(0xff718096);
+
+//   // ============================================================
+//   // STATE
+//   // ============================================================
+
+//   bool isLoading = false;
+//   bool isSubmitting = false;
+
+//   String errorMessage = '';
+//   bool errorIsNotFound = false;
+
+//   List<dynamic> tutorsList = [];
+//   List<dynamic> filteredTutors = [];
+
+//   // LinkedHashSet preserves the tutor selection order.
+//   // First tutor = Pending, remaining tutors = Queued.
+//   final LinkedHashSet<int> selectedTutorIds = LinkedHashSet<int>();
+
+//   String selectedSort = 'feedback';
+
+//   // Each tutor can have a different LT day/time.
+//   // Key = tutorId, value = that tutor's selected slot.
+//   final Map<int, Map<String, String>> selectedTutorSlots = {};
+
+//   final TextEditingController searchController =
+//       TextEditingController();
+
+//   // ============================================================
+//   // INIT / DISPOSE
+//   // ============================================================
+
+//   @override
+//   void initState() {
+//     super.initState();
+
+//     searchController.addListener(_filterTutors);
+
+//     fetchTutors();
+//   }
+
+//   @override
+//   void dispose() {
+//     searchController.removeListener(_filterTutors);
+//     searchController.dispose();
+
+//     super.dispose();
+//   }
+
+//   // ============================================================
+//   // FETCH NON-VISITING TUTORS
+//   // GET /api/Student/search-non-visiting-tutors
+//   // ============================================================
+
+//   Future<void> fetchTutors({String? sort}) async {
+//     if (!mounted || isLoading) return;
+
+//     final String sortValue =
+//         (sort ?? selectedSort).trim().toLowerCase();
+
+//     setState(() {
+//       isLoading = true;
+//       errorMessage = '';
+//       errorIsNotFound = false;
+//     });
+
+//     try {
+//       final Uri uri = Uri(
+//         path: '/api/Student/search-non-visiting-tutors',
+//         queryParameters: {
+//           'courseId': widget.courseId.toString(),
+//           'sortBy': sortValue,
+//         },
+//       );
+
+//       final response = await ApiClient.get(uri.toString());
+
+//       if (!mounted) return;
+
+//       if (response.statusCode >= 200 &&
+//           response.statusCode < 300) {
+//         final dynamic data = await ApiClient.decodeJson(response);
+
+//         List<dynamic> tutors = [];
+
+//         if (data is List) {
+//           tutors = data;
+//         } else if (data is Map) {
+//           final dynamic result =
+//               data['tutors'] ??
+//               data['Tutors'] ??
+//               data['data'] ??
+//               data['Data'];
+
+//           if (result is List) {
+//             tutors = result;
+//           }
+//         }
+
+//         final cleaned = _prepareTutors(tutors);
+
+//         setState(() {
+//           selectedSort = sortValue;
+//           tutorsList = cleaned;
+//           filteredTutors = cleaned;
+
+//           isLoading = false;
+//           errorMessage = '';
+
+//           _clearAllSelection();
+//         });
+
+//         _filterTutors();
+//       } else {
+//         final message =
+//             ApiClient.messageFromBody(response.body) ??
+//                 'Unable to find tutors.';
+
+//         setState(() {
+//           tutorsList = [];
+//           filteredTutors = [];
+
+//           isLoading = false;
+
+//           errorIsNotFound = response.statusCode == 404;
+
+//           errorMessage = message;
+
+//           _clearAllSelection();
+//         });
+//       }
+//     } catch (e) {
+//       if (!mounted) return;
+
+//       setState(() {
+//         isLoading = false;
+//         tutorsList = [];
+//         filteredTutors = [];
+
+//         errorMessage = 'Unable to load tutors.\n$e';
+
+//         _clearAllSelection();
+//       });
+//     }
+//   }
+
+//   // ============================================================
+//   // PREPARE TUTORS
+//   // ============================================================
+
+//   List<dynamic> _prepareTutors(List<dynamic> input) {
+//     final Map<int, Map<String, dynamic>> unique = {};
+
+//     for (final item in input) {
+//       if (item is! Map) continue;
+
+//       final tutor = Map<String, dynamic>.from(item);
+
+//       final int? id = _toIntNullable(
+//         tutor['tutor_id'] ?? tutor['tutorId'],
+//       );
+
+//       if (id == null) continue;
+
+//       final slots = _getAvailableSlots(tutor);
+
+//       if (slots.isEmpty) continue;
+
+//       tutor['common_slots'] = slots;
+
+//       unique[id] = tutor;
+//     }
+
+//     return unique.values.toList();
+//   }
+
+//   // ============================================================
+//   // SEARCH
+//   // ============================================================
+
+//   void _filterTutors() {
+//     if (!mounted) return;
+
+//     final query = searchController.text.trim().toLowerCase();
+
+//     final result = tutorsList.where((tutor) {
+//       if (tutor is! Map) return false;
+
+//       final name = _value(
+//         tutor['tutor_name'] ?? tutor['tutorName'],
+//       ).toLowerCase();
+
+//       final institute = _value(
+//         tutor['institute'],
+//       ).toLowerCase();
+
+//       final qualification = _value(
+//         tutor['qualification'],
+//       ).toLowerCase();
+
+//       return name.contains(query) ||
+//           institute.contains(query) ||
+//           qualification.contains(query);
+//     }).toList();
+
+//     setState(() {
+//       filteredTutors = result;
+//     });
+//   }
+
+//   // ============================================================
+//   // GENERAL HELPERS
+//   // ============================================================
+
+//   String _value(dynamic value, [String fallback = '']) {
+//     if (value == null) return fallback;
+
+//     final text = value.toString().trim();
+
+//     if (text.isEmpty || text.toLowerCase() == 'null') {
+//       return fallback;
+//     }
+
+//     return text;
+//   }
+
+//   int _toInt(dynamic value) {
+//     if (value is int) return value;
+//     if (value is num) return value.toInt();
+
+//     return int.tryParse(value?.toString() ?? '') ?? 0;
+//   }
+
+//   int? _toIntNullable(dynamic value) {
+//     if (value == null) return null;
+
+//     if (value is int) return value;
+//     if (value is num) return value.toInt();
+
+//     return int.tryParse(value.toString());
+//   }
+
+//   double _toDouble(dynamic value) {
+//     if (value is num) return value.toDouble();
+
+//     return double.tryParse(value?.toString() ?? '') ?? 0;
+//   }
+
+//   bool _toBool(dynamic value) {
+//     if (value == true) return true;
+//     if (value is num) return value == 1;
+
+//     final text = value?.toString().toLowerCase().trim() ?? '';
+
+//     return text == 'true' || text == '1';
+//   }
+
+//   String _formatRate(dynamic value) {
+//     final rate = _toDouble(value);
+
+//     if (rate == rate.roundToDouble()) {
+//       return rate.toInt().toString();
+//     }
+
+//     return rate.toStringAsFixed(2);
+//   }
+
+//   String _getInitials(String name) {
+//     final parts = name
+//         .trim()
+//         .split(RegExp(r'\s+'))
+//         .where((e) => e.isNotEmpty)
+//         .toList();
+
+//     if (parts.isEmpty) return 'T';
+
+//     if (parts.length == 1) {
+//       return parts.first
+//           .substring(0, parts.first.length > 1 ? 2 : 1)
+//           .toUpperCase();
+//     }
+
+//     return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+//   }
+
+//   int? _getTutorId(dynamic tutor) {
+//     if (tutor is! Map) return null;
+
+//     return _toIntNullable(
+//       tutor['tutor_id'] ?? tutor['tutorId'],
+//     );
+//   }
+
+//   dynamic _findTutorById(int id) {
+//     for (final tutor in tutorsList) {
+//       if (_getTutorId(tutor) == id) return tutor;
+//     }
+
+//     return null;
+//   }
+
+//   String _tutorName(int id) {
+//     final tutor = _findTutorById(id);
+
+//     if (tutor is Map) {
+//       return _value(tutor['tutor_name'], 'Tutor');
+//     }
+
+//     return 'Tutor';
+//   }
+
+//   // ============================================================
+//   // AVAILABLE SLOTS
+//   // ============================================================
+
+//   List<dynamic> _getAvailableSlots(dynamic tutor) {
+//     if (tutor is! Map) return [];
+
+//     final dynamic raw =
+//         tutor['common_slots'] ??
+//         tutor['commonSlots'] ??
+//         tutor['available_slots'] ??
+//         tutor['availableSlots'];
+
+//     if (raw is! List) return [];
+
+//     return raw.where((slot) {
+//       if (slot is! Map) return false;
+
+//       final bool available = _toBool(
+//         slot['is_available'] ?? slot['isAvailable'],
+//       );
+
+//       final day = _value(slot['day']);
+//       final time = _value(slot['time']);
+
+//       return available && day.isNotEmpty && time.isNotEmpty;
+//     }).toList();
+//   }
+
+//   String _normalizeSlotText(String value) {
+//     String text = value.trim().toLowerCase();
+
+//     text = text.replaceAll(RegExp(r'[\u2013\u2014]'), '-');
+//     text = text.replaceAll(RegExp(r'\s+'), '');
+
+//     text = text.replaceAllMapped(
+//       RegExp(r'(^|-)0(\d)'),
+//       (m) => '${m[1]}${m[2]}',
+//     );
+
+//     return text;
+//   }
+
+//   bool _sameSlot(
+//     String day1,
+//     String time1,
+//     String day2,
+//     String time2,
+//   ) {
+//     return _normalizeSlotText(day1) ==
+//             _normalizeSlotText(day2) &&
+//         _normalizeSlotText(time1) ==
+//             _normalizeSlotText(time2);
+//   }
+
+//   Map<String, dynamic>? _findSlot(
+//     int tutorId,
+//     String day,
+//     String time,
+//   ) {
+//     final tutor = _findTutorById(tutorId);
+
+//     if (tutor == null) return null;
+
+//     for (final slot in _getAvailableSlots(tutor)) {
+//       if (slot is! Map) continue;
+
+//       if (_sameSlot(
+//         _value(slot['day']),
+//         _value(slot['time']),
+//         day,
+//         time,
+//       )) {
+//         return Map<String, dynamic>.from(slot);
+//       }
+//     }
+
+//     return null;
+//   }
+
+//   // ============================================================
+//   // TUTOR SELECTION
+//   // ============================================================
+
+//   void _toggleTutorSelection(int tutorId) {
+//     if (isSubmitting) return;
+
+//     setState(() {
+//       if (selectedTutorIds.contains(tutorId)) {
+//         selectedTutorIds.remove(tutorId);
+//       } else {
+//         selectedTutorIds.add(tutorId);
+//       }
+
+//       // Remove that tutor's slot when the tutor is unselected.
+//       if (!selectedTutorIds.contains(tutorId)) {
+//         selectedTutorSlots.remove(tutorId);
+//       }
+//     });
+//   }
+
+//   bool _isTutorSelected(int? tutorId) {
+//     if (tutorId == null) return false;
+
+//     return selectedTutorIds.contains(tutorId);
+//   }
+
+//   int _tutorQueueNumber(int? tutorId) {
+//     if (tutorId == null) return 0;
+
+//     return selectedTutorIds.toList().indexOf(tutorId) + 1;
+//   }
+
+//   void _clearAllSelection() {
+//     selectedTutorIds.clear();
+//     selectedTutorSlots.clear();
+//   }
+
+//   void _clearSelection() {
+//     if (isSubmitting) return;
+
+//     setState(() {
+//       _clearAllSelection();
+//     });
+//   }
+
+//   // ============================================================
+//   // INDIVIDUAL TUTOR SLOT VALIDATION
+//   // ============================================================
+
+//   bool _selectedSlotAvailableForAllTutors() {
+//     if (selectedTutorIds.isEmpty) return false;
+
+//     for (final tutorId in selectedTutorIds) {
+//       final selectedSlot = selectedTutorSlots[tutorId];
+
+//       if (selectedSlot == null) return false;
+
+//       final slot = _findSlot(
+//         tutorId,
+//         selectedSlot['day'] ?? '',
+//         selectedSlot['time'] ?? '',
+//       );
+
+//       if (slot == null || !_toBool(slot['is_available'] ?? slot['isAvailable'])) {
+//         return false;
+//       }
+//     }
+
+//     return true;
+//   }
+
+//   List<String> _selectedScheduleLines() {
+//     final List<String> lines = [];
+
+//     for (final tutorId in selectedTutorIds) {
+//       final slot = selectedTutorSlots[tutorId];
+//       if (slot == null) {
+//         lines.add('${_tutorName(tutorId)}: Slot not selected');
+//       } else {
+//         lines.add(
+//           '${_tutorName(tutorId)}: ${slot['day']} • ${slot['time']}',
+//         );
+//       }
+//     }
+
+//     return lines;
+//   }
+
+//   List<String> _selectedLtLines() {
+//     final List<String> lines = [];
+
+//     for (final tutorId in selectedTutorIds) {
+//       final selectedSlot = selectedTutorSlots[tutorId];
+//       if (selectedSlot == null) continue;
+
+//       final slot = _findSlot(
+//         tutorId,
+//         selectedSlot['day'] ?? '',
+//         selectedSlot['time'] ?? '',
+//       );
+
+//       if (slot == null) continue;
+
+//       final room = _value(
+//         slot['lt_room_name'] ?? slot['ltRoomName'],
+//         'LT Room',
+//       );
+
+//       final remaining = _toInt(
+//         slot['lt_remaining_capacity'] ?? slot['ltRemainingCapacity'],
+//       );
+
+//       final capacity = _toInt(
+//         slot['lt_room_capacity'] ?? slot['ltRoomCapacity'],
+//       );
+
+//       lines.add(
+//         '${_tutorName(tutorId)}: $room ($remaining/$capacity places left)',
+//       );
+//     }
+
+//     return lines;
+//   }
+
+//   void _selectSlot({
+//     required int tutorId,
+//     required String day,
+//     required String time,
+//   }) {
+//     final slot = _findSlot(tutorId, day, time);
+
+//     if (slot == null ||
+//         !_toBool(slot['is_available'] ?? slot['isAvailable'])) {
+//       _showMessage('This LT slot is not available for this tutor.');
+//       return;
+//     }
+
+//     setState(() {
+//       selectedTutorSlots[tutorId] = {
+//         'day': day.trim(),
+//         'time': time.trim(),
+//       };
+//     });
+//   }
+
+//   // ============================================================
+//   // DATE HELPERS
+//   // ============================================================
+
+//   String _formatDate(DateTime date) {
+//     final month = date.month.toString().padLeft(2, '0');
+//     final day = date.day.toString().padLeft(2, '0');
+
+//     return '${date.year}-$month-$day';
+//   }
+
+//   String _formatDeadline(String raw) {
+//     final dt = DateTime.tryParse(raw);
+
+//     if (dt == null) return raw;
+
+//     final hour = dt.hour.toString().padLeft(2, '0');
+//     final minute = dt.minute.toString().padLeft(2, '0');
+
+//     return '${_formatDate(dt)} $hour:$minute';
+//   }
+
+//   // ============================================================
+//   // INPUT DECORATION
+//   // ============================================================
+
+//   InputDecoration _inputDecoration(
+//     String label, {
+//     String? hint,
+//     IconData? icon,
+//   }) {
+//     return InputDecoration(
+//       labelText: label,
+//       hintText: hint,
+//       prefixIcon: icon == null ? null : Icon(icon, size: 19),
+//       filled: true,
+//       fillColor: const Color(0xffFAFBFC),
+//       contentPadding: const EdgeInsets.symmetric(
+//         horizontal: 14,
+//         vertical: 15,
+//       ),
+//       border: OutlineInputBorder(
+//         borderRadius: BorderRadius.circular(12),
+//         borderSide: BorderSide(color: Colors.grey.shade300),
+//       ),
+//       enabledBorder: OutlineInputBorder(
+//         borderRadius: BorderRadius.circular(12),
+//         borderSide: BorderSide(color: Colors.grey.shade300),
+//       ),
+//       focusedBorder: OutlineInputBorder(
+//         borderRadius: BorderRadius.circular(12),
+//         borderSide: const BorderSide(
+//           color: primaryColor,
+//           width: 1.5,
+//         ),
+//       ),
+//     );
+//   }
+
+//   // ============================================================
+//   // BACKEND ERROR MESSAGE
+//   // ============================================================
+
+//   String _extractErrorMessage(
+//     dynamic data,
+//     String rawBody,
+//     String fallback,
+//   ) {
+//     if (data is Map) {
+//       final buffer = StringBuffer(
+//         _value(
+//           data['message'] ??
+//               data['Message'] ??
+//               data['title'],
+//           fallback,
+//         ),
+//       );
+
+//       final originalTotal = data['original_total_classes'];
+//       final requestedTotal = data['requested_total_classes'];
+
+//       if (originalTotal != null && requestedTotal != null) {
+//         buffer.write(
+//           '\n\nOriginal total classes: $originalTotal'
+//           '\nRequested total classes: $requestedTotal',
+//         );
+//       }
+
+//       final missingIds = data['missing_tutor_ids'];
+
+//       if (missingIds is List && missingIds.isNotEmpty) {
+//         buffer.write('\nMissing tutor IDs: ${missingIds.join(', ')}');
+//       }
+
+//       final groupId = data['request_group_id'];
+
+//       if (groupId != null) {
+//         buffer.write('\nRequest Group ID: $groupId');
+//       }
+
+//       final error = _value(data['error']);
+
+//       if (error.isNotEmpty) {
+//         buffer.write('\n$error');
+//       }
+
+//       return buffer.toString();
+//     }
+
+//     try {
+//       final decoded = jsonDecode(rawBody);
+
+//       if (decoded is Map) {
+//         return _extractErrorMessage(
+//           decoded,
+//           '',
+//           fallback,
+//         );
+//       }
+//     } catch (_) {}
+
+//     return ApiClient.messageFromBody(rawBody) ?? fallback;
+//   }
+
+//   // ============================================================
+//   // BOOKING DIALOG
+//   // ============================================================
+
+//   Future<void> _showBookingDialog() async {
+//     if (selectedTutorIds.isEmpty) {
+//       _showMessage('Please select at least one tutor.');
+//       return;
+//     }
+
+//     if (!_selectedSlotAvailableForAllTutors()) {
+//       _showMessage(
+//         'Please select an available LT day and time for every selected tutor.',
+//       );
+//       return;
+//     }
+
+//     // Booking dialog state.
+//     String learningMode = 'SpecificTime';
+//     String durationUnit = 'Days';
+//     String planType = 'Normal';
+
+//     bool submitting = false;
+//     String? dialogError;
+
+//     final durationController = TextEditingController();
+//     final weeksController = TextEditingController();
+//     final classesController = TextEditingController();
+
+//     final now = DateTime.now();
+//     final today = DateTime(now.year, now.month, now.day);
+
+//     DateTime startDate = today;
+
+//     // Save tutor order before opening the dialog.
+//     final orderedIds = selectedTutorIds.toList();
+
+//     final tutorOrderText = [
+//       for (int i = 0; i < orderedIds.length; i++)
+//         '${i + 1}. ${_tutorName(orderedIds[i])}'
+//             '${i == 0 ? ' (First priority)' : ''}',
+//     ].join('\n');
+
+//     final scheduleLines = _selectedScheduleLines();
+//     final ltLines = _selectedLtLines();
+
+//     try {
+//       await showDialog(
+//         context: context,
+//         barrierDismissible: false,
+//         builder: (dialogContext) {
+//           return StatefulBuilder(
+//             builder: (context, setDialogState) {
+//               final bool isAccelerated = planType == 'Accelerated';
+
+//               return Dialog(
+//                 insetPadding: const EdgeInsets.symmetric(
+//                   horizontal: 16,
+//                   vertical: 24,
+//                 ),
+//                 shape: RoundedRectangleBorder(
+//                   borderRadius: BorderRadius.circular(22),
+//                 ),
+//                 child: ConstrainedBox(
+//                   constraints: BoxConstraints(
+//                     maxWidth: 520,
+//                     maxHeight: MediaQuery.of(context).size.height * 0.88,
+//                   ),
+//                   child: Column(
+//                     mainAxisSize: MainAxisSize.min,
+//                     children: [
+//                       // HEADER
+//                       Container(
+//                         padding: const EdgeInsets.all(19),
+//                         decoration: const BoxDecoration(
+//                           color: primaryColor,
+//                           borderRadius: BorderRadius.vertical(
+//                             top: Radius.circular(22),
+//                           ),
+//                         ),
+//                         child: Row(
+//                           children: [
+//                             Container(
+//                               padding: const EdgeInsets.all(10),
+//                               decoration: BoxDecoration(
+//                                 color: Colors.white.withOpacity(0.17),
+//                                 borderRadius: BorderRadius.circular(12),
+//                               ),
+//                               child: const Icon(
+//                                 Icons.event_available,
+//                                 color: Colors.white,
+//                                 size: 25,
+//                               ),
+//                             ),
+//                             const SizedBox(width: 12),
+//                             const Expanded(
+//                               child: Column(
+//                                 crossAxisAlignment: CrossAxisAlignment.start,
+//                                 children: [
+//                                   Text(
+//                                     'Confirm Tutor Request',
+//                                     style: TextStyle(
+//                                       color: Colors.white,
+//                                       fontWeight: FontWeight.bold,
+//                                       fontSize: 17,
+//                                     ),
+//                                   ),
+//                                   SizedBox(height: 4),
+//                                   Text(
+//                                     'Review your booking details',
+//                                     style: TextStyle(
+//                                       color: Colors.white70,
+//                                       fontSize: 11,
+//                                     ),
+//                                   ),
+//                                 ],
+//                               ),
+//                             ),
+//                             IconButton(
+//                               onPressed: submitting
+//                                   ? null
+//                                   : () => Navigator.pop(dialogContext),
+//                               icon: const Icon(
+//                                 Icons.close,
+//                                 color: Colors.white,
+//                               ),
+//                             ),
+//                           ],
+//                         ),
+//                       ),
+
+//                       // CONTENT
+//                       Flexible(
+//                         child: SingleChildScrollView(
+//                           padding: const EdgeInsets.all(18),
+//                           child: Column(
+//                             crossAxisAlignment: CrossAxisAlignment.start,
+//                             children: [
+//                               // SELECTED TUTORS
+//                               _sectionHeading(
+//                                 'Selected Tutors',
+//                                 Icons.people_outline,
+//                               ),
+
+//                               _dialogInfoCard(
+//                                 icon: Icons.people_outline,
+//                                 text: tutorOrderText,
+//                               ),
+
+//                               const SizedBox(height: 18),
+
+//                               // SCHEDULE
+//                               _sectionHeading(
+//                                 'Individual Tutor Schedules',
+//                                 Icons.calendar_month_outlined,
+//                               ),
+
+//                               _dialogInfoCard(
+//                                 icon: Icons.access_time,
+//                                 text: scheduleLines.join('\n'),
+//                               ),
+
+//                               if (ltLines.isNotEmpty) ...[
+//                                 const SizedBox(height: 18),
+//                                 _sectionHeading(
+//                                   'LT Room Details',
+//                                   Icons.meeting_room_outlined,
+//                                 ),
+//                                 _dialogInfoCard(
+//                                   icon: Icons.meeting_room_outlined,
+//                                   text: ltLines.join('\n'),
+//                                 ),
+//                               ],
+
+//                               const SizedBox(height: 20),
+
+//                               // LEARNING MODE
+//                               _sectionHeading(
+//                                 'Learning Mode',
+//                                 Icons.menu_book_outlined,
+//                               ),
+
+//                               const SizedBox(height: 9),
+
+//                               DropdownButtonFormField<String>(
+//                                 value: learningMode,
+//                                 isExpanded: true,
+//                                 decoration: _inputDecoration(
+//                                   'Learning Mode',
+//                                 ),
+//                                 items: const [
+//                                   DropdownMenuItem(
+//                                     value: 'SpecificTime',
+//                                     child: Text('Specific Time'),
+//                                   ),
+//                                   DropdownMenuItem(
+//                                     value: 'FullTime',
+//                                     child: Text('Full Time'),
+//                                   ),
+//                                 ],
+//                                 onChanged: submitting
+//                                     ? null
+//                                     : (value) {
+//                                         if (value == null) return;
+
+//                                         setDialogState(() {
+//                                           learningMode = value;
+//                                           dialogError = null;
+//                                         });
+//                                       },
+//                               ),
+
+//                               if (learningMode == 'SpecificTime') ...[
+//                                 const SizedBox(height: 15),
+
+//                                 _sectionHeading(
+//                                   'Learning Duration',
+//                                   Icons.timelapse,
+//                                 ),
+
+//                                 const SizedBox(height: 9),
+
+//                                 Row(
+//                                   children: [
+//                                     Expanded(
+//                                       child: TextField(
+//                                         controller: durationController,
+//                                         enabled: !submitting,
+//                                         keyboardType: TextInputType.number,
+//                                         inputFormatters: [
+//                                           FilteringTextInputFormatter.digitsOnly,
+//                                         ],
+//                                         decoration: _inputDecoration(
+//                                           'Duration',
+//                                           hint: 'Enter duration',
+//                                         ),
+//                                       ),
+//                                     ),
+
+//                                     const SizedBox(width: 10),
+
+//                                     Expanded(
+//                                       child: DropdownButtonFormField<String>(
+//                                         value: durationUnit,
+//                                         isExpanded: true,
+//                                         decoration: _inputDecoration(
+//                                           'Unit',
+//                                         ),
+//                                         items: const [
+//                                           DropdownMenuItem(
+//                                             value: 'Days',
+//                                             child: Text('Days'),
+//                                           ),
+//                                           DropdownMenuItem(
+//                                             value: 'Weeks',
+//                                             child: Text('Weeks'),
+//                                           ),
+//                                           DropdownMenuItem(
+//                                             value: 'Months',
+//                                             child: Text('Months'),
+//                                           ),
+//                                         ],
+//                                         onChanged: submitting
+//                                             ? null
+//                                             : (value) {
+//                                                 if (value == null) return;
+
+//                                                 setDialogState(() {
+//                                                   durationUnit = value;
+//                                                 });
+//                                               },
+//                                       ),
+//                                     ),
+//                                   ],
+//                                 ),
+
+//                                 const SizedBox(height: 7),
+
+//                                 const Text(
+//                                   'Enter how long you want to receive learning support.',
+//                                   style: TextStyle(
+//                                     fontSize: 11,
+//                                     color: secondaryTextColor,
+//                                   ),
+//                                 ),
+//                               ],
+
+//                               const SizedBox(height: 22),
+
+//                               // COURSE PLAN
+//                               _sectionHeading(
+//                                 'Course Plan',
+//                                 Icons.school_outlined,
+//                               ),
+
+//                               const SizedBox(height: 9),
+
+//                               DropdownButtonFormField<String>(
+//                                 value: planType,
+//                                 isExpanded: true,
+//                                 decoration: _inputDecoration(
+//                                   'Select Course Plan',
+//                                 ),
+//                                 items: const [
+//                                   DropdownMenuItem(
+//                                     value: 'Normal',
+//                                     child: Text('Normal Course Plan'),
+//                                   ),
+//                                   DropdownMenuItem(
+//                                     value: 'Accelerated',
+//                                     child: Text('Accelerated Course Plan'),
+//                                   ),
+//                                 ],
+//                                 onChanged: submitting
+//                                     ? null
+//                                     : (value) {
+//                                         if (value == null) return;
+
+//                                         setDialogState(() {
+//                                           planType = value;
+//                                           dialogError = null;
+//                                         });
+//                                       },
+//                               ),
+
+//                               if (!isAccelerated) ...[
+//                                 const SizedBox(height: 10),
+
+//                                 _informationBox(
+//                                   icon: Icons.verified_outlined,
+//                                   color: primaryColor,
+//                                   background: const Color(0xffEAF6F3),
+//                                   message:
+//                                       'Your course will follow the standard duration and classes per week configured by the administrator. '
+//                                       'No custom course duration is required.',
+//                                 ),
+//                               ],
+
+//                               if (isAccelerated) ...[
+//                                 const SizedBox(height: 12),
+
+//                                 _informationBox(
+//                                   icon: Icons.speed,
+//                                   color: Colors.orange.shade900,
+//                                   background: Colors.orange.shade50,
+//                                   message:
+//                                       'An accelerated plan must finish in fewer weeks while maintaining exactly the same total number of classes as the standard course.',
+//                                 ),
+
+//                                 const SizedBox(height: 15),
+
+//                                 TextField(
+//                                   controller: weeksController,
+//                                   enabled: !submitting,
+//                                   keyboardType: TextInputType.number,
+//                                   inputFormatters: [
+//                                     FilteringTextInputFormatter.digitsOnly,
+//                                   ],
+//                                   decoration: _inputDecoration(
+//                                     'Requested Duration (Weeks)',
+//                                     hint: 'Example: 8',
+//                                     icon: Icons.calendar_month_outlined,
+//                                   ),
+//                                 ),
+
+//                                 const SizedBox(height: 12),
+
+//                                 TextField(
+//                                   controller: classesController,
+//                                   enabled: !submitting,
+//                                   keyboardType: TextInputType.number,
+//                                   inputFormatters: [
+//                                     FilteringTextInputFormatter.digitsOnly,
+//                                   ],
+//                                   decoration: _inputDecoration(
+//                                     'Classes Per Week',
+//                                     hint: 'Example: 2',
+//                                     icon: Icons.event_repeat,
+//                                   ),
+//                                 ),
+
+//                                 const SizedBox(height: 9),
+
+//                                 const Text(
+//                                   'Example: 8 weeks × 2 classes = 16 total classes. '
+//                                   'The backend verifies this against the admin course plan.',
+//                                   style: TextStyle(
+//                                     fontSize: 11,
+//                                     color: secondaryTextColor,
+//                                     height: 1.4,
+//                                   ),
+//                                 ),
+//                               ],
+
+//                               const SizedBox(height: 22),
+
+//                               // START DATE
+//                               _sectionHeading(
+//                                 'Course Start Date',
+//                                 Icons.calendar_today_outlined,
+//                               ),
+
+//                               const SizedBox(height: 9),
+
+//                               InkWell(
+//                                 onTap: submitting
+//                                     ? null
+//                                     : () async {
+//                                         final picked = await showDatePicker(
+//                                           context: dialogContext,
+//                                           initialDate: startDate,
+//                                           firstDate: today,
+//                                           lastDate: DateTime(2100),
+//                                           builder: (context, child) {
+//                                             return Theme(
+//                                               data: Theme.of(context).copyWith(
+//                                                 colorScheme:
+//                                                     const ColorScheme.light(
+//                                                   primary: primaryColor,
+//                                                 ),
+//                                               ),
+//                                               child: child!,
+//                                             );
+//                                           },
+//                                         );
+
+//                                         if (picked != null) {
+//                                           setDialogState(() {
+//                                             startDate = picked;
+//                                           });
+//                                         }
+//                                       },
+//                                 child: Container(
+//                                   width: double.infinity,
+//                                   padding: const EdgeInsets.symmetric(
+//                                     horizontal: 14,
+//                                     vertical: 15,
+//                                   ),
+//                                   decoration: BoxDecoration(
+//                                     color: const Color(0xffFAFBFC),
+//                                     border: Border.all(
+//                                       color: Colors.grey.shade300,
+//                                     ),
+//                                     borderRadius: BorderRadius.circular(12),
+//                                   ),
+//                                   child: Row(
+//                                     children: [
+//                                       const Icon(
+//                                         Icons.calendar_month_outlined,
+//                                         color: primaryColor,
+//                                       ),
+//                                       const SizedBox(width: 12),
+//                                       Expanded(
+//                                         child: Column(
+//                                           crossAxisAlignment:
+//                                               CrossAxisAlignment.start,
+//                                           children: [
+//                                             const Text(
+//                                               'Start Date',
+//                                               style: TextStyle(
+//                                                 color: secondaryTextColor,
+//                                                 fontSize: 11,
+//                                               ),
+//                                             ),
+//                                             const SizedBox(height: 4),
+//                                             Text(
+//                                               _formatDate(startDate),
+//                                               style: const TextStyle(
+//                                                 fontWeight: FontWeight.bold,
+//                                                 fontSize: 14,
+//                                               ),
+//                                             ),
+//                                           ],
+//                                         ),
+//                                       ),
+//                                       const Icon(
+//                                         Icons.edit_calendar_outlined,
+//                                         color: primaryColor,
+//                                       ),
+//                                     ],
+//                                   ),
+//                                 ),
+//                               ),
+
+//                               const SizedBox(height: 18),
+
+//                               // ERROR
+//                               if (dialogError != null)
+//                                 _informationBox(
+//                                   icon: Icons.error_outline,
+//                                   color: Colors.red.shade800,
+//                                   background: Colors.red.shade50,
+//                                   message: dialogError!,
+//                                 ),
+//                             ],
+//                           ),
+//                         ),
+//                       ),
+
+//                       // FOOTER BUTTONS
+//                       Container(
+//                         padding: const EdgeInsets.fromLTRB(
+//                           18,
+//                           12,
+//                           18,
+//                           18,
+//                         ),
+//                         decoration: BoxDecoration(
+//                           border: Border(
+//                             top: BorderSide(
+//                               color: Colors.grey.shade200,
+//                             ),
+//                           ),
+//                         ),
+//                         child: Row(
+//                           children: [
+//                             Expanded(
+//                               child: OutlinedButton(
+//                                 onPressed: submitting
+//                                     ? null
+//                                     : () => Navigator.pop(dialogContext),
+//                                 style: OutlinedButton.styleFrom(
+//                                   padding: const EdgeInsets.symmetric(
+//                                     vertical: 15,
+//                                   ),
+//                                   foregroundColor: textColor,
+//                                   side: BorderSide(
+//                                     color: Colors.grey.shade300,
+//                                   ),
+//                                   shape: RoundedRectangleBorder(
+//                                     borderRadius: BorderRadius.circular(12),
+//                                   ),
+//                                 ),
+//                                 child: const Text('Cancel'),
+//                               ),
+//                             ),
+
+//                             const SizedBox(width: 11),
+
+//                             Expanded(
+//                               flex: 2,
+//                               child: ElevatedButton(
+//                                 onPressed: submitting
+//                                     ? null
+//                                     : () async {
+//                                         // Validate learning duration.
+//                                         int? duration;
+
+//                                         if (learningMode == 'SpecificTime') {
+//                                           duration = int.tryParse(
+//                                             durationController.text.trim(),
+//                                           );
+
+//                                           if (duration == null ||
+//                                               duration <= 0) {
+//                                             setDialogState(() {
+//                                               dialogError =
+//                                                   'Please enter a valid learning duration.';
+//                                             });
+//                                             return;
+//                                           }
+//                                         }
+
+//                                         // Validate accelerated plan.
+//                                         int? requestedWeeks;
+//                                         int? requestedClasses;
+
+//                                         if (isAccelerated) {
+//                                           requestedWeeks = int.tryParse(
+//                                             weeksController.text.trim(),
+//                                           );
+
+//                                           requestedClasses = int.tryParse(
+//                                             classesController.text.trim(),
+//                                           );
+
+//                                           if (requestedWeeks == null ||
+//                                               requestedWeeks <= 0) {
+//                                             setDialogState(() {
+//                                               dialogError =
+//                                                   'Please enter a valid requested duration.';
+//                                             });
+//                                             return;
+//                                           }
+
+//                                           if (requestedClasses == null ||
+//                                               requestedClasses <= 0) {
+//                                             setDialogState(() {
+//                                               dialogError =
+//                                                   'Please enter valid classes per week.';
+//                                             });
+//                                             return;
+//                                           }
+//                                         }
+
+//                                         // Check date.
+//                                         final selectedDate = DateTime(
+//                                           startDate.year,
+//                                           startDate.month,
+//                                           startDate.day,
+//                                         );
+
+//                                         if (selectedDate.isBefore(today)) {
+//                                           setDialogState(() {
+//                                             dialogError =
+//                                                 'Start date cannot be in the past.';
+//                                           });
+//                                           return;
+//                                         }
+
+//                                         // Recheck common availability.
+//                                         if (!_selectedSlotAvailableForAllTutors()) {
+//                                           setDialogState(() {
+//                                             dialogError =
+//                                                 'Select an available LT day and time for every selected tutor.';
+//                                           });
+//                                           return;
+//                                         }
+
+//                                         setDialogState(() {
+//                                           submitting = true;
+//                                           dialogError = null;
+//                                         });
+
+//                                         final result = await _submitRequest(
+//                                           orderedTutorIds: orderedIds,
+//                                           learningMode: learningMode,
+//                                           learningDuration: duration,
+//                                           learningDurationUnit:
+//                                               learningMode == 'SpecificTime'
+//                                                   ? durationUnit
+//                                                   : null,
+//                                           planType: planType,
+//                                           requestedDurationWeeks:
+//                                               requestedWeeks,
+//                                           requestedClassesPerWeek:
+//                                               requestedClasses,
+//                                           startDate: startDate,
+//                                         );
+
+//                                         if (!dialogContext.mounted) return;
+
+//                                         if (result.success) {
+//                                           Navigator.pop(dialogContext);
+
+//                                           if (!mounted) return;
+
+//                                           setState(() {
+//                                             _clearAllSelection();
+//                                           });
+
+//                                           _showSuccessDialog(
+//                                             result.data,
+//                                             ltLines,
+//                                             orderedIds.length,
+//                                           );
+//                                         } else {
+//                                           setDialogState(() {
+//                                             submitting = false;
+//                                             dialogError = result.message;
+//                                           });
+//                                         }
+//                                       },
+//                                 style: ElevatedButton.styleFrom(
+//                                   backgroundColor: primaryColor,
+//                                   foregroundColor: Colors.white,
+//                                   disabledBackgroundColor:
+//                                       Colors.grey.shade400,
+//                                   padding: const EdgeInsets.symmetric(
+//                                     vertical: 15,
+//                                   ),
+//                                   elevation: 0,
+//                                   shape: RoundedRectangleBorder(
+//                                     borderRadius: BorderRadius.circular(12),
+//                                   ),
+//                                 ),
+//                                 child: submitting
+//                                     ? const SizedBox(
+//                                         height: 19,
+//                                         width: 19,
+//                                         child: CircularProgressIndicator(
+//                                           strokeWidth: 2,
+//                                           color: Colors.white,
+//                                         ),
+//                                       )
+//                                     : const Text(
+//                                         'Send Request',
+//                                         style: TextStyle(
+//                                           fontWeight: FontWeight.bold,
+//                                         ),
+//                                       ),
+//                               ),
+//                             ),
+//                           ],
+//                         ),
+//                       ),
+//                     ],
+//                   ),
+//                 ),
+//               );
+//             },
+//           );
+//         },
+//       );
+//     } finally {
+//       durationController.dispose();
+//       weeksController.dispose();
+//       classesController.dispose();
+//     }
+//   }
+
+//   // ============================================================
+//   // DIALOG HELPERS
+//   // ============================================================
+
+//   Widget _sectionHeading(String title, IconData icon) {
+//     return Row(
+//       children: [
+//         Icon(icon, size: 18, color: primaryColor),
+//         const SizedBox(width: 8),
+//         Text(
+//           title,
+//           style: const TextStyle(
+//             fontSize: 13,
+//             fontWeight: FontWeight.bold,
+//             color: textColor,
+//           ),
+//         ),
+//       ],
+//     );
+//   }
+
+//   Widget _dialogInfoCard({
+//     required IconData icon,
+//     required String text,
+//   }) {
+//     return Container(
+//       width: double.infinity,
+//       margin: const EdgeInsets.only(top: 9),
+//       padding: const EdgeInsets.all(13),
+//       decoration: BoxDecoration(
+//         color: const Color(0xffEAF6F3),
+//         borderRadius: BorderRadius.circular(12),
+//       ),
+//       child: Row(
+//         crossAxisAlignment: CrossAxisAlignment.start,
+//         children: [
+//           Icon(icon, size: 19, color: primaryColor),
+//           const SizedBox(width: 10),
+//           Expanded(
+//             child: Text(
+//               text,
+//               style: const TextStyle(
+//                 color: darkPrimaryColor,
+//                 fontSize: 12,
+//                 height: 1.5,
+//                 fontWeight: FontWeight.w600,
+//               ),
+//             ),
+//           ),
+//         ],
+//       ),
+//     );
+//   }
+
+//   Widget _informationBox({
+//     required IconData icon,
+//     required Color color,
+//     required Color background,
+//     required String message,
+//   }) {
+//     return Container(
+//       width: double.infinity,
+//       padding: const EdgeInsets.all(12),
+//       decoration: BoxDecoration(
+//         color: background,
+//         borderRadius: BorderRadius.circular(11),
+//         border: Border.all(
+//           color: color.withOpacity(0.15),
+//         ),
+//       ),
+//       child: Row(
+//         crossAxisAlignment: CrossAxisAlignment.start,
+//         children: [
+//           Icon(icon, size: 18, color: color),
+//           const SizedBox(width: 9),
+//           Expanded(
+//             child: Text(
+//               message,
+//               style: TextStyle(
+//                 fontSize: 11,
+//                 height: 1.5,
+//                 color: color,
+//               ),
+//             ),
+//           ),
+//         ],
+//       ),
+//     );
+//   }
+
+//   // ============================================================
+//   // CREATE REQUEST API
+//   // POST /api/Student/create-request
+//   // ============================================================
+
+//   // ============================================================
+// // CREATE REQUEST API
+// // POST /api/Student/create-request
+// // ============================================================
+
+// Future<_BookingResult> _submitRequest({
+//   required List<int> orderedTutorIds,
+//   required String learningMode,
+//   required int? learningDuration,
+//   required String? learningDurationUnit,
+//   required String planType,
+//   required int? requestedDurationWeeks,
+//   required int? requestedClassesPerWeek,
+//   required DateTime startDate,
+// }) async {
+//   if (orderedTutorIds.isEmpty ||
+//       !_selectedSlotAvailableForAllTutors()) {
+//     return const _BookingResult(
+//       success: false,
+//       message:
+//           'Please select an available LT day and time for every selected tutor.',
+//     );
+//   }
+
+//   // Validate learning mode.
+//   final bool isSpecific = learningMode == 'SpecificTime';
+
+//   if (isSpecific) {
+//     if (learningDuration == null || learningDuration <= 0) {
+//       return const _BookingResult(
+//         success: false,
+//         message: 'Please enter a valid learning duration.',
+//       );
+//     }
+
+//     const allowedUnits = ['Days', 'Weeks', 'Months'];
+
+//     if (learningDurationUnit == null ||
+//         !allowedUnits.contains(learningDurationUnit)) {
+//       return const _BookingResult(
+//         success: false,
+//         message: 'Please select a valid learning duration unit.',
+//       );
+//     }
+//   }
+
+//   // Validate course plan.
+//   final bool isAccelerated = planType == 'Accelerated';
+
+//   if (isAccelerated) {
+//     if (requestedDurationWeeks == null ||
+//         requestedDurationWeeks <= 0) {
+//       return const _BookingResult(
+//         success: false,
+//         message: 'Please enter a valid requested duration.',
+//       );
+//     }
+
+//     if (requestedClassesPerWeek == null ||
+//         requestedClassesPerWeek <= 0) {
+//       return const _BookingResult(
+//         success: false,
+//         message: 'Please enter valid classes per week.',
+//       );
+//     }
+//   }
+
+//   setState(() {
+//     isSubmitting = true;
+//   });
+
+//   try {
+//     // ========================================================
+//     // CREATE TUTOR REQUESTS ARRAY
+//     //
+//     // First tutor = Pending.
+//     // Remaining tutors = Queued.
+//     //
+//     // Every tutor receives their own selected LT day and time.
+//     // ========================================================
+
+//     final List<Map<String, dynamic>> tutorRequests =
+//         orderedTutorIds.map((tutorId) {
+//       final selectedSlot = selectedTutorSlots[tutorId]!;
+
+//       return {
+//         'tutor_id': tutorId,
+//         'day': selectedSlot['day']!.trim(),
+//         'time': selectedSlot['time']!.trim(),
+//       };
+//     }).toList();
+
+//     // ========================================================
+//     // EXACT BACKEND REQUEST DTO
+//     // ========================================================
+
+//     final Map<String, dynamic> requestBody = {
+//       'course_id': widget.courseId,
+
+//       // New backend DTO expects tutor_requests,
+//       // not tutor_ids, day, and time separately.
+//       'tutor_requests': tutorRequests,
+
+//       // Learning information.
+//       'learning_mode': learningMode,
+
+//       // Required only for SpecificTime.
+//       if (isSpecific) ...{
+//         'learning_duration': learningDuration,
+//         'learning_duration_unit': learningDurationUnit,
+//       },
+
+//       // Course plan.
+//       'plan_type': planType,
+
+//       // Required only for Accelerated.
+//       if (isAccelerated) ...{
+//         'requested_duration_weeks': requestedDurationWeeks,
+//         'requested_classes_per_week': requestedClassesPerWeek,
+//       },
+
+//       // Backend accepts yyyy-MM-dd.
+//       'start_date': _formatDate(startDate),
+//     };
+
+//     debugPrint('========================================');
+//     debugPrint('CREATE REQUEST API');
+//     debugPrint('========================================');
+//     debugPrint(
+//       const JsonEncoder.withIndent('  ').convert(requestBody),
+//     );
+
+//     final response = await ApiClient.post(
+//       '/api/Student/create-request',
+//       requestBody,
+//     );
+
+//     dynamic responseData;
+
+//     try {
+//       responseData = await ApiClient.decodeJson(response);
+//     } catch (_) {
+//       try {
+//         responseData = jsonDecode(response.body);
+//       } catch (_) {
+//         responseData = null;
+//       }
+//     }
+
+//     debugPrint('CREATE REQUEST STATUS: ${response.statusCode}');
+//     debugPrint('CREATE REQUEST RESPONSE: ${response.body}');
+
+//     if (!mounted) {
+//       return const _BookingResult(
+//         success: false,
+//         message: 'Screen is no longer available.',
+//       );
+//     }
+
+//     setState(() {
+//       isSubmitting = false;
+//     });
+
+//     if (response.statusCode >= 200 &&
+//         response.statusCode < 300) {
+//       final Map<String, dynamic> result =
+//           responseData is Map
+//               ? Map<String, dynamic>.from(responseData)
+//               : {};
+
+//       // Do not treat an explicit backend success:false as success.
+//       if (result['success'] == false) {
+//         return _BookingResult(
+//           success: false,
+//           message: _extractErrorMessage(
+//             responseData,
+//             response.body,
+//             'Failed to create tutor request.',
+//           ),
+//         );
+//       }
+
+//       return _BookingResult(
+//         success: true,
+//         message: _value(
+//           result['message'],
+//           'Tutor request created successfully.',
+//         ),
+//         data: result,
+//       );
+//     }
+
+//     return _BookingResult(
+//       success: false,
+//       message: _extractErrorMessage(
+//         responseData,
+//         response.body,
+//         'Failed to create tutor request.',
+//       ),
+//     );
+//   } catch (e) {
+//     if (mounted) {
+//       setState(() {
+//         isSubmitting = false;
+//       });
+//     }
+
+//     return _BookingResult(
+//       success: false,
+//       message: 'Error creating tutor request:\n$e',
+//     );
+//   }
+// }
+
+//   // ============================================================
+//   // SUCCESS DIALOG
+//   // ============================================================
+
+//   void _showSuccessDialog(
+//     Map<String, dynamic> result,
+//     List<String> ltLines,
+//     int selectedCount,
+//   ) {
+//     final String planType =
+//         _value(result['plan_type'], 'Normal');
+
+//     final String originalWeeks =
+//         _value(result['original_duration_weeks'], '-');
+
+//     final String originalClasses =
+//         _value(result['original_classes_per_week'], '-');
+
+//     final String requestedWeeks =
+//         _value(result['requested_duration_weeks'], '-');
+
+//     final String requestedClasses =
+//         _value(result['requested_classes_per_week'], '-');
+
+//     final String totalClasses =
+//         _value(result['total_classes'], '-');
+
+//     final String startDate =
+//         _value(result['start_date'], '-');
+
+//     final String totalTutors =
+//         _value(result['total_tutors'], selectedCount.toString());
+
+//     final String requestId =
+//         _value(result['request_id'], '-');
+
+//     final String groupId =
+//         _value(result['request_group_id'], '-');
+
+//     final String planId =
+//         _value(result['plan_id'], '-');
+
+//     final String deadline =
+//         _value(result['response_deadline']);
+
+//     final String currentTutor =
+//         _value(result['current_tutor_id'], '-');
+
+//     final String message = _value(
+//       result['message'],
+//       'Your tutor request has been created successfully.',
+//     );
+
+//     showDialog(
+//       context: context,
+//       barrierDismissible: false,
+//       builder: (dialogContext) {
+//         return Dialog(
+//           shape: RoundedRectangleBorder(
+//             borderRadius: BorderRadius.circular(22),
+//           ),
+//           insetPadding: const EdgeInsets.symmetric(horizontal: 18),
+//           child: ConstrainedBox(
+//             constraints: const BoxConstraints(maxWidth: 470),
+//             child: SingleChildScrollView(
+//               padding: const EdgeInsets.all(22),
+//               child: Column(
+//                 mainAxisSize: MainAxisSize.min,
+//                 children: [
+//                   Container(
+//                     height: 68,
+//                     width: 68,
+//                     decoration: BoxDecoration(
+//                       color: const Color(0xffE7F6F1),
+//                       borderRadius: BorderRadius.circular(22),
+//                     ),
+//                     child: const Icon(
+//                       Icons.check_circle_rounded,
+//                       size: 42,
+//                       color: primaryColor,
+//                     ),
+//                   ),
+
+//                   const SizedBox(height: 14),
+
+//                   const Text(
+//                     'Request Sent Successfully!',
+//                     textAlign: TextAlign.center,
+//                     style: TextStyle(
+//                       fontWeight: FontWeight.bold,
+//                       fontSize: 19,
+//                       color: textColor,
+//                     ),
+//                   ),
+
+//                   const SizedBox(height: 7),
+
+//                   Text(
+//                     message,
+//                     textAlign: TextAlign.center,
+//                     style: const TextStyle(
+//                       color: secondaryTextColor,
+//                       fontSize: 12,
+//                       height: 1.5,
+//                     ),
+//                   ),
+
+//                   const SizedBox(height: 20),
+
+//                   _successSection(
+//                     title: 'Request Information',
+//                     children: [
+//                       _successRow('Request ID', requestId),
+//                       _successRow('Request Group ID', groupId),
+//                       _successRow('Plan ID', planId),
+//                       _successRow('Current Tutor ID', currentTutor),
+//                       _successRow('Selected Tutors', totalTutors),
+//                     ],
+//                   ),
+
+//                   const SizedBox(height: 13),
+
+//                   _successSection(
+//                     title: 'Course Plan',
+//                     children: [
+//                       _successRow('Plan Type', planType),
+//                       _successRow(
+//                         'Original Duration',
+//                         '$originalWeeks weeks',
+//                       ),
+//                       _successRow(
+//                         'Original Classes/Week',
+//                         originalClasses,
+//                       ),
+//                       _successRow(
+//                         'Requested Duration',
+//                         '$requestedWeeks weeks',
+//                       ),
+//                       _successRow(
+//                         'Requested Classes/Week',
+//                         requestedClasses,
+//                       ),
+//                       _successRow('Total Classes', totalClasses),
+//                       _successRow('Start Date', startDate),
+//                     ],
+//                   ),
+
+//                   if (deadline.isNotEmpty) ...[
+//                     const SizedBox(height: 13),
+
+//                     _successSection(
+//                       title: 'Tutor Response',
+//                       children: [
+//                         _successRow(
+//                           'Response Deadline',
+//                           _formatDeadline(deadline),
+//                         ),
+//                       ],
+//                     ),
+//                   ],
+
+//                   if (ltLines.isNotEmpty) ...[
+//                     const SizedBox(height: 13),
+
+//                     _successSection(
+//                       title: 'LT Room Details',
+//                       children: [
+//                         for (final line in ltLines)
+//                           _successRow('Room', line),
+//                       ],
+//                     ),
+//                   ],
+
+//                   const SizedBox(height: 15),
+
+//                   _informationBox(
+//                     icon: Icons.info_outline,
+//                     color: Colors.orange.shade900,
+//                     background: Colors.orange.shade50,
+//                     message:
+//                         'The first tutor receives your request first. '
+//                         'Other tutors remain in the queue and are contacted '
+//                         'according to their selection order.',
+//                   ),
+
+//                   const SizedBox(height: 20),
+
+//                   SizedBox(
+//                     width: double.infinity,
+//                     height: 48,
+//                     child: ElevatedButton(
+//                       onPressed: () {
+//                         Navigator.pop(dialogContext);
+//                       },
+//                       style: ElevatedButton.styleFrom(
+//                         backgroundColor: primaryColor,
+//                         foregroundColor: Colors.white,
+//                         elevation: 0,
+//                         shape: RoundedRectangleBorder(
+//                           borderRadius: BorderRadius.circular(12),
+//                         ),
+//                       ),
+//                       child: const Text(
+//                         'Done',
+//                         style: TextStyle(
+//                           fontWeight: FontWeight.bold,
+//                         ),
+//                       ),
+//                     ),
+//                   ),
+//                 ],
+//               ),
+//             ),
+//           ),
+//         );
+//       },
+//     );
+//   }
+
+//   Widget _successSection({
+//     required String title,
+//     required List<Widget> children,
+//   }) {
+//     return Container(
+//       width: double.infinity,
+//       padding: const EdgeInsets.all(13),
+//       decoration: BoxDecoration(
+//         color: const Color(0xffF8FAFB),
+//         borderRadius: BorderRadius.circular(13),
+//         border: Border.all(
+//           color: Colors.grey.shade200,
+//         ),
+//       ),
+//       child: Column(
+//         crossAxisAlignment: CrossAxisAlignment.start,
+//         children: [
+//           Text(
+//             title,
+//             style: const TextStyle(
+//               fontWeight: FontWeight.bold,
+//               fontSize: 13,
+//               color: primaryColor,
+//             ),
+//           ),
+//           const SizedBox(height: 11),
+//           ...children,
+//         ],
+//       ),
+//     );
+//   }
+
+//   Widget _successRow(String title, String value) {
+//     return Padding(
+//       padding: const EdgeInsets.only(bottom: 8),
+//       child: Row(
+//         crossAxisAlignment: CrossAxisAlignment.start,
+//         children: [
+//           Expanded(
+//             flex: 4,
+//             child: Text(
+//               title,
+//               style: const TextStyle(
+//                 fontSize: 11,
+//                 color: secondaryTextColor,
+//               ),
+//             ),
+//           ),
+//           Expanded(
+//             flex: 6,
+//             child: Text(
+//               value,
+//               textAlign: TextAlign.end,
+//               style: const TextStyle(
+//                 fontSize: 11,
+//                 fontWeight: FontWeight.w600,
+//                 color: textColor,
+//               ),
+//             ),
+//           ),
+//         ],
+//       ),
+//     );
+//   }
+
+//   // ============================================================
+//   // MESSAGE
+//   // ============================================================
+
+//   void _showMessage(String message) {
+//     if (!mounted) return;
+
+//     ScaffoldMessenger.of(context).showSnackBar(
+//       SnackBar(
+//         content: Text(message),
+//         behavior: SnackBarBehavior.floating,
+//         backgroundColor: Colors.red.shade700,
+//         margin: const EdgeInsets.all(14),
+//       ),
+//     );
+//   }
+
+//   // ============================================================
+//   // BUILD
+//   // ============================================================
+
+//   @override
+//   Widget build(BuildContext context) {
+//     return Scaffold(
+//       backgroundColor: backgroundColor,
+
+//       appBar: AppBar(
+//         backgroundColor: Colors.white,
+//         surfaceTintColor: Colors.white,
+//         elevation: 0,
+
+//         leading: IconButton(
+//           onPressed: () => Navigator.pop(context),
+//           icon: const Icon(
+//             Icons.arrow_back_ios_new,
+//             size: 19,
+//             color: textColor,
+//           ),
+//         ),
+
+//         title: Column(
+//           children: [
+//             const Text(
+//               'FIND NON-VISITING TUTORS',
+//               style: TextStyle(
+//                 fontSize: 10,
+//                 letterSpacing: 1.1,
+//                 color: secondaryTextColor,
+//                 fontWeight: FontWeight.bold,
+//               ),
+//             ),
+//             const SizedBox(height: 4),
+//             Text(
+//               widget.courseName,
+//               maxLines: 1,
+//               overflow: TextOverflow.ellipsis,
+//               style: const TextStyle(
+//                 fontSize: 16,
+//                 color: textColor,
+//                 fontWeight: FontWeight.bold,
+//               ),
+//             ),
+//           ],
+//         ),
+
+//         centerTitle: true,
+
+//         actions: [
+//           IconButton(
+//             onPressed: isLoading
+//                 ? null
+//                 : () => fetchTutors(),
+//             icon: const Icon(
+//               Icons.refresh_rounded,
+//               color: primaryColor,
+//             ),
+//           ),
+//         ],
+//       ),
+
+//       body: Column(
+//         children: [
+//           Expanded(
+//             child: RefreshIndicator(
+//               color: primaryColor,
+//               onRefresh: () async {
+//                 await fetchTutors();
+//               },
+//               child: CustomScrollView(
+//                 physics: const AlwaysScrollableScrollPhysics(),
+//                 slivers: [
+//                   SliverToBoxAdapter(
+//                     child: Padding(
+//                       padding: const EdgeInsets.fromLTRB(
+//                         16,
+//                         16,
+//                         16,
+//                         12,
+//                       ),
+//                       child: Column(
+//                         crossAxisAlignment: CrossAxisAlignment.start,
+//                         children: [
+//                           _buildInformationBanner(),
+
+//                           const SizedBox(height: 16),
+
+//                           _buildSearchField(),
+
+//                           const SizedBox(height: 15),
+
+//                           _buildSortSection(),
+
+//                           const SizedBox(height: 19),
+
+//                           _buildListHeading(),
+//                         ],
+//                       ),
+//                     ),
+//                   ),
+
+//                   if (isLoading)
+//                     const SliverFillRemaining(
+//                       hasScrollBody: false,
+//                       child: Center(
+//                         child: CircularProgressIndicator(
+//                           color: primaryColor,
+//                         ),
+//                       ),
+//                     )
+//                   else if (errorMessage.isNotEmpty &&
+//                       filteredTutors.isEmpty)
+//                     SliverFillRemaining(
+//                       hasScrollBody: false,
+//                       child: _buildErrorView(),
+//                     )
+//                   else if (filteredTutors.isEmpty)
+//                     SliverFillRemaining(
+//                       hasScrollBody: false,
+//                       child: _buildEmptyView(),
+//                     )
+//                   else
+//                     SliverPadding(
+//                       padding: const EdgeInsets.fromLTRB(
+//                         16,
+//                         0,
+//                         16,
+//                         20,
+//                       ),
+//                       sliver: SliverList(
+//                         delegate: SliverChildBuilderDelegate(
+//                           (context, index) {
+//                             return _buildTutorCard(
+//                               filteredTutors[index],
+//                             );
+//                           },
+//                           childCount: filteredTutors.length,
+//                         ),
+//                       ),
+//                     ),
+//                 ],
+//               ),
+//             ),
+//           ),
+
+//           if (selectedTutorIds.isNotEmpty)
+//             _buildBottomBookingBar(),
+//         ],
+//       ),
+//     );
+//   }
+
+//   // ============================================================
+//   // INFORMATION BANNER
+//   // ============================================================
+
+//   Widget _buildInformationBanner() {
+//     return Container(
+//       padding: const EdgeInsets.all(15),
+//       decoration: BoxDecoration(
+//         gradient: const LinearGradient(
+//           colors: [
+//             Color(0xffE9F7F3),
+//             Color(0xffF3FAF8),
+//           ],
+//         ),
+//         borderRadius: BorderRadius.circular(15),
+//         border: Border.all(
+//           color: const Color(0xffD0EAE2),
+//         ),
+//       ),
+//       child: const Row(
+//         crossAxisAlignment: CrossAxisAlignment.start,
+//         children: [
+//           Icon(
+//             Icons.meeting_room_outlined,
+//             color: primaryColor,
+//             size: 24,
+//           ),
+//           SizedBox(width: 11),
+//           Expanded(
+//             child: Column(
+//               crossAxisAlignment: CrossAxisAlignment.start,
+//               children: [
+//                 Text(
+//                   'Non-Visiting Tutors',
+//                   style: TextStyle(
+//                     color: darkPrimaryColor,
+//                     fontSize: 14,
+//                     fontWeight: FontWeight.bold,
+//                   ),
+//                 ),
+//                 SizedBox(height: 5),
+//                 Text(
+//                   'These tutors teach in an LT room. Choose an available day and time '
+//                   'separately for each tutor, then select the tutors you want. '
+//                   'Tutors are contacted one by one in your selection order.',
+//                   style: TextStyle(
+//                     color: darkPrimaryColor,
+//                     fontSize: 11,
+//                     height: 1.5,
+//                   ),
+//                 ),
+//               ],
+//             ),
+//           ),
+//         ],
+//       ),
+//     );
+//   }
+
+//   // ============================================================
+//   // SEARCH FIELD
+//   // ============================================================
+
+//   Widget _buildSearchField() {
+//     return Container(
+//       decoration: BoxDecoration(
+//         color: Colors.white,
+//         borderRadius: BorderRadius.circular(13),
+//         border: Border.all(
+//           color: Colors.grey.shade200,
+//         ),
+//         boxShadow: [
+//           BoxShadow(
+//             color: Colors.black.withOpacity(0.025),
+//             blurRadius: 9,
+//             offset: const Offset(0, 3),
+//           ),
+//         ],
+//       ),
+//       child: TextField(
+//         controller: searchController,
+//         decoration: InputDecoration(
+//           hintText: 'Search tutor by name or institute...',
+//           hintStyle: TextStyle(
+//             fontSize: 12,
+//             color: Colors.grey.shade500,
+//           ),
+//           prefixIcon: const Icon(
+//             Icons.search,
+//             color: primaryColor,
+//           ),
+//           suffixIcon: searchController.text.isNotEmpty
+//               ? IconButton(
+//                   onPressed: () {
+//                     searchController.clear();
+//                   },
+//                   icon: const Icon(Icons.close),
+//                 )
+//               : null,
+//           border: InputBorder.none,
+//           contentPadding: const EdgeInsets.symmetric(
+//             vertical: 15,
+//           ),
+//         ),
+//       ),
+//     );
+//   }
+
+//   // ============================================================
+//   // SORT SECTION
+//   // ============================================================
+
+//   Widget _buildSortSection() {
+//     return SingleChildScrollView(
+//       scrollDirection: Axis.horizontal,
+//       child: Row(
+//         children: [
+//           _sortButton(
+//             'feedback',
+//             'Feedback',
+//             Icons.star_outline,
+//           ),
+//           const SizedBox(width: 8),
+//           _sortButton(
+//             'fee',
+//             'Payment',
+//             Icons.payments_outlined,
+//           ),
+//           const SizedBox(width: 8),
+//           _sortButton(
+//             'institute',
+//             'Institute',
+//             Icons.school_outlined,
+//           ),
+//           const SizedBox(width: 8),
+//           _sortButton(
+//             'grade',
+//             'Grade',
+//             Icons.menu_book_outlined,
+//           ),
+//         ],
+//       ),
+//     );
+//   }
+
+//   Widget _sortButton(
+//     String value,
+//     String label,
+//     IconData icon,
+//   ) {
+//     final bool active = selectedSort == value;
+
+//     return OutlinedButton.icon(
+//       onPressed: isLoading || active
+//           ? null
+//           : () => fetchTutors(sort: value),
+//       icon: Icon(
+//         icon,
+//         size: 16,
+//         color: active ? Colors.white : primaryColor,
+//       ),
+//       label: Text(
+//         label,
+//         style: TextStyle(
+//           fontSize: 11,
+//           fontWeight: FontWeight.w600,
+//           color: active ? Colors.white : textColor,
+//         ),
+//       ),
+//       style: OutlinedButton.styleFrom(
+//         backgroundColor: active ? primaryColor : Colors.white,
+//         disabledBackgroundColor:
+//             active ? primaryColor : Colors.white,
+//         side: BorderSide(
+//           color: active ? primaryColor : Colors.grey.shade300,
+//         ),
+//         padding: const EdgeInsets.symmetric(
+//           horizontal: 13,
+//           vertical: 10,
+//         ),
+//         shape: RoundedRectangleBorder(
+//           borderRadius: BorderRadius.circular(25),
+//         ),
+//       ),
+//     );
+//   }
+
+//   // ============================================================
+//   // LIST HEADING
+//   // ============================================================
+
+//   Widget _buildListHeading() {
+//     return Row(
+//       children: [
+//         const Expanded(
+//           child: Text(
+//             'Available Tutors',
+//             style: TextStyle(
+//               fontSize: 17,
+//               fontWeight: FontWeight.bold,
+//               color: textColor,
+//             ),
+//           ),
+//         ),
+//         Container(
+//           padding: const EdgeInsets.symmetric(
+//             horizontal: 11,
+//             vertical: 6,
+//           ),
+//           decoration: BoxDecoration(
+//             color: const Color(0xffE8F5F2),
+//             borderRadius: BorderRadius.circular(20),
+//           ),
+//           child: Text(
+//             '${filteredTutors.length} found',
+//             style: const TextStyle(
+//               color: darkPrimaryColor,
+//               fontWeight: FontWeight.bold,
+//               fontSize: 11,
+//             ),
+//           ),
+//         ),
+//       ],
+//     );
+//   }
+
+//   // ============================================================
+//   // EMPTY / ERROR
+//   // ============================================================
+
+//   Widget _buildEmptyView() {
+//     return Center(
+//       child: Padding(
+//         padding: const EdgeInsets.all(25),
+//         child: Column(
+//           mainAxisAlignment: MainAxisAlignment.center,
+//           children: [
+//             Icon(
+//               Icons.search_off_rounded,
+//               size: 60,
+//               color: Colors.grey.shade400,
+//             ),
+//             const SizedBox(height: 13),
+//             const Text(
+//               'No tutors found',
+//               style: TextStyle(
+//                 fontWeight: FontWeight.bold,
+//                 fontSize: 17,
+//                 color: textColor,
+//               ),
+//             ),
+//             const SizedBox(height: 7),
+//             const Text(
+//               'Try another search or refresh the tutor list.',
+//               textAlign: TextAlign.center,
+//               style: TextStyle(
+//                 color: secondaryTextColor,
+//                 fontSize: 12,
+//               ),
+//             ),
+//           ],
+//         ),
+//       ),
+//     );
+//   }
+
+//   Widget _buildErrorView() {
+//     return Center(
+//       child: Padding(
+//         padding: const EdgeInsets.all(22),
+//         child: Column(
+//           mainAxisAlignment: MainAxisAlignment.center,
+//           children: [
+//             Icon(
+//               errorIsNotFound
+//                   ? Icons.info_outline
+//                   : Icons.error_outline,
+//               size: 55,
+//               color: errorIsNotFound
+//                   ? Colors.orange.shade400
+//                   : Colors.red.shade400,
+//             ),
+//             const SizedBox(height: 13),
+//             Text(
+//               errorMessage,
+//               textAlign: TextAlign.center,
+//               style: const TextStyle(
+//                 color: secondaryTextColor,
+//                 fontSize: 12,
+//                 height: 1.5,
+//               ),
+//             ),
+//             const SizedBox(height: 18),
+//             ElevatedButton.icon(
+//               onPressed: isLoading
+//                   ? null
+//                   : () => fetchTutors(),
+//               icon: const Icon(Icons.refresh),
+//               label: const Text('Try Again'),
+//               style: ElevatedButton.styleFrom(
+//                 backgroundColor: primaryColor,
+//                 foregroundColor: Colors.white,
+//               ),
+//             ),
+//           ],
+//         ),
+//       ),
+//     );
+//   }
+
+//   // ============================================================
+//   // TUTOR CARD
+//   // ============================================================
+
+//   Widget _buildTutorCard(dynamic tutor) {
+//     if (tutor is! Map) return const SizedBox.shrink();
+
+//     final int? tutorId = _getTutorId(tutor);
+
+//     final String name = _value(
+//       tutor['tutor_name'],
+//       'Tutor',
+//     );
+
+//     final String qualification = _value(
+//       tutor['qualification'],
+//       'Not specified',
+//     );
+
+//     final String experience = _value(
+//       tutor['experience'],
+//       'Not specified',
+//     );
+
+//     final String institute = _value(
+//       tutor['institute'],
+//       'Not specified',
+//     );
+
+//     final String grade = _value(
+//       tutor['grade'],
+//       'Not specified',
+//     );
+
+//     final String location = _value(
+//       tutor['location'],
+//       'Not specified',
+//     );
+
+//     final String teachingMode = _value(
+//       tutor['teaching_mode'],
+//       'Non-Visiting',
+//     );
+
+//     final double rating = _toDouble(
+//       tutor['average_rating'],
+//     );
+
+//     final int reviews = _toInt(
+//       tutor['total_reviews'],
+//     );
+
+//     final String fee = _formatRate(
+//       tutor['hourly_rate'],
+//     );
+
+//     final bool selected = _isTutorSelected(tutorId);
+
+//     final int queueNumber = _tutorQueueNumber(tutorId);
+
+//     final bool labCompleted = _toBool(
+//       tutor['lab_completed'],
+//     );
+
+//     final slots = _getAvailableSlots(tutor);
+
+//     final previousTeachers =
+//         tutor['previous_teachers'] is List
+//             ? tutor['previous_teachers'] as List
+//             : [];
+
+//     final programmingLanguages =
+//         tutor['programming_languages'] is List
+//             ? tutor['programming_languages'] as List
+//             : [];
+
+//     return Container(
+//       margin: const EdgeInsets.only(bottom: 16),
+//       padding: const EdgeInsets.all(15),
+//       decoration: BoxDecoration(
+//         color: cardColor,
+//         borderRadius: BorderRadius.circular(18),
+//         border: Border.all(
+//           color: selected
+//               ? primaryColor
+//               : Colors.grey.shade200,
+//           width: selected ? 1.6 : 1,
+//         ),
+//         boxShadow: [
+//           BoxShadow(
+//             color: Colors.black.withOpacity(0.035),
+//             blurRadius: 12,
+//             offset: const Offset(0, 4),
+//           ),
+//         ],
+//       ),
+//       child: Column(
+//         crossAxisAlignment: CrossAxisAlignment.start,
+//         children: [
+//           // HEADER
+//           Row(
+//             children: [
+//               Checkbox(
+//                 value: selected,
+//                 activeColor: primaryColor,
+//                 shape: RoundedRectangleBorder(
+//                   borderRadius: BorderRadius.circular(5),
+//                 ),
+//                 onChanged: tutorId == null || isSubmitting
+//                     ? null
+//                     : (_) => _toggleTutorSelection(tutorId),
+//               ),
+
+//               Container(
+//                 height: 49,
+//                 width: 49,
+//                 decoration: BoxDecoration(
+//                   gradient: const LinearGradient(
+//                     colors: [
+//                       Color(0xffE2F3EE),
+//                       Color(0xffF0F8F5),
+//                     ],
+//                   ),
+//                   borderRadius: BorderRadius.circular(14),
+//                 ),
+//                 child: Center(
+//                   child: Text(
+//                     _getInitials(name),
+//                     style: const TextStyle(
+//                       color: primaryColor,
+//                       fontSize: 17,
+//                       fontWeight: FontWeight.bold,
+//                     ),
+//                   ),
+//                 ),
+//               ),
+
+//               const SizedBox(width: 11),
+
+//               Expanded(
+//                 child: Column(
+//                   crossAxisAlignment: CrossAxisAlignment.start,
+//                   children: [
+//                     Text(
+//                       name,
+//                       maxLines: 1,
+//                       overflow: TextOverflow.ellipsis,
+//                       style: const TextStyle(
+//                         fontSize: 15,
+//                         fontWeight: FontWeight.bold,
+//                         color: textColor,
+//                       ),
+//                     ),
+
+//                     const SizedBox(height: 5),
+
+//                     Row(
+//                       children: [
+//                         const Icon(
+//                           Icons.star_rounded,
+//                           color: Colors.amber,
+//                           size: 17,
+//                         ),
+//                         const SizedBox(width: 3),
+//                         Text(
+//                           rating.toStringAsFixed(1),
+//                           style: const TextStyle(
+//                             fontSize: 11,
+//                             fontWeight: FontWeight.bold,
+//                           ),
+//                         ),
+//                         const SizedBox(width: 5),
+//                         Text(
+//                           '($reviews reviews)',
+//                           style: const TextStyle(
+//                             fontSize: 10,
+//                             color: secondaryTextColor,
+//                           ),
+//                         ),
+//                       ],
+//                     ),
+//                   ],
+//                 ),
+//               ),
+//             ],
+//           ),
+
+//           // QUEUE STATUS
+//           if (selected)
+//             Container(
+//               margin: const EdgeInsets.only(top: 11),
+//               padding: const EdgeInsets.symmetric(
+//                 horizontal: 11,
+//                 vertical: 8,
+//               ),
+//               decoration: BoxDecoration(
+//                 color: const Color(0xffE8F5F2),
+//                 borderRadius: BorderRadius.circular(9),
+//               ),
+//               child: Row(
+//                 children: [
+//                   const Icon(
+//                     Icons.check_circle,
+//                     color: primaryColor,
+//                     size: 16,
+//                   ),
+//                   const SizedBox(width: 7),
+//                   Expanded(
+//                     child: Text(
+//                       queueNumber == 1
+//                           ? 'Priority #1 • Receives request first'
+//                           : 'Request queue position #$queueNumber',
+//                       style: const TextStyle(
+//                         color: darkPrimaryColor,
+//                         fontSize: 11,
+//                         fontWeight: FontWeight.w600,
+//                       ),
+//                     ),
+//                   ),
+//                 ],
+//               ),
+//             ),
+
+//           const SizedBox(height: 13),
+
+//           // TEACHING MODE
+//           _buildTag(
+//             Icons.meeting_room_outlined,
+//             teachingMode,
+//             const Color(0xffEAF2FF),
+//             const Color(0xff2457A6),
+//           ),
+
+//           const SizedBox(height: 13),
+
+//           // BASIC INFORMATION
+//           _buildInfoRow(
+//             Icons.school_outlined,
+//             qualification,
+//           ),
+
+//           const SizedBox(height: 8),
+
+//           _buildInfoRow(
+//             Icons.work_outline,
+//             experience,
+//           ),
+
+//           const SizedBox(height: 8),
+
+//           _buildInfoRow(
+//             Icons.location_on_outlined,
+//             location,
+//           ),
+
+//           const SizedBox(height: 16),
+
+//           // COURSE INFORMATION
+//           _buildSectionTitle(
+//             Icons.menu_book_outlined,
+//             'Course Information',
+//           ),
+
+//           const SizedBox(height: 10),
+
+//           Wrap(
+//             spacing: 7,
+//             runSpacing: 7,
+//             children: [
+//               _buildInfoChip(
+//                 Icons.account_balance_outlined,
+//                 institute,
+//               ),
+//               _buildInfoChip(
+//                 Icons.grade_outlined,
+//                 'Grade: $grade',
+//               ),
+//               _buildInfoChip(
+//                 Icons.payments_outlined,
+//                 'Rs. $fee/hr',
+//               ),
+//             ],
+//           ),
+
+//           const SizedBox(height: 17),
+
+//           // LAB INFORMATION
+//           _buildSectionTitle(
+//             Icons.science_outlined,
+//             'Lab Information',
+//           ),
+
+//           const SizedBox(height: 9),
+
+//           _buildStatusBox(
+//             labCompleted
+//                 ? 'Lab completed'
+//                 : 'Lab not marked as completed',
+//             labCompleted,
+//           ),
+
+//           const SizedBox(height: 17),
+
+//           // PREVIOUS TEACHERS
+//           _buildSectionTitle(
+//             Icons.person_search_outlined,
+//             'Previous Teachers',
+//           ),
+
+//           const SizedBox(height: 9),
+
+//           if (previousTeachers.isEmpty)
+//             _buildNoData(
+//               'No previous teacher information added.',
+//             )
+//           else
+//             ...previousTeachers.map((teacher) {
+//               if (teacher is! Map) {
+//                 return const SizedBox.shrink();
+//               }
+
+//               return _buildPreviousTeacher(teacher);
+//             }),
+
+//           const SizedBox(height: 17),
+
+//           // PROGRAMMING LANGUAGES
+//           _buildSectionTitle(
+//             Icons.code,
+//             'Programming Languages',
+//           ),
+
+//           const SizedBox(height: 9),
+
+//           if (programmingLanguages.isEmpty)
+//             _buildNoData(
+//               'No programming language information added.',
+//             )
+//           else
+//             Wrap(
+//               spacing: 7,
+//               runSpacing: 7,
+//               children: programmingLanguages.map((language) {
+//                 if (language is! Map) {
+//                   return const SizedBox.shrink();
+//                 }
+
+//                 final languageName = _value(
+//                   language['language_name'],
+//                   'Language',
+//                 );
+
+//                 return _buildInfoChip(
+//                   Icons.code,
+//                   languageName,
+//                 );
+//               }).toList(),
+//             ),
+
+//           const SizedBox(height: 17),
+
+//           // AVAILABLE SLOTS
+//           _buildSectionTitle(
+//             Icons.schedule,
+//             'Available LT Time Slots',
+//           ),
+
+//           const SizedBox(height: 5),
+
+//           const Text(
+//             'Choose one available LT slot for this tutor, then tick the tutor checkbox.',
+//             style: TextStyle(
+//               fontSize: 10,
+//               color: secondaryTextColor,
+//             ),
+//           ),
+
+//           const SizedBox(height: 10),
+
+//           if (slots.isEmpty)
+//             _buildNoData('No available slots.')
+//           else
+//             ...slots.map((slot) {
+//               if (slot is! Map) {
+//                 return const SizedBox.shrink();
+//               }
+
+//               return _buildSlotCard(
+//                 tutorId: tutorId,
+//                 slot: slot,
+//               );
+//             }),
+//         ],
+//       ),
+//     );
+//   }
+
+//   // ============================================================
+//   // PREVIOUS TEACHER
+//   // ============================================================
+
+//   Widget _buildPreviousTeacher(Map teacher) {
+//     final teacherName = _value(
+//       teacher['teacher_name'],
+//       'Teacher',
+//     );
+
+//     final institute = _value(
+//       teacher['institute'],
+//       'Institute not specified',
+//     );
+
+//     final year = _value(
+//       teacher['study_year'],
+//       '',
+//     );
+
+//     final description = _value(
+//       teacher['description'],
+//       '',
+//     );
+
+//     return Container(
+//       width: double.infinity,
+//       margin: const EdgeInsets.only(bottom: 8),
+//       padding: const EdgeInsets.all(11),
+//       decoration: BoxDecoration(
+//         color: const Color(0xffF8FAFB),
+//         borderRadius: BorderRadius.circular(11),
+//         border: Border.all(
+//           color: Colors.grey.shade200,
+//         ),
+//       ),
+//       child: Column(
+//         crossAxisAlignment: CrossAxisAlignment.start,
+//         children: [
+//           Text(
+//             teacherName,
+//             style: const TextStyle(
+//               fontWeight: FontWeight.bold,
+//               fontSize: 12,
+//               color: textColor,
+//             ),
+//           ),
+//           const SizedBox(height: 4),
+//           Text(
+//             institute,
+//             style: const TextStyle(
+//               color: secondaryTextColor,
+//               fontSize: 11,
+//             ),
+//           ),
+//           if (year.isNotEmpty) ...[
+//             const SizedBox(height: 4),
+//             Text(
+//               'Study year: $year',
+//               style: const TextStyle(
+//                 color: secondaryTextColor,
+//                 fontSize: 10,
+//               ),
+//             ),
+//           ],
+//           if (description.isNotEmpty) ...[
+//             const SizedBox(height: 6),
+//             Text(
+//               description,
+//               style: const TextStyle(
+//                 fontSize: 11,
+//                 height: 1.4,
+//                 color: textColor,
+//               ),
+//             ),
+//           ],
+//         ],
+//       ),
+//     );
+//   }
+
+//   // ============================================================
+//   // SLOT CARD
+//   // ============================================================
+
+//   Widget _buildSlotCard({
+//     required int? tutorId,
+//     required dynamic slot,
+//   }) {
+//     final day = _value(slot['day']);
+//     final time = _value(slot['time']);
+
+//     final selectedSlot = tutorId == null
+//         ? null
+//         : selectedTutorSlots[tutorId];
+
+//     final bool isSelected = selectedSlot != null &&
+//         _sameSlot(
+//           selectedSlot['day'] ?? '',
+//           selectedSlot['time'] ?? '',
+//           day,
+//           time,
+//         );
+
+//     final roomName = _value(
+//       slot['lt_room_name'],
+//       'LT Room',
+//     );
+
+//     final capacity = _toInt(
+//       slot['lt_room_capacity'],
+//     );
+
+//     final booked = _toInt(
+//       slot['lt_booked_count'],
+//     );
+
+//     final remaining = _toInt(
+//       slot['lt_remaining_capacity'],
+//     );
+
+//     final bool canSelect =
+//         tutorId != null &&
+//             _toBool(slot['is_available'] ?? slot['isAvailable']);
+
+//     return Container(
+//       margin: const EdgeInsets.only(bottom: 10),
+//       padding: const EdgeInsets.all(11),
+//       decoration: BoxDecoration(
+//         color: isSelected
+//             ? const Color(0xffE8F5F2)
+//             : const Color(0xffF8FAFB),
+//         borderRadius: BorderRadius.circular(12),
+//         border: Border.all(
+//           color: isSelected
+//               ? primaryColor
+//               : Colors.grey.shade200,
+//         ),
+//       ),
+//       child: Column(
+//         children: [
+//           Row(
+//             children: [
+//               const Icon(
+//                 Icons.calendar_today_outlined,
+//                 size: 15,
+//                 color: primaryColor,
+//               ),
+//               const SizedBox(width: 7),
+
+//               Expanded(
+//                 child: Text(
+//                   day,
+//                   style: const TextStyle(
+//                     fontSize: 11,
+//                     fontWeight: FontWeight.bold,
+//                   ),
+//                 ),
+//               ),
+
+//               const Icon(
+//                 Icons.access_time,
+//                 size: 15,
+//                 color: primaryColor,
+//               ),
+
+//               const SizedBox(width: 6),
+
+//               Expanded(
+//                 child: Text(
+//                   time,
+//                   style: const TextStyle(
+//                     fontSize: 11,
+//                     fontWeight: FontWeight.bold,
+//                   ),
+//                 ),
+//               ),
+//             ],
+//           ),
+
+//           const SizedBox(height: 11),
+
+//           Row(
+//             children: [
+//               Expanded(
+//                 child: Row(
+//                   children: [
+//                     Icon(
+//                       Icons.meeting_room_outlined,
+//                       size: 16,
+//                       color: Colors.blue.shade700,
+//                     ),
+//                     const SizedBox(width: 6),
+//                     Expanded(
+//                       child: Text(
+//                         roomName,
+//                         style: TextStyle(
+//                           fontSize: 11,
+//                           color: Colors.blue.shade800,
+//                           fontWeight: FontWeight.w600,
+//                         ),
+//                       ),
+//                     ),
+//                   ],
+//                 ),
+//               ),
+
+//               Text(
+//                 '$remaining/$capacity left',
+//                 style: TextStyle(
+//                   fontSize: 10,
+//                   fontWeight: FontWeight.bold,
+//                   color: remaining > 0
+//                       ? darkPrimaryColor
+//                       : Colors.red,
+//                 ),
+//               ),
+//             ],
+//           ),
+
+//           const SizedBox(height: 8),
+
+//           Row(
+//             children: [
+//               Expanded(
+//                 child: Text(
+//                   'Booked: $booked  •  Remaining: $remaining',
+//                   style: const TextStyle(
+//                     fontSize: 10,
+//                     color: secondaryTextColor,
+//                   ),
+//                 ),
+//               ),
+
+//               SizedBox(
+//                 height: 34,
+//                 child: ElevatedButton(
+//                   onPressed: !canSelect || isSubmitting
+//                       ? null
+//                       : () {
+//                           _selectSlot(
+//                             tutorId: tutorId!,
+//                             day: day,
+//                             time: time,
+//                           );
+//                         },
+//                   style: ElevatedButton.styleFrom(
+//                     backgroundColor: primaryColor,
+//                     disabledBackgroundColor: Colors.grey.shade300,
+//                     foregroundColor: Colors.white,
+//                     elevation: 0,
+//                     padding: const EdgeInsets.symmetric(
+//                       horizontal: 14,
+//                     ),
+//                     shape: RoundedRectangleBorder(
+//                       borderRadius: BorderRadius.circular(9),
+//                     ),
+//                   ),
+//                   child: Text(
+//                     isSelected ? 'Selected' : 'Select',
+//                     style: const TextStyle(
+//                       fontSize: 10,
+//                       fontWeight: FontWeight.bold,
+//                     ),
+//                   ),
+//                 ),
+//               ),
+//             ],
+//           ),
+
+//         ],
+//       ),
+//     );
+//   }
+
+//   // ============================================================
+//   // UI HELPERS
+//   // ============================================================
+
+//   Widget _buildSectionTitle(
+//     IconData icon,
+//     String title,
+//   ) {
+//     return Row(
+//       children: [
+//         Icon(
+//           icon,
+//           size: 17,
+//           color: primaryColor,
+//         ),
+//         const SizedBox(width: 8),
+//         Text(
+//           title,
+//           style: const TextStyle(
+//             fontSize: 13,
+//             fontWeight: FontWeight.bold,
+//             color: textColor,
+//           ),
+//         ),
+//       ],
+//     );
+//   }
+
+//   Widget _buildInfoRow(
+//     IconData icon,
+//     String value,
+//   ) {
+//     return Row(
+//       crossAxisAlignment: CrossAxisAlignment.start,
+//       children: [
+//         Icon(
+//           icon,
+//           size: 16,
+//           color: secondaryTextColor,
+//         ),
+//         const SizedBox(width: 9),
+//         Expanded(
+//           child: Text(
+//             value,
+//             style: const TextStyle(
+//               fontSize: 11,
+//               color: secondaryTextColor,
+//             ),
+//           ),
+//         ),
+//       ],
+//     );
+//   }
+
+//   Widget _buildTag(
+//     IconData icon,
+//     String label,
+//     Color background,
+//     Color foreground,
+//   ) {
+//     return Container(
+//       padding: const EdgeInsets.symmetric(
+//         horizontal: 10,
+//         vertical: 7,
+//       ),
+//       decoration: BoxDecoration(
+//         color: background,
+//         borderRadius: BorderRadius.circular(9),
+//       ),
+//       child: Row(
+//         mainAxisSize: MainAxisSize.min,
+//         children: [
+//           Icon(
+//             icon,
+//             size: 14,
+//             color: foreground,
+//           ),
+//           const SizedBox(width: 6),
+//           Text(
+//             label,
+//             style: TextStyle(
+//               fontSize: 11,
+//               fontWeight: FontWeight.w600,
+//               color: foreground,
+//             ),
+//           ),
+//         ],
+//       ),
+//     );
+//   }
+
+//   Widget _buildInfoChip(
+//     IconData icon,
+//     String label,
+//   ) {
+//     return Container(
+//       padding: const EdgeInsets.symmetric(
+//         horizontal: 9,
+//         vertical: 8,
+//       ),
+//       decoration: BoxDecoration(
+//         color: const Color(0xffF1F5F5),
+//         borderRadius: BorderRadius.circular(9),
+//       ),
+//       child: Row(
+//         mainAxisSize: MainAxisSize.min,
+//         children: [
+//           Icon(
+//             icon,
+//             size: 13,
+//             color: primaryColor,
+//           ),
+//           const SizedBox(width: 5),
+//           Text(
+//             label,
+//             style: const TextStyle(
+//               fontSize: 10,
+//               fontWeight: FontWeight.w600,
+//               color: textColor,
+//             ),
+//           ),
+//         ],
+//       ),
+//     );
+//   }
+
+//   Widget _buildStatusBox(
+//     String label,
+//     bool completed,
+//   ) {
+//     final Color color = completed
+//         ? darkPrimaryColor
+//         : Colors.orange.shade800;
+
+//     final Color background = completed
+//         ? Colors.green.shade50
+//         : Colors.orange.shade50;
+
+//     return Container(
+//       width: double.infinity,
+//       padding: const EdgeInsets.all(10),
+//       decoration: BoxDecoration(
+//         color: background,
+//         borderRadius: BorderRadius.circular(10),
+//       ),
+//       child: Row(
+//         children: [
+//           Icon(
+//             completed
+//                 ? Icons.check_circle_outline
+//                 : Icons.info_outline,
+//             color: color,
+//             size: 17,
+//           ),
+//           const SizedBox(width: 9),
+//           Expanded(
+//             child: Text(
+//               label,
+//               style: TextStyle(
+//                 fontSize: 11,
+//                 fontWeight: FontWeight.w600,
+//                 color: color,
+//               ),
+//             ),
+//           ),
+//         ],
+//       ),
+//     );
+//   }
+
+//   Widget _buildNoData(String message) {
+//     return Container(
+//       width: double.infinity,
+//       padding: const EdgeInsets.all(11),
+//       decoration: BoxDecoration(
+//         color: const Color(0xffF8FAFB),
+//         borderRadius: BorderRadius.circular(10),
+//       ),
+//       child: Text(
+//         message,
+//         style: const TextStyle(
+//           fontSize: 11,
+//           color: secondaryTextColor,
+//         ),
+//       ),
+//     );
+//   }
+
+//   // ============================================================
+//   // BOTTOM BOOKING BAR
+//   // ============================================================
+
+//   Widget _buildBottomBookingBar() {
+//     final bool hasSlot = _selectedSlotAvailableForAllTutors();
+//     final int tutorsWithSlots = selectedTutorSlots.keys
+//         .where((id) => selectedTutorIds.contains(id))
+//         .length;
+
+//     return SafeArea(
+//       top: false,
+//       child: Container(
+//         padding: const EdgeInsets.fromLTRB(
+//           16,
+//           13,
+//           16,
+//           13,
+//         ),
+//         decoration: BoxDecoration(
+//           color: Colors.white,
+//           boxShadow: [
+//             BoxShadow(
+//               color: Colors.black.withOpacity(0.07),
+//               blurRadius: 15,
+//               offset: const Offset(0, -4),
+//             ),
+//           ],
+//         ),
+//         child: Column(
+//           mainAxisSize: MainAxisSize.min,
+//           children: [
+//             Row(
+//               children: [
+//                 Container(
+//                   height: 37,
+//                   width: 37,
+//                   decoration: BoxDecoration(
+//                     color: const Color(0xffE8F5F2),
+//                     borderRadius: BorderRadius.circular(10),
+//                   ),
+//                   child: const Icon(
+//                     Icons.people_outline,
+//                     color: primaryColor,
+//                     size: 20,
+//                   ),
+//                 ),
+
+//                 const SizedBox(width: 10),
+
+//                 Expanded(
+//                   child: Column(
+//                     crossAxisAlignment: CrossAxisAlignment.start,
+//                     children: [
+//                       Text(
+//                         '${selectedTutorIds.length} Tutor(s) Selected',
+//                         style: const TextStyle(
+//                           fontWeight: FontWeight.bold,
+//                           fontSize: 12,
+//                           color: textColor,
+//                         ),
+//                       ),
+//                       const SizedBox(height: 3),
+//                       Text(
+//                         '$tutorsWithSlots of ${selectedTutorIds.length} tutor(s) have an LT slot selected',
+//                         style: const TextStyle(
+//                           color: secondaryTextColor,
+//                           fontSize: 10,
+//                         ),
+//                       ),
+//                     ],
+//                   ),
+//                 ),
+
+//                 TextButton(
+//                   onPressed: isSubmitting
+//                       ? null
+//                       : _clearSelection,
+//                   child: const Text(
+//                     'Clear',
+//                     style: TextStyle(
+//                       color: Colors.red,
+//                       fontSize: 11,
+//                       fontWeight: FontWeight.w600,
+//                     ),
+//                   ),
+//                 ),
+//               ],
+//             ),
+
+//             if (selectedTutorIds.isNotEmpty) ...[
+//               const SizedBox(height: 11),
+//               Container(
+//                 width: double.infinity,
+//                 padding: const EdgeInsets.all(11),
+//                 decoration: BoxDecoration(
+//                   color: const Color(0xffE8F5F2),
+//                   borderRadius: BorderRadius.circular(10),
+//                 ),
+//                 child: Column(
+//                   crossAxisAlignment: CrossAxisAlignment.start,
+//                   children: [
+//                     for (final line in _selectedScheduleLines())
+//                       Padding(
+//                         padding: const EdgeInsets.only(bottom: 5),
+//                         child: Row(
+//                           crossAxisAlignment: CrossAxisAlignment.start,
+//                           children: [
+//                             const Icon(
+//                               Icons.event_available,
+//                               size: 15,
+//                               color: primaryColor,
+//                             ),
+//                             const SizedBox(width: 7),
+//                             Expanded(
+//                               child: Text(
+//                                 line,
+//                                 style: const TextStyle(
+//                                   fontSize: 10,
+//                                   fontWeight: FontWeight.w600,
+//                                   color: darkPrimaryColor,
+//                                 ),
+//                               ),
+//                             ),
+//                           ],
+//                         ),
+//                       ),
+//                   ],
+//                 ),
+//               ),
+//             ],
+
+//             const SizedBox(height: 11),
+
+//             SizedBox(
+//               width: double.infinity,
+//               height: 49,
+//               child: ElevatedButton.icon(
+//                 onPressed: isSubmitting
+//                     ? null
+//                     : hasSlot
+//                         ? _showBookingDialog
+//                         : null,
+//                 icon: const Icon(
+//                   Icons.send_outlined,
+//                   size: 19,
+//                 ),
+//                 label: Text(
+//                   isSubmitting
+//                       ? 'Sending Request...'
+//                       : hasSlot
+//                           ? 'Continue & Send Request'
+//                           : 'Select a Slot for Every Tutor',
+//                   style: const TextStyle(
+//                     fontWeight: FontWeight.bold,
+//                     fontSize: 12,
+//                   ),
+//                 ),
+//                 style: ElevatedButton.styleFrom(
+//                   backgroundColor: primaryColor,
+//                   disabledBackgroundColor: Colors.grey.shade400,
+//                   foregroundColor: Colors.white,
+//                   elevation: 0,
+//                   shape: RoundedRectangleBorder(
+//                     borderRadius: BorderRadius.circular(13),
+//                   ),
+//                 ),
+//               ),
+//             ),
+//           ],
+//         ),
+//       ),
+//     );
+//   }
+// }
+

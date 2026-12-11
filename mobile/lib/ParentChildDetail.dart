@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -201,20 +200,12 @@ class _ParentChildDetailState extends State<ParentChildDetail> {
 
         List<dynamic> schedules = [];
 
-        // API directly returns:
-        // [
-        //   {...},
-        //   {...}
-        // ]
-
+        // API directly returns: [ {...}, {...} ]
         if (decoded is List) {
           schedules = decoded;
         }
 
-        // API returns:
-        // {
-        //   "data": [...]
-        // }
+        // API returns: { "data": [...] }
         else if (decoded is Map<String, dynamic>) {
           final possibleData = [
             decoded['data'],
@@ -437,7 +428,7 @@ class _ParentChildDetailState extends State<ParentChildDetail> {
   }
 
   // ============================================================
-  // PROFILE INFO ITEM
+  // PROFILE INFO ITEM (compact)
   // ============================================================
 
   Widget _profileInfo(
@@ -447,12 +438,12 @@ class _ParentChildDetailState extends State<ParentChildDetail> {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(
-        horizontal: 14,
-        vertical: 11,
+        horizontal: 10,
+        vertical: 6,
       ),
       decoration: BoxDecoration(
         color: Colors.grey.shade50,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: Colors.grey.shade200,
         ),
@@ -460,27 +451,28 @@ class _ParentChildDetailState extends State<ParentChildDetail> {
       child: Row(
         children: [
           Container(
-            width: 34,
-            height: 34,
+            width: 26,
+            height: 26,
             decoration: BoxDecoration(
               color: lightPrimaryColor,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(
               icon,
-              size: 17,
+              size: 14,
               color: primaryColor,
             ),
           ),
 
-          const SizedBox(width: 11),
+          const SizedBox(width: 9),
 
           Expanded(
             child: Text(
               value,
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontSize: 13,
+                fontSize: 12,
                 fontWeight: FontWeight.w500,
                 color: Colors.black87,
               ),
@@ -492,7 +484,7 @@ class _ParentChildDetailState extends State<ParentChildDetail> {
   }
 
   // ============================================================
-  // STAT CARD
+  // STAT CARD (compact)
   // ============================================================
 
   Widget _statCard(
@@ -503,51 +495,59 @@ class _ParentChildDetailState extends State<ParentChildDetail> {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(
-          vertical: 14,
-          horizontal: 8,
+          vertical: 8,
+          horizontal: 6,
         ),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: Colors.grey.shade200,
           ),
         ),
-        child: Column(
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 34,
-              height: 34,
+              width: 28,
+              height: 28,
               decoration: BoxDecoration(
                 color: lightPrimaryColor,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Icon(
                 icon,
                 color: primaryColor,
-                size: 18,
+                size: 15,
               ),
             ),
 
-            const SizedBox(height: 7),
+            const SizedBox(width: 7),
 
-            Text(
-              value,
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-                color: darkPrimaryColor,
-              ),
-            ),
-
-            const SizedBox(height: 2),
-
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 10,
-                color: Colors.grey.shade600,
-                fontWeight: FontWeight.w500,
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    value,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: darkPrimaryColor,
+                    ),
+                  ),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 9,
+                      color: Colors.grey.shade600,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -568,25 +568,350 @@ class _ParentChildDetailState extends State<ParentChildDetail> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 14,
-          height: 14,
+          width: 12,
+          height: 12,
           decoration: BoxDecoration(
             color: color,
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(3),
           ),
         ),
 
-        const SizedBox(width: 6),
+        const SizedBox(width: 5),
 
         Text(
           title,
           style: TextStyle(
-            fontSize: 11,
+            fontSize: 10,
             color: Colors.grey.shade700,
             fontWeight: FontWeight.w500,
           ),
         ),
       ],
+    );
+  }
+
+  // ============================================================
+  // TIMETABLE (fits the screen, no scrolling at all)
+  // ============================================================
+
+  Widget _buildTimetable() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const double timeWidth = 64;
+        final double dayWidth =
+            (constraints.maxWidth - timeWidth) / daysOfWeek.length;
+
+        return Column(
+          children: [
+            // DAY HEADER
+            SizedBox(
+              height: 22,
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: timeWidth,
+                    child: Text(
+                      'TIME',
+                      style: TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                  ),
+                  for (final day in daysOfWeek)
+                    SizedBox(
+                      width: dayWidth,
+                      child: Center(
+                        child: Text(
+                          day,
+                          maxLines: 1,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black87,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+
+            Container(
+              height: 1,
+              color: Colors.grey.shade200,
+            ),
+
+            // TIME ROWS - each row shares the remaining height equally
+            Expanded(
+              child: Column(
+                children: [
+                  for (final timeSlot in timeSlots)
+                    Expanded(
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: timeWidth,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                timeSlot,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 8.5,
+                                  color: Colors.grey.shade700,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+
+                          for (final day in daysOfWeek)
+                            Builder(
+                              builder: (context) {
+                                final active = _isClassActive(
+                                  day,
+                                  timeSlot,
+                                );
+
+                                return SizedBox(
+                                  width: dayWidth,
+                                  child: Padding(
+                                    padding:
+                                        const EdgeInsets.all(1.5),
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        color: active
+                                            ? primaryColor
+                                            : const Color(
+                                                0xFFF1F3F4,
+                                              ),
+                                        borderRadius:
+                                            BorderRadius.circular(
+                                          5,
+                                        ),
+                                      ),
+                                      child: active
+                                          ? const FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Icon(
+                                                Icons.check_rounded,
+                                                color: Colors.white,
+                                                size: 14,
+                                              ),
+                                            )
+                                          : null,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // ============================================================
+  // TIMETABLE CARD
+  // ============================================================
+
+  Widget _buildTimetableCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: Colors.grey.shade200,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // HEADER
+          Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: lightPrimaryColor,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.calendar_month_rounded,
+                  color: primaryColor,
+                  size: 18,
+                ),
+              ),
+
+              const SizedBox(width: 9),
+
+              const Expanded(
+                child: Text(
+                  'Weekly Timetable',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.black87,
+                  ),
+                ),
+              ),
+
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: lightPrimaryColor,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: const BoxDecoration(
+                        color: primaryColor,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Text(
+                      'Active',
+                      style: TextStyle(
+                        color: darkPrimaryColor,
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 8),
+
+          // BODY
+          Expanded(
+            child: isLoading
+                ? const Center(
+                    child: CircularProgressIndicator(
+                      color: primaryColor,
+                    ),
+                  )
+                : scheduleList.isEmpty
+                    ? _buildEmptySchedule()
+                    : _buildTimetable(),
+          ),
+
+          if (!isLoading && scheduleList.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _legend(primaryColor, 'Scheduled Class'),
+                const SizedBox(width: 20),
+                _legend(Colors.grey.shade300, 'Available'),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // EMPTY SCHEDULE
+  // ============================================================
+
+  Widget _buildEmptySchedule() {
+    return Center(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: Colors.grey.shade100,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.event_busy_outlined,
+                size: 32,
+                color: Colors.grey.shade500,
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            const Text(
+              'No Schedule Found',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.black87,
+              ),
+            ),
+
+            const SizedBox(height: 5),
+
+            Text(
+              'No classes are currently scheduled for this student.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.grey.shade600,
+              ),
+            ),
+
+            const SizedBox(height: 14),
+
+            OutlinedButton.icon(
+              onPressed: fetchChildSchedule,
+              icon: const Icon(
+                Icons.refresh,
+                size: 17,
+              ),
+              label: const Text('Refresh Schedule'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: primaryColor,
+                side: const BorderSide(
+                  color: primaryColor,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -625,7 +950,6 @@ class _ParentChildDetailState extends State<ParentChildDetail> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
-
         scrolledUnderElevation: 0,
 
         leading: IconButton(
@@ -642,16 +966,11 @@ class _ParentChildDetailState extends State<ParentChildDetail> {
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // ==================================================
-            // LOGO
-            // ==================================================
-
             Image.asset(
               'assets/images/logo.png',
               height: 38,
               width: 38,
               fit: BoxFit.contain,
-
               errorBuilder: (
                 context,
                 error,
@@ -675,15 +994,10 @@ class _ParentChildDetailState extends State<ParentChildDetail> {
 
             const SizedBox(width: 9),
 
-            // ==================================================
-            // TITLE
-            // ==================================================
-
-            Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+            const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
-              children: const [
+              children: [
                 Text(
                   'House of Tutor',
                   style: TextStyle(
@@ -717,739 +1031,142 @@ class _ParentChildDetailState extends State<ParentChildDetail> {
               Icons.refresh_rounded,
               color: primaryColor,
             ),
-            onPressed: isLoading
-                ? null
-                : fetchChildSchedule,
+            onPressed: isLoading ? null : fetchChildSchedule,
           ),
         ],
       ),
 
       // ========================================================
-      // BODY
+      // BODY - NO SCROLLING
       // ========================================================
 
-      body: RefreshIndicator(
-        color: primaryColor,
-        onRefresh: fetchChildSchedule,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+          child: Column(
+            children: [
+              // ==================================================
+              // CHILD PROFILE CARD (no logo circle)
+              // ==================================================
 
-        child: SingleChildScrollView(
-          physics:
-              const AlwaysScrollableScrollPhysics(),
-
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-
-            child: Column(
-              children: [
-                // ==================================================
-                // CHILD PROFILE CARD
-                // ==================================================
-
-                Container(
-                  width: double.infinity,
-
-                  padding: const EdgeInsets.all(18),
-
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius:
-                        BorderRadius.circular(20),
-
-                    border: Border.all(
-                      color: Colors.grey.shade200,
-                    ),
-
-                    boxShadow: [
-                      BoxShadow(
-                        color:
-                            Colors.black.withOpacity(0.04),
-                        blurRadius: 12,
-                        offset:
-                            const Offset(0, 5),
-                      ),
-                    ],
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: Colors.grey.shade200,
                   ),
-
-                  child: Column(
-                    children: [
-                      // ==================================================
-                      // LOGO + PROFILE ICON
-                      // ==================================================
-
-                      Stack(
-                        alignment: Alignment.bottomRight,
-                        children: [
-                          Container(
-                            width: 86,
-                            height: 86,
-
-                            padding:
-                                const EdgeInsets.all(4),
-
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color:
-                                  lightPrimaryColor,
-
-                              border: Border.all(
-                                color:
-                                    Colors.teal.shade100,
-                                width: 2,
-                              ),
-                            ),
-
-                            child: Container(
-                              decoration:
-                                  const BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Colors.white,
-                              ),
-
-                              child: ClipOval(
-                                child: Image.asset(
-                                  'assets/images/logo.png',
-                                  fit: BoxFit.contain,
-
-                                  errorBuilder: (
-                                    context,
-                                    error,
-                                    stackTrace,
-                                  ) {
-                                    return const Icon(
-                                      Icons.person,
-                                      size: 48,
-                                      color:
-                                          primaryColor,
-                                    );
-                                  },
-                                ),
-                              ),
-                            ),
-                          ),
-
-                          Container(
-                            width: 27,
-                            height: 27,
-
-                            decoration:
-                                BoxDecoration(
-                              color: primaryColor,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: Colors.white,
-                                width: 3,
-                              ),
-                            ),
-
-                            child: const Icon(
-                              Icons.person,
-                              size: 13,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 12),
-
-                      // ==================================================
-                      // STUDENT NAME
-                      // ==================================================
-
-                      Text(
-                        studentName.toString(),
-                        textAlign: TextAlign.center,
-
-                        style: const TextStyle(
-                          fontSize: 21,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black87,
-                        ),
-                      ),
-
-                      const SizedBox(height: 5),
-
-                      Container(
-                        padding:
-                            const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 5,
-                        ),
-
-                        decoration: BoxDecoration(
-                          color: lightPrimaryColor,
-                          borderRadius:
-                              BorderRadius.circular(20),
-                        ),
-
-                        child: const Text(
-                          'Student',
-                          style: TextStyle(
-                            color: darkPrimaryColor,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(height: 16),
-
-                      // ==================================================
-                      // EMAIL
-                      // ==================================================
-
-                      _profileInfo(
-                        Icons.email_outlined,
-                        studentEmail.toString(),
-                      ),
-
-                      const SizedBox(height: 8),
-
-                      // ==================================================
-                      // PHONE
-                      // ==================================================
-
-                      _profileInfo(
-                        Icons.phone_outlined,
-                        studentPhone.toString(),
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 14),
-
-                // ==================================================
-                // SCHEDULE SUMMARY
-                // ==================================================
-
-                Row(
-                  children: [
-                    _statCard(
-                      Icons.event_available,
-                      'Classes',
-                      isLoading
-                          ? '-'
-                          : _getTotalClasses()
-                              .toString(),
-                    ),
-
-                    const SizedBox(width: 10),
-
-                    _statCard(
-                      Icons.calendar_month,
-                      'Active Days',
-                      isLoading
-                          ? '-'
-                          : _getActiveDays()
-                              .toString(),
-                    ),
-
-                    const SizedBox(width: 10),
-
-                    _statCard(
-                      Icons.access_time,
-                      'Time Slots',
-                      isLoading
-                          ? '-'
-                          : scheduleList.length
-                              .toString(),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.04),
+                      blurRadius: 12,
+                      offset: const Offset(0, 5),
                     ),
                   ],
                 ),
+                child: Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            studentName.toString(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.black87,
+                            ),
+                          ),
+                        ),
 
-                const SizedBox(height: 14),
+                        const SizedBox(width: 8),
 
-                // ==================================================
-                // WEEKLY TIMETABLE CARD
-                // ==================================================
-
-                Container(
-                  width: double.infinity,
-
-                  padding: const EdgeInsets.all(16),
-
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-
-                    borderRadius:
-                        BorderRadius.circular(20),
-
-                    border: Border.all(
-                      color: Colors.grey.shade200,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: lightPrimaryColor,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: const Text(
+                            'Student',
+                            style: TextStyle(
+                              color: darkPrimaryColor,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
 
-                    boxShadow: [
-                      BoxShadow(
-                        color:
-                            Colors.black.withOpacity(0.04),
-                        blurRadius: 12,
-                        offset:
-                            const Offset(0, 5),
-                      ),
-                    ],
-                  ),
-
-                  child: Column(
-                    crossAxisAlignment:
-                        CrossAxisAlignment.start,
-
-                    children: [
-                      // ==================================================
-                      // HEADER
-                      // ==================================================
-
-                      Row(
-                        children: [
-                          Container(
-                            width: 42,
-                            height: 42,
-
-                            decoration: BoxDecoration(
-                              color:
-                                  lightPrimaryColor,
-                              borderRadius:
-                                  BorderRadius.circular(12),
-                            ),
-
-                            child: const Icon(
-                              Icons.calendar_month_rounded,
-                              color: primaryColor,
-                              size: 22,
-                            ),
-                          ),
-
-                          const SizedBox(width: 11),
-
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment:
-                                  CrossAxisAlignment.start,
-
-                              children: [
-                                const Text(
-                                  'Weekly Timetable',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight:
-                                        FontWeight.bold,
-                                    color:
-                                        Colors.black87,
-                                  ),
-                                ),
-
-                                const SizedBox(height: 3),
-
-                                Text(
-                                  'Student class schedule',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color:
-                                        Colors.grey.shade600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          // ACTIVE BADGE
-
-                          Container(
-                            padding:
-                                const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 6,
-                            ),
-
-                            decoration: BoxDecoration(
-                              color:
-                                  lightPrimaryColor,
-                              borderRadius:
-                                  BorderRadius.circular(20),
-                            ),
-
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 7,
-                                  height: 7,
-                                  decoration:
-                                      const BoxDecoration(
-                                    color: primaryColor,
-                                    shape:
-                                        BoxShape.circle,
-                                  ),
-                                ),
-
-                                const SizedBox(width: 5),
-
-                                const Text(
-                                  'Active',
-                                  style: TextStyle(
-                                    color:
-                                        darkPrimaryColor,
-                                    fontSize: 10,
-                                    fontWeight:
-                                        FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 18),
-
-                      // ==================================================
-                      // LOADING
-                      // ==================================================
-
-                      if (isLoading)
-                        const Center(
-                          child: Padding(
-                            padding:
-                                EdgeInsets.all(40),
-                            child:
-                                CircularProgressIndicator(
-                              color: primaryColor,
-                            ),
-                          ),
-                        )
-
-                      // ==================================================
-                      // EMPTY SCHEDULE
-                      // ==================================================
-
-                      else if (scheduleList.isEmpty)
-                        Center(
-                          child: Padding(
-                            padding:
-                                const EdgeInsets.symmetric(
-                              vertical: 35,
-                            ),
-
-                            child: Column(
-                              children: [
-                                Container(
-                                  width: 70,
-                                  height: 70,
-
-                                  decoration:
-                                      BoxDecoration(
-                                    color:
-                                        Colors.grey.shade100,
-                                    shape:
-                                        BoxShape.circle,
-                                  ),
-
-                                  child: Icon(
-                                    Icons
-                                        .event_busy_outlined,
-                                    size: 34,
-                                    color:
-                                        Colors.grey.shade500,
-                                  ),
-                                ),
-
-                                const SizedBox(height: 13),
-
-                                const Text(
-                                  'No Schedule Found',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight:
-                                        FontWeight.bold,
-                                    color:
-                                        Colors.black87,
-                                  ),
-                                ),
-
-                                const SizedBox(height: 5),
-
-                                Text(
-                                  'No classes are currently scheduled for this student.',
-                                  textAlign:
-                                      TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color:
-                                        Colors.grey.shade600,
-                                  ),
-                                ),
-
-                                const SizedBox(height: 16),
-
-                                OutlinedButton.icon(
-                                  onPressed:
-                                      fetchChildSchedule,
-
-                                  icon: const Icon(
-                                    Icons.refresh,
-                                    size: 17,
-                                  ),
-
-                                  label: const Text(
-                                    'Refresh Schedule',
-                                  ),
-
-                                  style:
-                                      OutlinedButton.styleFrom(
-                                    foregroundColor:
-                                        primaryColor,
-                                    side: const BorderSide(
-                                      color: primaryColor,
-                                    ),
-                                    shape:
-                                        RoundedRectangleBorder(
-                                      borderRadius:
-                                          BorderRadius.circular(
-                                              10),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        )
-
-                      // ==================================================
-                      // TIMETABLE
-                      // ==================================================
-
-                      else
-                        Column(
-                          crossAxisAlignment:
-                              CrossAxisAlignment.start,
-
-                          children: [
-                            // ==================================================
-                            // HORIZONTAL TABLE
-                            // ==================================================
-
-                            SingleChildScrollView(
-                              scrollDirection:
-                                  Axis.horizontal,
-
-                              child: Column(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment.start,
-
-                                children: [
-                                  // ==================================================
-                                  // DAY HEADER
-                                  // ==================================================
-
-                                  Row(
-                                    children: [
-                                      Container(
-                                        width: 92,
-                                        height: 36,
-
-                                        alignment:
-                                            Alignment.centerLeft,
-
-                                        child: Text(
-                                          'TIME',
-                                          style:
-                                              TextStyle(
-                                            fontSize: 10,
-                                            fontWeight:
-                                                FontWeight.bold,
-                                            color: Colors
-                                                .grey
-                                                .shade600,
-                                          ),
-                                        ),
-                                      ),
-
-                                      for (final day
-                                          in daysOfWeek)
-                                        Container(
-                                          width: 46,
-                                          height: 36,
-
-                                          alignment:
-                                              Alignment.center,
-
-                                          child: Text(
-                                            day,
-                                            style:
-                                                const TextStyle(
-                                              fontSize: 11,
-                                              fontWeight:
-                                                  FontWeight.bold,
-                                              color:
-                                                  Colors.black87,
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-
-                                  Container(
-                                    height: 1,
-                                    color:
-                                        Colors.grey.shade200,
-                                  ),
-
-                                  const SizedBox(height: 5),
-
-                                  // ==================================================
-                                  // TIME ROWS
-                                  // ==================================================
-
-                                  for (final timeSlot
-                                      in timeSlots)
-                                    Padding(
-                                      padding:
-                                          const EdgeInsets
-                                              .symmetric(
-                                        vertical: 3,
-                                      ),
-
-                                      child: Row(
-                                        children: [
-                                          // ==================================================
-                                          // TIME
-                                          // ==================================================
-
-                                          SizedBox(
-                                            width: 92,
-
-                                            child: Text(
-                                              timeSlot,
-                                              style:
-                                                  TextStyle(
-                                                fontSize: 9,
-                                                color: Colors
-                                                    .grey
-                                                    .shade700,
-                                                fontWeight:
-                                                    FontWeight.w600,
-                                              ),
-                                            ),
-                                          ),
-
-                                          // ==================================================
-                                          // DAYS
-                                          // ==================================================
-
-                                          for (final day
-                                              in daysOfWeek)
-                                            Builder(
-                                              builder:
-                                                  (context) {
-                                                final active =
-                                                    _isClassActive(
-                                                  day,
-                                                  timeSlot,
-                                                );
-
-                                                return Container(
-                                                  width: 42,
-                                                  height: 38,
-
-                                                  margin:
-                                                      const EdgeInsets
-                                                          .symmetric(
-                                                    horizontal:
-                                                        2,
-                                                  ),
-
-                                                  decoration:
-                                                      BoxDecoration(
-                                                    color: active
-                                                        ? primaryColor
-                                                        : const Color(
-                                                            0xFFF1F3F4,
-                                                          ),
-
-                                                    borderRadius:
-                                                        BorderRadius
-                                                            .circular(
-                                                      8,
-                                                    ),
-
-                                                    border:
-                                                        Border.all(
-                                                      color: active
-                                                          ? primaryColor
-                                                          : Colors
-                                                              .grey
-                                                              .shade200,
-                                                    ),
-                                                  ),
-
-                                                  child: active
-                                                      ? const Icon(
-                                                          Icons
-                                                              .check_rounded,
-                                                          color: Colors
-                                                              .white,
-                                                          size: 18,
-                                                        )
-                                                      : null,
-                                                );
-                                              },
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-
-                            const SizedBox(height: 18),
-
-                            // ==================================================
-                            // LEGEND
-                            // ==================================================
-
-                            Container(
-                              width: double.infinity,
-
-                              padding:
-                                  const EdgeInsets.all(12),
-
-                              decoration:
-                                  BoxDecoration(
-                                color:
-                                    Colors.grey.shade50,
-                                borderRadius:
-                                    BorderRadius.circular(
-                                  12,
-                                ),
-                              ),
-
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.center,
-
-                                children: [
-                                  _legend(
-                                    primaryColor,
-                                    'Scheduled Class',
-                                  ),
-
-                                  const SizedBox(width: 25),
-
-                                  _legend(
-                                    Colors.grey.shade300,
-                                    'Available',
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
+                    const SizedBox(height: 10),
+
+                    _profileInfo(
+                      Icons.email_outlined,
+                      studentEmail.toString(),
+                    ),
+
+                    const SizedBox(height: 6),
+
+                    _profileInfo(
+                      Icons.phone_outlined,
+                      studentPhone.toString(),
+                    ),
+                  ],
                 ),
+              ),
 
-                const SizedBox(height: 20),
-              ],
-            ),
+              const SizedBox(height: 10),
+
+              // ==================================================
+              // SCHEDULE SUMMARY
+              // ==================================================
+
+              Row(
+                children: [
+                  _statCard(
+                    Icons.event_available,
+                    'Classes',
+                    isLoading ? '-' : _getTotalClasses().toString(),
+                  ),
+
+                  const SizedBox(width: 8),
+
+                  _statCard(
+                    Icons.calendar_month,
+                    'Active Days',
+                    isLoading ? '-' : _getActiveDays().toString(),
+                  ),
+
+                  const SizedBox(width: 8),
+
+                  _statCard(
+                    Icons.access_time,
+                    'Time Slots',
+                    isLoading ? '-' : scheduleList.length.toString(),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 10),
+
+              // ==================================================
+              // WEEKLY TIMETABLE (takes all remaining height)
+              // ==================================================
+
+              Expanded(
+                child: _buildTimetableCard(),
+              ),
+            ],
           ),
         ),
       ),
@@ -1458,80 +1175,43 @@ class _ParentChildDetailState extends State<ParentChildDetail> {
       // BOTTOM NAVIGATION
       // ==========================================================
 
-      bottomNavigationBar:
-          BottomNavigationBar(
+      bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
-
         onTap: _onItemTapped,
-
         type: BottomNavigationBarType.fixed,
-
         backgroundColor: Colors.white,
-
         elevation: 12,
-
         selectedItemColor: primaryColor,
-
-        unselectedItemColor:
-            Colors.grey.shade500,
-
+        unselectedItemColor: Colors.grey.shade500,
         selectedFontSize: 10,
-
         unselectedFontSize: 10,
-
-        selectedLabelStyle:
-            const TextStyle(
+        selectedLabelStyle: const TextStyle(
           fontWeight: FontWeight.bold,
         ),
-
         items: const [
           BottomNavigationBarItem(
-            icon: Icon(
-              Icons.calendar_today_outlined,
-            ),
-            activeIcon: Icon(
-              Icons.calendar_today,
-            ),
+            icon: Icon(Icons.calendar_today_outlined),
+            activeIcon: Icon(Icons.calendar_today),
             label: 'Schedule',
           ),
-
           BottomNavigationBarItem(
-            icon: Icon(
-              Icons.person_outline,
-            ),
-            activeIcon: Icon(
-              Icons.person,
-            ),
+            icon: Icon(Icons.person_outline),
+            activeIcon: Icon(Icons.person),
             label: 'Profile',
           ),
-
           BottomNavigationBarItem(
-            icon: Icon(
-              Icons.menu_book_outlined,
-            ),
-            activeIcon: Icon(
-              Icons.menu_book,
-            ),
+            icon: Icon(Icons.menu_book_outlined),
+            activeIcon: Icon(Icons.menu_book),
             label: 'Courses',
           ),
-
           BottomNavigationBarItem(
-            icon: Icon(
-              Icons.school_outlined,
-            ),
-            activeIcon: Icon(
-              Icons.school,
-            ),
+            icon: Icon(Icons.school_outlined),
+            activeIcon: Icon(Icons.school),
             label: 'Tutors',
           ),
-
           BottomNavigationBarItem(
-            icon: Icon(
-              Icons.payment_outlined,
-            ),
-            activeIcon: Icon(
-              Icons.payment,
-            ),
+            icon: Icon(Icons.payment_outlined),
+            activeIcon: Icon(Icons.payment),
             label: 'Fee',
           ),
         ],

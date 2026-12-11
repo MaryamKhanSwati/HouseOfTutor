@@ -24,6 +24,12 @@ public partial class Tutor
     public double? Longitude { get; set; }
 
     public string? TeachingMode { get; set; }
+    public string? UnblockRequestStatus { get; set; }
+    public string? UnblockRequestReason { get; set; }
+    public DateTime? UnblockRequestedAt { get; set; }
+    public string? UnblockAdminRemarks { get; set; }
+    public DateTime? UnblockReviewedAt { get; set; }
+    public int? UnblockReviewedBy { get; set; }
 
     public virtual ICollection<Feedback> Feedbacks { get; set; } = new List<Feedback>();
 
@@ -44,8 +50,6 @@ public partial class Tutor
     public virtual ICollection<TutorCourse> TutorCourses { get; set; } = new List<TutorCourse>();
 
     public virtual ICollection<TutorPreviousTeacher> TutorPreviousTeachers { get; set; } = new List<TutorPreviousTeacher>();
-
-    //public virtual ICollection<TutorTranscript> TutorTranscripts { get; set; } = new List<TutorTranscript>();
 
     public virtual User? User { get; set; }
 }

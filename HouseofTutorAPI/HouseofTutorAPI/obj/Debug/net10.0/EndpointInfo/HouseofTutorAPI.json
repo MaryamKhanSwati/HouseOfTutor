@@ -98,42 +98,7 @@
         }
       }
     },
-    "/api/Admin/block-tutor/{id}": {
-      "put": {
-        "tags": [
-          "Admin"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/api/Admin/approved-tutors": {
-      "get": {
-        "tags": [
-          "Admin"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/Admin/blocked-tutors": {
       "get": {
         "tags": [
           "Admin"
@@ -180,29 +145,6 @@
         }
       }
     },
-    "/api/Admin/block-student/{studentId}": {
-      "put": {
-        "tags": [
-          "Admin"
-        ],
-        "parameters": [
-          {
-            "name": "studentId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/api/Admin/reject-student/{studentId}": {
       "put": {
         "tags": [
@@ -218,18 +160,6 @@
               "format": "int32"
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/Admin/blocked-students": {
-      "get": {
-        "tags": [
-          "Admin"
         ],
         "responses": {
           "200": {
@@ -393,14 +323,14 @@
         }
       }
     },
-    "/api/Admin/delete-subject/{id}": {
+    "/api/Admin/delete-subject/{courseId}": {
       "delete": {
         "tags": [
           "Admin"
         ],
         "parameters": [
           {
-            "name": "id",
+            "name": "courseId",
             "in": "path",
             "required": true,
             "schema": {
@@ -750,6 +680,184 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Admin/block-student/{studentId}": {
+      "put": {
+        "tags": [
+          "Admin"
+        ],
+        "parameters": [
+          {
+            "name": "studentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Admin/blocked-students": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Admin/unblock-requests": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Admin/review-unblock-request/{studentId}": {
+      "put": {
+        "tags": [
+          "Admin"
+        ],
+        "parameters": [
+          {
+            "name": "studentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewUnblockRequestDTO"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewUnblockRequestDTO"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewUnblockRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Admin/block-tutor/{id}": {
+      "put": {
+        "tags": [
+          "Admin"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Admin/blocked-tutors": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Admin/tutor-unblock-requests": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Admin/review-tutor-unblock-request/{tutorId}": {
+      "put": {
+        "tags": [
+          "Admin"
+        ],
+        "parameters": [
+          {
+            "name": "tutorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewUnblockRequestDTO"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewUnblockRequestDTO"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewUnblockRequestDTO"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK"
@@ -1183,29 +1291,6 @@
         }
       }
     },
-    "/api/Student/delete-course/{courseId}": {
-      "delete": {
-        "tags": [
-          "Student"
-        ],
-        "parameters": [
-          {
-            "name": "courseId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/api/Student/search-by-time-location-visiting-tutor": {
       "get": {
         "tags": [
@@ -1337,7 +1422,7 @@
         }
       }
     },
-    "/api/Student/available-slots/{requestId}": {
+    "/api/Student/available-slots/{requestId}/{requestType}": {
       "get": {
         "tags": [
           "Student"
@@ -1350,6 +1435,14 @@
             "schema": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          {
+            "name": "requestType",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -1427,37 +1520,6 @@
         "tags": [
           "Student"
         ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/Student/edit-profile": {
-      "put": {
-        "tags": [
-          "Student"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EditStudentProfileDTO"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EditStudentProfileDTO"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/EditStudentProfileDTO"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "description": "OK"
@@ -1632,76 +1694,59 @@
         }
       }
     },
-    "/api/Student/update-feedback/{feedbackId}": {
-      "put": {
-        "tags": [
-          "Student"
-        ],
-        "parameters": [
-          {
-            "name": "feedbackId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StudentUpdateFeedbackRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StudentUpdateFeedbackRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/StudentUpdateFeedbackRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/Student/delete-feedback/{feedbackId}": {
-      "delete": {
-        "tags": [
-          "Student"
-        ],
-        "parameters": [
-          {
-            "name": "feedbackId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/api/Student/notification-badge-count": {
       "get": {
         "tags": [
           "Student"
         ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Student/upload-course-content": {
+      "post": {
+        "tags": [
+          "Student"
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "course_id": {
+                    "type": "integer",
+                    "format": "int32"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  }
+                }
+              },
+              "encoding": {
+                "course_id": {
+                  "style": "form"
+                },
+                "description": {
+                  "style": "form"
+                },
+                "files": {
+                  "style": "form"
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK"
@@ -1751,60 +1796,6 @@
                   "style": "form"
                 },
                 "file": {
-                  "style": "form"
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/Student/upload-course-content": {
-      "post": {
-        "tags": [
-          "Student"
-        ],
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "course_id": {
-                    "type": "integer",
-                    "format": "int32"
-                  },
-                  "title": {
-                    "type": "string"
-                  },
-                  "description": {
-                    "type": "string"
-                  },
-                  "files": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "format": "binary"
-                    }
-                  }
-                }
-              },
-              "encoding": {
-                "course_id": {
-                  "style": "form"
-                },
-                "title": {
-                  "style": "form"
-                },
-                "description": {
-                  "style": "form"
-                },
-                "files": {
                   "style": "form"
                 }
               }
@@ -1869,6 +1860,37 @@
         "tags": [
           "Student"
         ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Student/edit-profile": {
+      "put": {
+        "tags": [
+          "Student"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditStudentProfileDTO"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditStudentProfileDTO"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditStudentProfileDTO"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK"
@@ -2235,6 +2257,37 @@
         }
       }
     },
+    "/api/Student/request-unblock": {
+      "post": {
+        "tags": [
+          "Student"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnblockRequestDTO"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnblockRequestDTO"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnblockRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Tutor/save-schedule": {
       "post": {
         "tags": [
@@ -2348,6 +2401,41 @@
         }
       }
     },
+    "/api/Tutor/programming-languages": {
+      "get": {
+        "tags": [
+          "Tutor"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Tutor/course-rate-range/{courseId}": {
+      "get": {
+        "tags": [
+          "Tutor"
+        ],
+        "parameters": [
+          {
+            "name": "courseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Tutor/add-courses": {
       "post": {
         "tags": [
@@ -2362,7 +2450,7 @@
                   "Courses": {
                     "type": "array",
                     "items": {
-                      "$ref": "#/components/schemas/AddTutorCourseItemDto"
+                      "$ref": "#/components/schemas/TutorCourseItemDto"
                     }
                   }
                 }
@@ -2406,6 +2494,29 @@
         }
       }
     },
+    "/api/Tutor/student-profile/{studentId}": {
+      "get": {
+        "tags": [
+          "Tutor"
+        ],
+        "parameters": [
+          {
+            "name": "studentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Tutor/edit-profile": {
       "put": {
         "tags": [
@@ -2437,29 +2548,6 @@
         }
       }
     },
-    "/api/Tutor/student-profile/{studentId}": {
-      "get": {
-        "tags": [
-          "Tutor"
-        ],
-        "parameters": [
-          {
-            "name": "studentId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/api/Tutor/today-classes": {
       "get": {
         "tags": [
@@ -2484,6 +2572,37 @@
         }
       }
     },
+    "/api/Tutor/available-slots/{requestId}/{requestType}": {
+      "get": {
+        "tags": [
+          "Tutor"
+        ],
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "requestType",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Tutor/reschedule": {
       "post": {
         "tags": [
@@ -2493,48 +2612,17 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AutoScheduleDto"
+                "$ref": "#/components/schemas/RescheduleRequestIdDto"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/AutoScheduleDto"
+                "$ref": "#/components/schemas/RescheduleRequestIdDto"
               }
             },
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/AutoScheduleDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/Tutor/preschedule": {
-      "post": {
-        "tags": [
-          "Tutor"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AutoScheduleDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AutoScheduleDto"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/AutoScheduleDto"
+                "$ref": "#/components/schemas/RescheduleRequestIdDto"
               }
             }
           }
@@ -2566,6 +2654,68 @@
             "application/*+json": {
               "schema": {
                 "$ref": "#/components/schemas/ManualScheduleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Tutor/create-reschedule": {
+      "post": {
+        "tags": [
+          "Tutor"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RescheduleRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RescheduleRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/RescheduleRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Tutor/create-preschedule": {
+      "post": {
+        "tags": [
+          "Tutor"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RescheduleRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RescheduleRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/RescheduleRequestDto"
               }
             }
           }
@@ -2776,71 +2926,6 @@
         }
       }
     },
-    "/api/Tutor/update-feedback/{feedbackId}": {
-      "put": {
-        "tags": [
-          "Tutor"
-        ],
-        "parameters": [
-          {
-            "name": "feedbackId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TutorUpdateFeedbackRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TutorUpdateFeedbackRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/TutorUpdateFeedbackRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/Tutor/delete-feedback/{feedbackId}": {
-      "delete": {
-        "tags": [
-          "Tutor"
-        ],
-        "parameters": [
-          {
-            "name": "feedbackId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/api/Tutor/notifications": {
       "get": {
         "tags": [
@@ -2985,6 +3070,37 @@
           }
         }
       }
+    },
+    "/api/Tutor/request-unblock": {
+      "post": {
+        "tags": [
+          "Tutor"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnblockRequestDTO"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnblockRequestDTO"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnblockRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3030,6 +3146,10 @@
               "format": "int32"
             },
             "nullable": true
+          },
+          "planKey": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -3059,6 +3179,16 @@
             "type": "string",
             "nullable": true
           },
+          "minRate": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "maxRate": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
           "institute": {
             "type": "string",
             "nullable": true
@@ -3075,16 +3205,6 @@
             "type": "string",
             "nullable": true
           },
-          "minRate": {
-            "type": "number",
-            "format": "double",
-            "nullable": true
-          },
-          "maxRate": {
-            "type": "number",
-            "format": "double",
-            "nullable": true
-          },
           "standardDurationWeeks": {
             "type": "integer",
             "format": "int32"
@@ -3092,66 +3212,12 @@
           "standardClassesPerWeek": {
             "type": "integer",
             "format": "int32"
-          }
-        },
-        "additionalProperties": false
-      },
-      "AddTutorCourseItemDto": {
-        "type": "object",
-        "properties": {
-          "courseId": {
-            "type": "integer",
-            "format": "int32"
           },
-          "grade": {
-            "type": "string",
-            "nullable": true
-          },
-          "institute": {
-            "type": "string",
-            "nullable": true
-          },
-          "hourlyRate": {
-            "type": "number",
-            "format": "double"
-          },
-          "previousTeacher": {
-            "type": "string",
-            "nullable": true
-          },
-          "isProgrammingSubject": {
+          "isProgramming": {
             "type": "boolean"
           },
-          "programmingLanguage": {
-            "type": "string",
-            "nullable": true
-          },
-          "labCompleted": {
+          "hasLabComponent": {
             "type": "boolean",
-            "nullable": true
-          },
-          "studyYear": {
-            "type": "integer",
-            "format": "int32",
-            "nullable": true
-          },
-          "transcriptFile": {
-            "type": "string",
-            "format": "binary",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "AutoScheduleDto": {
-        "type": "object",
-        "properties": {
-          "requestId": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "requestType": {
-            "type": "string",
             "nullable": true
           }
         },
@@ -3170,24 +3236,15 @@
       "CreateRequestDto": {
         "type": "object",
         "properties": {
-          "tutor_ids": {
-            "type": "array",
-            "items": {
-              "type": "integer",
-              "format": "int32"
-            },
-            "nullable": true
-          },
           "course_id": {
             "type": "integer",
             "format": "int32"
           },
-          "day": {
-            "type": "string",
-            "nullable": true
-          },
-          "time": {
-            "type": "string",
+          "tutor_requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreateTutorRequestDto"
+            },
             "nullable": true
           },
           "learning_mode": {
@@ -3225,6 +3282,20 @@
         },
         "additionalProperties": false
       },
+      "CreateRequestSlotDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "nullable": true
+          },
+          "time": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateStudyGroupDTO": {
         "required": [
           "courseId",
@@ -3245,6 +3316,31 @@
           "courseId": {
             "type": "integer",
             "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateTutorRequestDto": {
+        "type": "object",
+        "properties": {
+          "tutor_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "day": {
+            "type": "string",
+            "nullable": true
+          },
+          "time": {
+            "type": "string",
+            "nullable": true
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreateRequestSlotDto"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -3390,10 +3486,6 @@
             "type": "integer",
             "format": "int32"
           },
-          "requestType": {
-            "type": "string",
-            "nullable": true
-          },
           "day": {
             "type": "string",
             "nullable": true
@@ -3404,7 +3496,12 @@
           },
           "classDate": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "nullable": true
+          },
+          "requestType": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -3577,6 +3674,16 @@
         },
         "additionalProperties": false
       },
+      "RescheduleRequestIdDto": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "RespondGroupInvitationDTO": {
         "type": "object",
         "properties": {
@@ -3585,6 +3692,20 @@
             "format": "int32"
           },
           "response": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReviewUnblockRequestDTO": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "adminRemarks": {
             "type": "string",
             "nullable": true
           }
@@ -3731,15 +3852,49 @@
         },
         "additionalProperties": false
       },
-      "StudentUpdateFeedbackRequest": {
+      "TutorCourseItemDto": {
         "type": "object",
         "properties": {
-          "rating": {
+          "courseId": {
             "type": "integer",
             "format": "int32"
           },
-          "comment": {
+          "grade": {
             "type": "string",
+            "nullable": true
+          },
+          "institute": {
+            "type": "string",
+            "nullable": true
+          },
+          "previousTeacher": {
+            "type": "string",
+            "nullable": true
+          },
+          "previousTeacherInstitute": {
+            "type": "string",
+            "nullable": true
+          },
+          "studyYear": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "hourlyRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "programmingLanguage": {
+            "type": "string",
+            "nullable": true
+          },
+          "labCompleted": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "transcriptFile": {
+            "type": "string",
+            "format": "binary",
             "nullable": true
           }
         },
@@ -3789,14 +3944,10 @@
         },
         "additionalProperties": false
       },
-      "TutorUpdateFeedbackRequest": {
+      "UnblockRequestDTO": {
         "type": "object",
         "properties": {
-          "rating": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "comment": {
+          "reason": {
             "type": "string",
             "nullable": true
           }
@@ -3894,6 +4045,13 @@
           "standardClassesPerWeek": {
             "type": "integer",
             "format": "int32"
+          },
+          "isProgramming": {
+            "type": "boolean"
+          },
+          "hasLabComponent": {
+            "type": "boolean",
+            "nullable": true
           },
           "courseCodeId": {
             "type": "integer",

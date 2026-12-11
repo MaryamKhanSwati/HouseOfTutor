@@ -1,4 +1,5 @@
-﻿using System;
+﻿
+using System;
 using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore;
 
@@ -39,6 +40,8 @@ public partial class HouseofTutorDbContext : DbContext
 
     public virtual DbSet<RequestGroup> RequestGroups { get; set; }
 
+    public virtual DbSet<RequestSlot> RequestSlots { get; set; }
+
     public virtual DbSet<Schedule> Schedules { get; set; }
 
     public virtual DbSet<Student> Students { get; set; }
@@ -65,26 +68,23 @@ public partial class HouseofTutorDbContext : DbContext
 
     public virtual DbSet<TutorCourseEvidence> TutorCourseEvidences { get; set; }
 
-    // NEW: proper model for the Tutor_Course_Programming_Language join table
-    public virtual DbSet<TutorCourseProgrammingLanguage> TutorCourseProgrammingLanguages { get; set; }
-
     public virtual DbSet<TutorCourseRate> TutorCourseRates { get; set; }
 
     public virtual DbSet<TutorPreviousTeacher> TutorPreviousTeachers { get; set; }
 
-    //public virtual DbSet<TutorTranscript> TutorTranscripts { get; set; }
+    public virtual DbSet<TutorCourseProgrammingLanguage> TutorCourseProgrammingLanguages { get; set; }
 
     public virtual DbSet<User> Users { get; set; }
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
 #warning To protect potentially sensitive information in your connection string, you should move it out of source code. You can avoid scaffolding the connection string by using the Name= syntax to read it from configuration - see https://go.microsoft.com/fwlink/?linkid=2131148. For more guidance on storing connection strings, see https://go.microsoft.com/fwlink/?LinkId=723263.
-        => optionsBuilder.UseSqlServer("Server=MARYUMMALIK\\SQLEXPRESS;Database=HouseofTutorDb;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=120;");
+        => optionsBuilder.UseSqlServer("Server=MARYUMMALIK\\SQLEXPRESS;Database=HouseofTutorDb;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=120;Command Timeout=300;");
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Course>(entity =>
         {
-            entity.HasKey(e => e.CourseId).HasName("PK__Course__8F1EF7AEE1EC40A1");
+            entity.HasKey(e => e.CourseId).HasName("PK__Course__8F1EF7AE155F5DF4");
 
             entity.ToTable("Course");
 
@@ -100,6 +100,11 @@ public partial class HouseofTutorDbContext : DbContext
                 .IsUnicode(false)
                 .HasColumnName("course_title");
             entity.Property(e => e.HasLabComponent).HasColumnName("has_lab_component");
+            entity.Property(e => e.IsProgramming).HasColumnName("is_programming");
+            entity.Property(e => e.ProgrammingLanguage)
+                .HasMaxLength(100)
+                .IsUnicode(false)
+                .HasColumnName("programming_language");
             entity.Property(e => e.StandardClassesPerWeek).HasColumnName("standard_classes_per_week");
             entity.Property(e => e.StandardDurationWeeks).HasColumnName("standard_duration_weeks");
             entity.Property(e => e.TotalStandardClasses)
@@ -109,7 +114,7 @@ public partial class HouseofTutorDbContext : DbContext
 
         modelBuilder.Entity<CourseCode>(entity =>
         {
-            entity.HasKey(e => e.CourseCodeId).HasName("PK__Course_C__ED853DAC36348324");
+            entity.HasKey(e => e.CourseCodeId).HasName("PK__Course_C__ED853DACE922332F");
 
             entity.ToTable("Course_Code");
 
@@ -139,16 +144,16 @@ public partial class HouseofTutorDbContext : DbContext
             entity.HasOne(d => d.Course).WithMany(p => p.CourseCodes)
                 .HasForeignKey(d => d.CourseId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Course_Co__cours__3D2915A8");
+                .HasConstraintName("FK__Course_Co__cours__0697FACD");
         });
 
         modelBuilder.Entity<CoursePlanSession>(entity =>
         {
-            entity.HasKey(e => e.SessionId).HasName("PK__Course_P__69B13FDCC1883C16");
+            entity.HasKey(e => e.SessionId).HasName("PK__Course_P__69B13FDC32EA7E7A");
 
             entity.ToTable("Course_Plan_Session");
 
-            entity.HasIndex(e => new { e.PlanId, e.ClassNumber }, "UQ__Course_P__35AC26BE8E856129").IsUnique();
+            entity.HasIndex(e => new { e.PlanId, e.ClassNumber }, "UQ__Course_P__35AC26BE84CDF43D").IsUnique();
 
             entity.Property(e => e.SessionId).HasColumnName("session_id");
             entity.Property(e => e.ClassDate).HasColumnName("class_date");
@@ -165,17 +170,18 @@ public partial class HouseofTutorDbContext : DbContext
                 .IsUnicode(false)
                 .HasDefaultValue("Scheduled")
                 .HasColumnName("status");
+
             entity.Property(e => e.WeekNumber).HasColumnName("week_number");
 
             entity.HasOne(d => d.Plan).WithMany(p => p.CoursePlanSessions)
                 .HasForeignKey(d => d.PlanId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Course_Pl__plan___7EF6D905");
+                .HasConstraintName("FK__Course_Pl__plan___22401542");
         });
 
         modelBuilder.Entity<Feedback>(entity =>
         {
-            entity.HasKey(e => e.FeedbackId).HasName("PK__Feedback__7A6B2B8C44B041E7");
+            entity.HasKey(e => e.FeedbackId).HasName("PK__Feedback__7A6B2B8CFD1E99C7");
 
             entity.ToTable("Feedback");
 
@@ -198,24 +204,24 @@ public partial class HouseofTutorDbContext : DbContext
 
             entity.HasOne(d => d.Course).WithMany(p => p.Feedbacks)
                 .HasForeignKey(d => d.CourseId)
-                .HasConstraintName("FK__Feedback__course__47A6A41B");
+                .HasConstraintName("FK__Feedback__course__03F0984C");
 
             entity.HasOne(d => d.Student).WithMany(p => p.Feedbacks)
                 .HasForeignKey(d => d.StudentId)
-                .HasConstraintName("FK__Feedback__studen__45BE5BA9");
+                .HasConstraintName("FK__Feedback__studen__02084FDA");
 
             entity.HasOne(d => d.Tutor).WithMany(p => p.Feedbacks)
                 .HasForeignKey(d => d.TutorId)
-                .HasConstraintName("FK__Feedback__tutor___46B27FE2");
+                .HasConstraintName("FK__Feedback__tutor___02FC7413");
         });
 
         modelBuilder.Entity<LtRoom>(entity =>
         {
-            entity.HasKey(e => e.LtRoomId).HasName("PK__LT_Room__C7493DA170BA9524");
+            entity.HasKey(e => e.LtRoomId).HasName("PK__LT_Room__C7493DA19C6FC79A");
 
             entity.ToTable("LT_Room");
 
-            entity.HasIndex(e => e.RoomName, "UQ__LT_Room__1B7D99CD77880B3F").IsUnique();
+            entity.HasIndex(e => e.RoomName, "UQ__LT_Room__1B7D99CD40EB97E3").IsUnique();
 
             entity.Property(e => e.LtRoomId).HasColumnName("lt_room_id");
             entity.Property(e => e.Capacity)
@@ -238,7 +244,7 @@ public partial class HouseofTutorDbContext : DbContext
 
         modelBuilder.Entity<LtRoomBooking>(entity =>
         {
-            entity.HasKey(e => e.LtBookingId).HasName("PK__LT_Room___4ECCAA7FF59960A5");
+            entity.HasKey(e => e.LtBookingId).HasName("PK__LT_Room___4ECCAA7F1127CED4");
 
             entity.ToTable("LT_Room_Booking");
 
@@ -267,26 +273,26 @@ public partial class HouseofTutorDbContext : DbContext
             entity.HasOne(d => d.Course).WithMany(p => p.LtRoomBookings)
                 .HasForeignKey(d => d.CourseId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__LT_Room_B__cours__5E8A0973");
+                .HasConstraintName("FK__LT_Room_B__cours__5F7E2DAC");
 
             entity.HasOne(d => d.LtRoom).WithMany(p => p.LtRoomBookings)
                 .HasForeignKey(d => d.LtRoomId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__LT_Room_B__lt_ro__5CA1C101");
+                .HasConstraintName("FK__LT_Room_B__lt_ro__5D95E53A");
 
             entity.HasOne(d => d.StudyGroup).WithMany(p => p.LtRoomBookings)
                 .HasForeignKey(d => d.StudyGroupId)
-                .HasConstraintName("FK__LT_Room_B__study__5F7E2DAC");
+                .HasConstraintName("FK__LT_Room_B__study__607251E5");
 
             entity.HasOne(d => d.Tutor).WithMany(p => p.LtRoomBookings)
                 .HasForeignKey(d => d.TutorId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__LT_Room_B__tutor__5D95E53A");
+                .HasConstraintName("FK__LT_Room_B__tutor__5E8A0973");
         });
 
         modelBuilder.Entity<LtRoomSchedule>(entity =>
         {
-            entity.HasKey(e => e.LtScheduleId).HasName("PK__LT_Room___6866EEFA8DAE894F");
+            entity.HasKey(e => e.LtScheduleId).HasName("PK__LT_Room___6866EEFAF6B3A7EC");
 
             entity.ToTable("LT_Room_Schedule");
 
@@ -315,12 +321,12 @@ public partial class HouseofTutorDbContext : DbContext
             entity.HasOne(d => d.LtRoom).WithMany(p => p.LtRoomSchedules)
                 .HasForeignKey(d => d.LtRoomId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__LT_Room_S__lt_ro__797309D9");
+                .HasConstraintName("FK__LT_Room_S__lt_ro__29221CFB");
         });
 
         modelBuilder.Entity<Payment>(entity =>
         {
-            entity.HasKey(e => e.PaymentId).HasName("PK__Payment__ED1FC9EA0CD18477");
+            entity.HasKey(e => e.PaymentId).HasName("PK__Payment__ED1FC9EACD20CE45");
 
             entity.ToTable("Payment");
 
@@ -352,16 +358,16 @@ public partial class HouseofTutorDbContext : DbContext
 
             entity.HasOne(d => d.Fee).WithMany(p => p.Payments)
                 .HasForeignKey(d => d.FeeId)
-                .HasConstraintName("FK__Payment__fee_id__40F9A68C");
+                .HasConstraintName("FK__Payment__fee_id__1332DBDC");
         });
 
         modelBuilder.Entity<ProgrammingLanguage>(entity =>
         {
-            entity.HasKey(e => e.LanguageId).HasName("PK__Programm__804CF6B32B0FDBDA");
+            entity.HasKey(e => e.LanguageId).HasName("PK__Programm__804CF6B3073B378E");
 
             entity.ToTable("Programming_Language");
 
-            entity.HasIndex(e => e.LanguageName, "UQ__Programm__9CE8238307DF55FE").IsUnique();
+            entity.HasIndex(e => e.LanguageName, "UQ__Programm__9CE82383D4A745B4").IsUnique();
 
             entity.Property(e => e.LanguageId).HasColumnName("language_id");
             entity.Property(e => e.LanguageName)
@@ -375,7 +381,7 @@ public partial class HouseofTutorDbContext : DbContext
 
         modelBuilder.Entity<Request>(entity =>
         {
-            entity.HasKey(e => e.RequestId).HasName("PK__Request__18D3B90F8AAF1A59");
+            entity.HasKey(e => e.RequestId).HasName("PK__Request__18D3B90F0194DFE8");
 
             entity.ToTable("Request");
 
@@ -395,6 +401,7 @@ public partial class HouseofTutorDbContext : DbContext
                 .HasMaxLength(20)
                 .IsUnicode(false)
                 .HasColumnName("learning_mode");
+            entity.Property(e => e.OriginalClassDate).HasColumnName("original_class_date");
             entity.Property(e => e.ParentRequestId).HasColumnName("parent_request_id");
             entity.Property(e => e.RequestDate)
                 .HasDefaultValueSql("(getdate())")
@@ -421,32 +428,32 @@ public partial class HouseofTutorDbContext : DbContext
 
             entity.HasOne(d => d.Course).WithMany(p => p.Requests)
                 .HasForeignKey(d => d.CourseId)
-                .HasConstraintName("FK__Request__course___078C1F06");
+                .HasConstraintName("FK__Request__course___540C7B00");
 
             entity.HasOne(d => d.RequestGroup).WithMany(p => p.Requests)
                 .HasForeignKey(d => d.RequestGroupId)
-                .HasConstraintName("FK__Request__request__04AFB25B");
+                .HasConstraintName("FK__Request__request__51300E55");
 
             entity.HasOne(d => d.Student).WithMany(p => p.Requests)
                 .HasForeignKey(d => d.StudentId)
-                .HasConstraintName("FK__Request__student__05A3D694");
+                .HasConstraintName("FK__Request__student__5224328E");
 
             entity.HasOne(d => d.StudyGroup).WithMany(p => p.Requests)
                 .HasForeignKey(d => d.StudyGroupId)
-                .HasConstraintName("FK__Request__study_g__0880433F");
+                .HasConstraintName("FK__Request__study_g__55009F39");
 
             entity.HasOne(d => d.Tutor).WithMany(p => p.Requests)
                 .HasForeignKey(d => d.TutorId)
-                .HasConstraintName("FK__Request__tutor_i__0697FACD");
+                .HasConstraintName("FK__Request__tutor_i__531856C7");
         });
 
         modelBuilder.Entity<RequestCoursePlan>(entity =>
         {
-            entity.HasKey(e => e.PlanId).HasName("PK__Request___BE9F8F1D504F6EA2");
+            entity.HasKey(e => e.PlanId).HasName("PK__Request___BE9F8F1D371F0952");
 
             entity.ToTable("Request_Course_Plan");
 
-            entity.HasIndex(e => e.RequestGroupId, "UQ__Request___30D47C28EE664CC0").IsUnique();
+            entity.HasIndex(e => e.RequestGroupId, "UQ__Request___30D47C2810703E54").IsUnique();
 
             entity.Property(e => e.PlanId).HasColumnName("plan_id");
             entity.Property(e => e.ApprovedByTutorId).HasColumnName("approved_by_tutor_id");
@@ -482,17 +489,17 @@ public partial class HouseofTutorDbContext : DbContext
 
             entity.HasOne(d => d.ApprovedByTutor).WithMany(p => p.RequestCoursePlans)
                 .HasForeignKey(d => d.ApprovedByTutorId)
-                .HasConstraintName("FK__Request_C__appro__6DCC4D03");
+                .HasConstraintName("FK__Request_C__appro__14E61A24");
 
             entity.HasOne(d => d.RequestGroup).WithOne(p => p.RequestCoursePlan)
                 .HasForeignKey<RequestCoursePlan>(d => d.RequestGroupId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Request_C__reque__6EC0713C");
+                .HasConstraintName("FK__Request_C__reque__15DA3E5D");
         });
 
         modelBuilder.Entity<RequestGroup>(entity =>
         {
-            entity.HasKey(e => e.RequestGroupId).HasName("PK__Request___30D47C29D1CC79D2");
+            entity.HasKey(e => e.RequestGroupId).HasName("PK__Request___30D47C29E420EFD5");
 
             entity.ToTable("Request_Group");
 
@@ -512,17 +519,42 @@ public partial class HouseofTutorDbContext : DbContext
             entity.HasOne(d => d.Course).WithMany(p => p.RequestGroups)
                 .HasForeignKey(d => d.CourseId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Request_G__cours__1DB06A4F");
+                .HasConstraintName("FK__Request_G__cours__17F790F9");
 
             entity.HasOne(d => d.Student).WithMany(p => p.RequestGroups)
                 .HasForeignKey(d => d.StudentId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Request_G__stude__1CBC4616");
+                .HasConstraintName("FK__Request_G__stude__17036CC0");
+        });
+
+        modelBuilder.Entity<RequestSlot>(entity =>
+        {
+            entity.HasKey(e => e.RequestSlotId).HasName("PK__Request___5979A2876E705FFD");
+
+            entity.ToTable("Request_Slot");
+
+            entity.Property(e => e.RequestSlotId).HasColumnName("request_slot_id");
+            entity.Property(e => e.CreatedDate)
+                .HasDefaultValueSql("(getdate())")
+                .HasColumnType("datetime")
+                .HasColumnName("created_date");
+            entity.Property(e => e.Day)
+                .HasMaxLength(20)
+                .IsUnicode(false)
+                .HasColumnName("day");
+            entity.Property(e => e.EndTime).HasColumnName("end_time");
+            entity.Property(e => e.RequestId).HasColumnName("request_id");
+            entity.Property(e => e.StartTime).HasColumnName("start_time");
+
+            entity.HasOne(d => d.Request).WithMany(p => p.RequestSlots)
+                .HasForeignKey(d => d.RequestId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK__Request_S__reque__0A688BB1");
         });
 
         modelBuilder.Entity<Schedule>(entity =>
         {
-            entity.HasKey(e => e.ScheduleId).HasName("PK__Schedule__C46A8A6FD9635445");
+            entity.HasKey(e => e.ScheduleId).HasName("PK__Schedule__C46A8A6FD84221D6");
 
             entity.ToTable("Schedule");
 
@@ -544,12 +576,12 @@ public partial class HouseofTutorDbContext : DbContext
 
             entity.HasOne(d => d.Tutor).WithMany(p => p.Schedules)
                 .HasForeignKey(d => d.TutorId)
-                .HasConstraintName("FK__Schedule__tutor___7C4F7684");
+                .HasConstraintName("FK__Schedule__tutor___6C190EBB");
         });
 
         modelBuilder.Entity<Student>(entity =>
         {
-            entity.HasKey(e => e.StudentId).HasName("PK__Student__2A33069A61A82BB6");
+            entity.HasKey(e => e.StudentId).HasName("PK__Student__2A33069AAA381E03");
 
             entity.ToTable("Student");
 
@@ -571,14 +603,43 @@ public partial class HouseofTutorDbContext : DbContext
                 .HasColumnName("status");
             entity.Property(e => e.UserId).HasColumnName("user_id");
 
+            entity.Property(e => e.UnblockRequestStatus)
+                .HasColumnName("unblock_request_status")
+                .HasMaxLength(20)
+                .IsUnicode(false);
+
+            entity.Property(e => e.UnblockRequestReason)
+                .HasColumnName("unblock_request_reason")
+                .HasMaxLength(1000);
+
+            entity.Property(e => e.UnblockRequestedAt)
+                .HasColumnName("unblock_requested_at")
+                .HasColumnType("datetime");
+
+            entity.Property(e => e.UnblockAdminRemarks)
+                .HasColumnName("unblock_admin_remarks")
+                .HasMaxLength(1000);
+
+            entity.Property(e => e.UnblockReviewedAt)
+                .HasColumnName("unblock_reviewed_at")
+                .HasColumnType("datetime");
+
+            entity.Property(e => e.UnblockReviewedBy)
+                .HasColumnName("unblock_reviewed_by");
+
+            entity.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(e => e.UnblockReviewedBy)
+                .HasConstraintName("FK_Student_UnblockReviewedBy");
+
             entity.HasOne(d => d.User).WithMany(p => p.Students)
                 .HasForeignKey(d => d.UserId)
-                .HasConstraintName("FK__Student__user_id__73BA3083");
+                .HasConstraintName("FK__Student__user_id__6383C8BA");
         });
 
         modelBuilder.Entity<StudentCourse>(entity =>
         {
-            entity.HasKey(e => new { e.StudentId, e.CourseId }).HasName("PK__Student___D2C2E9E02F085B24");
+            entity.HasKey(e => new { e.StudentId, e.CourseId }).HasName("PK__Student___D2C2E9E02166EFAE");
 
             entity.ToTable("Student_Course");
 
@@ -589,25 +650,27 @@ public partial class HouseofTutorDbContext : DbContext
                 .IsUnicode(false)
                 .HasColumnName("grade");
             entity.Property(e => e.PreferredLanguageId).HasColumnName("preferred_language_id");
+            entity.Property(e => e.SelectedClassesPerWeek).HasColumnName("selected_classes_per_week");
+            entity.Property(e => e.SelectedDurationWeeks).HasColumnName("selected_duration_weeks");
+            entity.Property(e => e.SelectedPlanType)
+                .HasMaxLength(20)
+                .IsUnicode(false)
+                .HasColumnName("selected_plan_type");
+            entity.Property(e => e.SelectedTotalClasses).HasColumnName("selected_total_classes");
 
             entity.HasOne(d => d.Course).WithMany(p => p.StudentCourses)
                 .HasForeignKey(d => d.CourseId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Student_C__cours__0C85DE4D");
+                .HasConstraintName("FK__Student_C__cours__0F2D40CE");
 
             entity.HasOne(d => d.PreferredLanguage).WithMany(p => p.StudentCourses)
                 .HasForeignKey(d => d.PreferredLanguageId)
-                .HasConstraintName("FK__Student_C__prefe__0D7A0286");
-
-            entity.HasOne(d => d.Student).WithMany(p => p.StudentCourses)
-                .HasForeignKey(d => d.StudentId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Student_C__stude__0B91BA14");
+                .HasConstraintName("FK__Student_C__prefe__0E391C95");
         });
 
         modelBuilder.Entity<StudentCourseContent>(entity =>
         {
-            entity.HasKey(e => e.ContentId).HasName("PK__Student___655FE51046CD6DCA");
+            entity.HasKey(e => e.ContentId).HasName("PK__Student___655FE5101782C008");
 
             entity.ToTable("Student_Course_Content");
 
@@ -638,21 +701,21 @@ public partial class HouseofTutorDbContext : DbContext
             entity.HasOne(d => d.Course).WithMany(p => p.StudentCourseContents)
                 .HasForeignKey(d => d.CourseId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Student_C__cours__236943A5");
+                .HasConstraintName("FK__Student_C__cours__1CBC4616");
 
             entity.HasOne(d => d.Student).WithMany(p => p.StudentCourseContents)
                 .HasForeignKey(d => d.StudentId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Student_C__stude__22751F6C");
+                .HasConstraintName("FK__Student_C__stude__1BC821DD");
         });
 
         modelBuilder.Entity<StudentCourseFee>(entity =>
         {
-            entity.HasKey(e => e.FeeId).HasName("PK__Student___A19C8AFB2A507020");
+            entity.HasKey(e => e.FeeId).HasName("PK__Student___A19C8AFBDB113263");
 
             entity.ToTable("Student_Course_Fee");
 
-            entity.HasIndex(e => new { e.StudentId, e.TutorId, e.CourseId }, "UQ__Student___80B1FDBCE370277E").IsUnique();
+            entity.HasIndex(e => new { e.StudentId, e.TutorId, e.CourseId }, "UQ__Student___80B1FDBC6774700B").IsUnique();
 
             entity.Property(e => e.FeeId).HasColumnName("fee_id");
             entity.Property(e => e.CourseId).HasColumnName("course_id");
@@ -674,22 +737,22 @@ public partial class HouseofTutorDbContext : DbContext
             entity.HasOne(d => d.Course).WithMany(p => p.StudentCourseFees)
                 .HasForeignKey(d => d.CourseId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Student_C__cours__18EBB532");
+                .HasConstraintName("FK__Student_C__cours__0F624AF8");
 
             entity.HasOne(d => d.Student).WithMany(p => p.StudentCourseFees)
                 .HasForeignKey(d => d.StudentId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Student_C__stude__17036CC0");
+                .HasConstraintName("FK__Student_C__stude__0D7A0286");
 
             entity.HasOne(d => d.Tutor).WithMany(p => p.StudentCourseFees)
                 .HasForeignKey(d => d.TutorId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Student_C__tutor__17F790F9");
+                .HasConstraintName("FK__Student_C__tutor__0E6E26BF");
         });
 
         modelBuilder.Entity<StudentFriend>(entity =>
         {
-            entity.HasKey(e => e.FriendshipId).HasName("PK__Student___BC802BCF95974579");
+            entity.HasKey(e => e.FriendshipId).HasName("PK__Student___BC802BCFB86C3A45");
 
             entity.ToTable("Student_Friend");
 
@@ -712,17 +775,17 @@ public partial class HouseofTutorDbContext : DbContext
             entity.HasOne(d => d.FriendStudent).WithMany(p => p.StudentFriendFriendStudents)
                 .HasForeignKey(d => d.FriendStudentId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Student_F__frien__2A164134");
+                .HasConstraintName("FK__Student_F__frien__3864608B");
 
             entity.HasOne(d => d.Student).WithMany(p => p.StudentFriendStudents)
                 .HasForeignKey(d => d.StudentId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Student_F__stude__29221CFB");
+                .HasConstraintName("FK__Student_F__stude__37703C52");
         });
 
         modelBuilder.Entity<StudentSchedule>(entity =>
         {
-            entity.HasKey(e => e.ScheduleId).HasName("PK__Student___C46A8A6F22A72894");
+            entity.HasKey(e => e.ScheduleId).HasName("PK__Student___C46A8A6F849BDB75");
 
             entity.ToTable("Student_Schedule");
 
@@ -744,12 +807,12 @@ public partial class HouseofTutorDbContext : DbContext
 
             entity.HasOne(d => d.Student).WithMany(p => p.StudentSchedules)
                 .HasForeignKey(d => d.StudentId)
-                .HasConstraintName("FK__Student_S__stude__00200768");
+                .HasConstraintName("FK__Student_S__stude__6EF57B66");
         });
 
         modelBuilder.Entity<StudyGroup>(entity =>
         {
-            entity.HasKey(e => e.StudyGroupId).HasName("PK__Study_Gr__2471BA042829383E");
+            entity.HasKey(e => e.StudyGroupId).HasName("PK__Study_Gr__2471BA04EC002568");
 
             entity.ToTable("Study_Group");
 
@@ -777,21 +840,21 @@ public partial class HouseofTutorDbContext : DbContext
             entity.HasOne(d => d.Course).WithMany(p => p.StudyGroups)
                 .HasForeignKey(d => d.CourseId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Study_Gro__cours__32AB8735");
+                .HasConstraintName("FK__Study_Gro__cours__40F9A68C");
 
             entity.HasOne(d => d.CreatedByStudent).WithMany(p => p.StudyGroups)
                 .HasForeignKey(d => d.CreatedByStudentId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Study_Gro__creat__31B762FC");
+                .HasConstraintName("FK__Study_Gro__creat__40058253");
 
             entity.HasOne(d => d.Tutor).WithMany(p => p.StudyGroups)
                 .HasForeignKey(d => d.TutorId)
-                .HasConstraintName("FK__Study_Gro__tutor__339FAB6E");
+                .HasConstraintName("FK__Study_Gro__tutor__41EDCAC5");
         });
 
         modelBuilder.Entity<StudyGroupInvitation>(entity =>
         {
-            entity.HasKey(e => e.InvitationId).HasName("PK__Study_Gr__94B74D7C7BEB83B2");
+            entity.HasKey(e => e.InvitationId).HasName("PK__Study_Gr__94B74D7CA08D3DE3");
 
             entity.ToTable("Study_Group_Invitation");
 
@@ -812,26 +875,26 @@ public partial class HouseofTutorDbContext : DbContext
             entity.HasOne(d => d.InvitedByStudent).WithMany(p => p.StudyGroupInvitationInvitedByStudents)
                 .HasForeignKey(d => d.InvitedByStudentId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Study_Gro__invit__56E8E7AB");
+                .HasConstraintName("FK__Study_Gro__invit__690797E6");
 
             entity.HasOne(d => d.InvitedStudent).WithMany(p => p.StudyGroupInvitationInvitedStudents)
                 .HasForeignKey(d => d.InvitedStudentId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Study_Gro__invit__55F4C372");
+                .HasConstraintName("FK__Study_Gro__invit__681373AD");
 
             entity.HasOne(d => d.StudyGroup).WithMany(p => p.StudyGroupInvitations)
                 .HasForeignKey(d => d.StudyGroupId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Study_Gro__study__55009F39");
+                .HasConstraintName("FK__Study_Gro__study__671F4F74");
         });
 
         modelBuilder.Entity<StudyGroupMember>(entity =>
         {
-            entity.HasKey(e => e.GroupMemberId).HasName("PK__Study_Gr__F3C66B8C751E50DE");
+            entity.HasKey(e => e.GroupMemberId).HasName("PK__Study_Gr__F3C66B8CAC595740");
 
             entity.ToTable("Study_Group_Member");
 
-            entity.HasIndex(e => new { e.StudyGroupId, e.StudentId }, "UQ__Study_Gr__96D28A6C7A9A0199").IsUnique();
+            entity.HasIndex(e => new { e.StudyGroupId, e.StudentId }, "UQ__Study_Gr__96D28A6C3EBD3D03").IsUnique();
 
             entity.Property(e => e.GroupMemberId).HasColumnName("group_member_id");
             entity.Property(e => e.JoinedDate)
@@ -849,17 +912,17 @@ public partial class HouseofTutorDbContext : DbContext
             entity.HasOne(d => d.Student).WithMany(p => p.StudyGroupMembers)
                 .HasForeignKey(d => d.StudentId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Study_Gro__stude__4F47C5E3");
+                .HasConstraintName("FK__Study_Gro__stude__4A8310C6");
 
             entity.HasOne(d => d.StudyGroup).WithMany(p => p.StudyGroupMembers)
                 .HasForeignKey(d => d.StudyGroupId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Study_Gro__study__4E53A1AA");
+                .HasConstraintName("FK__Study_Gro__study__498EEC8D");
         });
 
         modelBuilder.Entity<Tutor>(entity =>
         {
-            entity.HasKey(e => e.TutorId).HasName("PK__Tutor__50DE5D01BF10C07F");
+            entity.HasKey(e => e.TutorId).HasName("PK__Tutor__50DE5D017A6E4FE9");
 
             entity.ToTable("Tutor");
 
@@ -881,16 +944,44 @@ public partial class HouseofTutorDbContext : DbContext
                 .HasMaxLength(20)
                 .IsUnicode(false)
                 .HasColumnName("teaching_mode");
+            entity.Property(e => e.UnblockRequestStatus)
+    .HasColumnName("unblock_request_status")
+    .HasMaxLength(20)
+    .IsUnicode(false);
+
+            entity.Property(e => e.UnblockRequestReason)
+                .HasColumnName("unblock_request_reason")
+                .HasMaxLength(1000);
+
+            entity.Property(e => e.UnblockRequestedAt)
+                .HasColumnName("unblock_requested_at")
+                .HasColumnType("datetime");
+
+            entity.Property(e => e.UnblockAdminRemarks)
+                .HasColumnName("unblock_admin_remarks")
+                .HasMaxLength(1000);
+
+            entity.Property(e => e.UnblockReviewedAt)
+                .HasColumnName("unblock_reviewed_at")
+                .HasColumnType("datetime");
+
+            entity.Property(e => e.UnblockReviewedBy)
+                .HasColumnName("unblock_reviewed_by");
             entity.Property(e => e.UserId).HasColumnName("user_id");
 
             entity.HasOne(d => d.User).WithMany(p => p.Tutors)
                 .HasForeignKey(d => d.UserId)
-                .HasConstraintName("FK__Tutor__user_id__70DDC3D8");
+                .HasConstraintName("FK__Tutor__user_id__60A75C0F");
         });
+
+        // =========================================================
+        // TUTOR COURSE
+        // =========================================================
 
         modelBuilder.Entity<TutorCourse>(entity =>
         {
-            entity.HasKey(e => new { e.TutorId, e.CourseId }).HasName("PK__Tutor_Co__A82FB27B7645D8F0");
+            entity.HasKey(e => new { e.TutorId, e.CourseId })
+                .HasName("PK__Tutor_Co__A82FB27B71606AFD");
 
             entity.ToTable("Tutor_Course");
 
@@ -898,29 +989,41 @@ public partial class HouseofTutorDbContext : DbContext
 
             entity.Property(e => e.TutorId).HasColumnName("tutor_id");
             entity.Property(e => e.CourseId).HasColumnName("course_id");
+
             entity.Property(e => e.CompletedDate)
                 .HasColumnType("datetime")
                 .HasColumnName("completed_date");
+
             entity.Property(e => e.Grade)
                 .HasMaxLength(10)
                 .IsUnicode(false)
                 .HasColumnName("grade");
+
             entity.Property(e => e.GradeVerificationStatus)
                 .HasMaxLength(20)
                 .IsUnicode(false)
                 .HasDefaultValue("Pending", "DF_TutorCourse_Verification")
                 .HasColumnName("grade_verification_status");
+
             entity.Property(e => e.Institute)
                 .HasMaxLength(150)
                 .IsUnicode(false)
                 .HasColumnName("institute");
-            entity.Property(e => e.IsCompleted).HasColumnName("is_completed");
-            entity.Property(e => e.LabCompleted).HasColumnName("lab_completed");
+
+            entity.Property(e => e.IsCompleted)
+                .HasColumnName("is_completed");
+
+            entity.Property(e => e.LabCompleted)
+                .HasColumnName("lab_completed");
+
             entity.Property(e => e.VerificationRemarks)
                 .HasMaxLength(500)
                 .IsUnicode(false)
                 .HasColumnName("verification_remarks");
-            entity.Property(e => e.VerifiedBy).HasColumnName("verified_by");
+
+            entity.Property(e => e.VerifiedBy)
+                .HasColumnName("verified_by");
+
             entity.Property(e => e.VerifiedDate)
                 .HasColumnType("datetime")
                 .HasColumnName("verified_date");
@@ -928,47 +1031,72 @@ public partial class HouseofTutorDbContext : DbContext
             entity.HasOne(d => d.Course).WithMany(p => p.TutorCourses)
                 .HasForeignKey(d => d.CourseId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Tutor_Cou__cours__06CD04F7");
+                .HasConstraintName("FK__Tutor_Cou__cours__76969D2E");
 
             entity.HasOne(d => d.Tutor).WithMany(p => p.TutorCourses)
                 .HasForeignKey(d => d.TutorId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Tutor_Cou__tutor__05D8E0BE");
+                .HasConstraintName("FK__Tutor_Cou__tutor__75A278F5");
 
             entity.HasOne(d => d.VerifiedByNavigation).WithMany(p => p.TutorCourses)
                 .HasForeignKey(d => d.VerifiedBy)
-                .HasConstraintName("FK__Tutor_Cou__verif__07C12930");
+                .HasConstraintName("FK__Tutor_Cou__verif__74AE54BC");
 
-            // UPDATED: join table now uses the explicit TutorCourseProgrammingLanguage model
-            // (same table, same columns, same constraint names - no DB change needed)
-            entity.HasMany(d => d.Languages).WithMany(p => p.TutorCourses)
+            // =====================================================
+            // STRONGLY TYPED MANY-TO-MANY JOIN TABLE
+            // Tutor_Course_Programming_Language
+            // =====================================================
+
+            entity.HasMany(d => d.Languages)
+                .WithMany(p => p.TutorCourses)
                 .UsingEntity<TutorCourseProgrammingLanguage>(
-                    r => r.HasOne(x => x.Language)
+                    right => right
+                        .HasOne(x => x.Language)
                         .WithMany()
                         .HasForeignKey(x => x.LanguageId)
                         .OnDelete(DeleteBehavior.ClientSetNull)
-                        .HasConstraintName("FK__Tutor_Cou__langu__793DFFAF"),
-                    l => l.HasOne(x => x.TutorCourse)
+                        .HasConstraintName("FK__Tutor_Cou__langu__02C769E9"),
+
+                    left => left
+                        .HasOne(x => x.TutorCourse)
                         .WithMany()
                         .HasForeignKey(x => new { x.TutorId, x.CourseId })
                         .OnDelete(DeleteBehavior.ClientSetNull)
-                        .HasConstraintName("FK__Tutor_Course_Pro__7849DB76"),
-                    j =>
+                        .HasConstraintName("FK__Tutor_Course_Pro__01D345B0"),
+
+                    join =>
                     {
-                        j.HasKey(x => new { x.TutorId, x.CourseId, x.LanguageId })
-                            .HasName("PK__Tutor_Co__1AAFFE8D1BF9D2EB");
+                        join.ToTable("Tutor_Course_Programming_Language");
 
-                        j.ToTable("Tutor_Course_Programming_Language");
+                        join.HasKey(x => new
+                        {
+                            x.TutorId,
+                            x.CourseId,
+                            x.LanguageId
+                        }).HasName("PK__Tutor_Co__1AAFFE8D84C350FD");
 
-                        j.Property(x => x.TutorId).HasColumnName("tutor_id");
-                        j.Property(x => x.CourseId).HasColumnName("course_id");
-                        j.Property(x => x.LanguageId).HasColumnName("language_id");
+                        join.Property(x => x.TutorId)
+                            .HasColumnName("tutor_id");
+
+                        join.Property(x => x.CourseId)
+                            .HasColumnName("course_id");
+
+                        join.Property(x => x.LanguageId)
+                            .HasColumnName("language_id");
                     });
         });
 
+        // =========================================================
+        // TUTOR COURSE PROGRAMMING LANGUAGE
+        // =========================================================
+
+        // Do not configure this entity a second time here.
+        // Its table, key, columns and relationships are configured
+        // above through UsingEntity<TutorCourseProgrammingLanguage>.
+
         modelBuilder.Entity<TutorCourseEvidence>(entity =>
         {
-            entity.HasKey(e => e.EvidenceId).HasName("PK__Tutor_Co__C59A788E1D996C98");
+            entity.HasKey(e => e.EvidenceId).HasName("PK__Tutor_Co__C59A788E24CA2090");
 
             entity.ToTable("Tutor_Course_Evidence");
 
@@ -1009,17 +1137,17 @@ public partial class HouseofTutorDbContext : DbContext
 
             entity.HasOne(d => d.VerifiedByNavigation).WithMany(p => p.TutorCourseEvidences)
                 .HasForeignKey(d => d.VerifiedBy)
-                .HasConstraintName("FK__Tutor_Cou__verif__662B2B3B");
+                .HasConstraintName("FK__Tutor_Cou__verif__73852659");
 
             entity.HasOne(d => d.TutorCourse).WithMany(p => p.TutorCourseEvidences)
                 .HasForeignKey(d => new { d.TutorId, d.CourseId })
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Tutor_Course_Evi__65370702");
+                .HasConstraintName("FK__Tutor_Course_Evi__72910220");
         });
 
         modelBuilder.Entity<TutorCourseRate>(entity =>
         {
-            entity.HasKey(e => e.RateId).HasName("PK__Tutor_Co__75920B4294E8F807");
+            entity.HasKey(e => e.RateId).HasName("PK__Tutor_Co__75920B42DA3F65FE");
 
             entity.ToTable("Tutor_Course_Rate");
 
@@ -1039,17 +1167,17 @@ public partial class HouseofTutorDbContext : DbContext
             entity.HasOne(d => d.Course).WithMany(p => p.TutorCourseRates)
                 .HasForeignKey(d => d.CourseId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Tutor_Cou__cours__114A936A");
+                .HasConstraintName("FK__Tutor_Cou__cours__07C12930");
 
             entity.HasOne(d => d.Tutor).WithMany(p => p.TutorCourseRates)
                 .HasForeignKey(d => d.TutorId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Tutor_Cou__tutor__10566F31");
+                .HasConstraintName("FK__Tutor_Cou__tutor__06CD04F7");
         });
 
         modelBuilder.Entity<TutorPreviousTeacher>(entity =>
         {
-            entity.HasKey(e => e.PreviousTeacherId).HasName("PK__Tutor_Pr__E6BA1949DF014DB8");
+            entity.HasKey(e => e.PreviousTeacherId).HasName("PK__Tutor_Pr__E6BA19494BE992B5");
 
             entity.ToTable("Tutor_Previous_Teacher");
 
@@ -1078,21 +1206,19 @@ public partial class HouseofTutorDbContext : DbContext
 
             entity.HasOne(d => d.Course).WithMany(p => p.TutorPreviousTeachers)
                 .HasForeignKey(d => d.CourseId)
-                .HasConstraintName("FK__Tutor_Pre__cours__395884C4");
+                .HasConstraintName("FK__Tutor_Pre__cours__6DCC4D03");
 
             entity.HasOne(d => d.Tutor).WithMany(p => p.TutorPreviousTeachers)
                 .HasForeignKey(d => d.TutorId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Tutor_Pre__tutor__3864608B");
+                .HasConstraintName("FK__Tutor_Pre__tutor__6CD828CA");
         });
-
-        
 
         modelBuilder.Entity<User>(entity =>
         {
-            entity.HasKey(e => e.UserId).HasName("PK__Users__B9BE370FA914C184");
+            entity.HasKey(e => e.UserId).HasName("PK__Users__B9BE370FE9A2E33A");
 
-            entity.HasIndex(e => e.Email, "UQ__Users__AB6E616461D60F0F").IsUnique();
+            entity.HasIndex(e => e.Email, "UQ__Users__AB6E616429F70F6B").IsUnique();
 
             entity.Property(e => e.UserId).HasColumnName("user_id");
             entity.Property(e => e.Cnic)
@@ -1126,6 +1252,13 @@ public partial class HouseofTutorDbContext : DbContext
 
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder);
 }
+
+
+
+
+
+
+
 
 
 
@@ -1204,6 +1337,8 @@ public partial class HouseofTutorDbContext : DbContext
 
 //    public virtual DbSet<RequestGroup> RequestGroups { get; set; }
 
+//    public virtual DbSet<RequestSlot> RequestSlots { get; set; }
+
 //    public virtual DbSet<Schedule> Schedules { get; set; }
 
 //    public virtual DbSet<Student> Students { get; set; }
@@ -1234,20 +1369,19 @@ public partial class HouseofTutorDbContext : DbContext
 
 //    public virtual DbSet<TutorPreviousTeacher> TutorPreviousTeachers { get; set; }
 
-//    public virtual DbSet<TutorTranscript> TutorTranscripts { get; set; }
+//    public virtual DbSet<TutorCourseProgrammingLanguage> TutorCourseProgrammingLanguages { get; set; }
 
 //    public virtual DbSet<User> Users { get; set; }
-//    public object TutorCourseProgrammingLanguages { get; set; }
 
 //    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
 //#warning To protect potentially sensitive information in your connection string, you should move it out of source code. You can avoid scaffolding the connection string by using the Name= syntax to read it from configuration - see https://go.microsoft.com/fwlink/?linkid=2131148. For more guidance on storing connection strings, see https://go.microsoft.com/fwlink/?LinkId=723263.
-//        => optionsBuilder.UseSqlServer("Server=MARYUMMALIK\\SQLEXPRESS;Database=HouseofTutorDb;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=120;");
+//        => optionsBuilder.UseSqlServer("Server=MARYUMMALIK\\SQLEXPRESS;Database=HouseofTutorDb;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=120;Command Timeout=300;");
 
 //    protected override void OnModelCreating(ModelBuilder modelBuilder)
 //    {
 //        modelBuilder.Entity<Course>(entity =>
 //        {
-//            entity.HasKey(e => e.CourseId).HasName("PK__Course__8F1EF7AEE1EC40A1");
+//            entity.HasKey(e => e.CourseId).HasName("PK__Course__8F1EF7AE155F5DF4");
 
 //            entity.ToTable("Course");
 
@@ -1263,6 +1397,11 @@ public partial class HouseofTutorDbContext : DbContext
 //                .IsUnicode(false)
 //                .HasColumnName("course_title");
 //            entity.Property(e => e.HasLabComponent).HasColumnName("has_lab_component");
+//            entity.Property(e => e.IsProgramming).HasColumnName("is_programming");
+//            entity.Property(e => e.ProgrammingLanguage)
+//                .HasMaxLength(100)
+//                .IsUnicode(false)
+//                .HasColumnName("programming_language");
 //            entity.Property(e => e.StandardClassesPerWeek).HasColumnName("standard_classes_per_week");
 //            entity.Property(e => e.StandardDurationWeeks).HasColumnName("standard_duration_weeks");
 //            entity.Property(e => e.TotalStandardClasses)
@@ -1272,7 +1411,7 @@ public partial class HouseofTutorDbContext : DbContext
 
 //        modelBuilder.Entity<CourseCode>(entity =>
 //        {
-//            entity.HasKey(e => e.CourseCodeId).HasName("PK__Course_C__ED853DAC36348324");
+//            entity.HasKey(e => e.CourseCodeId).HasName("PK__Course_C__ED853DACE922332F");
 
 //            entity.ToTable("Course_Code");
 
@@ -1302,16 +1441,16 @@ public partial class HouseofTutorDbContext : DbContext
 //            entity.HasOne(d => d.Course).WithMany(p => p.CourseCodes)
 //                .HasForeignKey(d => d.CourseId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Course_Co__cours__3D2915A8");
+//                .HasConstraintName("FK__Course_Co__cours__0697FACD");
 //        });
 
 //        modelBuilder.Entity<CoursePlanSession>(entity =>
 //        {
-//            entity.HasKey(e => e.SessionId).HasName("PK__Course_P__69B13FDCC1883C16");
+//            entity.HasKey(e => e.SessionId).HasName("PK__Course_P__69B13FDC32EA7E7A");
 
 //            entity.ToTable("Course_Plan_Session");
 
-//            entity.HasIndex(e => new { e.PlanId, e.ClassNumber }, "UQ__Course_P__35AC26BE8E856129").IsUnique();
+//            entity.HasIndex(e => new { e.PlanId, e.ClassNumber }, "UQ__Course_P__35AC26BE84CDF43D").IsUnique();
 
 //            entity.Property(e => e.SessionId).HasColumnName("session_id");
 //            entity.Property(e => e.ClassDate).HasColumnName("class_date");
@@ -1333,12 +1472,12 @@ public partial class HouseofTutorDbContext : DbContext
 //            entity.HasOne(d => d.Plan).WithMany(p => p.CoursePlanSessions)
 //                .HasForeignKey(d => d.PlanId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Course_Pl__plan___7EF6D905");
+//                .HasConstraintName("FK__Course_Pl__plan___22401542");
 //        });
 
 //        modelBuilder.Entity<Feedback>(entity =>
 //        {
-//            entity.HasKey(e => e.FeedbackId).HasName("PK__Feedback__7A6B2B8C44B041E7");
+//            entity.HasKey(e => e.FeedbackId).HasName("PK__Feedback__7A6B2B8CFD1E99C7");
 
 //            entity.ToTable("Feedback");
 
@@ -1361,24 +1500,24 @@ public partial class HouseofTutorDbContext : DbContext
 
 //            entity.HasOne(d => d.Course).WithMany(p => p.Feedbacks)
 //                .HasForeignKey(d => d.CourseId)
-//                .HasConstraintName("FK__Feedback__course__47A6A41B");
+//                .HasConstraintName("FK__Feedback__course__03F0984C");
 
 //            entity.HasOne(d => d.Student).WithMany(p => p.Feedbacks)
 //                .HasForeignKey(d => d.StudentId)
-//                .HasConstraintName("FK__Feedback__studen__45BE5BA9");
+//                .HasConstraintName("FK__Feedback__studen__02084FDA");
 
 //            entity.HasOne(d => d.Tutor).WithMany(p => p.Feedbacks)
 //                .HasForeignKey(d => d.TutorId)
-//                .HasConstraintName("FK__Feedback__tutor___46B27FE2");
+//                .HasConstraintName("FK__Feedback__tutor___02FC7413");
 //        });
 
 //        modelBuilder.Entity<LtRoom>(entity =>
 //        {
-//            entity.HasKey(e => e.LtRoomId).HasName("PK__LT_Room__C7493DA170BA9524");
+//            entity.HasKey(e => e.LtRoomId).HasName("PK__LT_Room__C7493DA19C6FC79A");
 
 //            entity.ToTable("LT_Room");
 
-//            entity.HasIndex(e => e.RoomName, "UQ__LT_Room__1B7D99CD77880B3F").IsUnique();
+//            entity.HasIndex(e => e.RoomName, "UQ__LT_Room__1B7D99CD40EB97E3").IsUnique();
 
 //            entity.Property(e => e.LtRoomId).HasColumnName("lt_room_id");
 //            entity.Property(e => e.Capacity)
@@ -1401,7 +1540,7 @@ public partial class HouseofTutorDbContext : DbContext
 
 //        modelBuilder.Entity<LtRoomBooking>(entity =>
 //        {
-//            entity.HasKey(e => e.LtBookingId).HasName("PK__LT_Room___4ECCAA7FF59960A5");
+//            entity.HasKey(e => e.LtBookingId).HasName("PK__LT_Room___4ECCAA7F1127CED4");
 
 //            entity.ToTable("LT_Room_Booking");
 
@@ -1430,26 +1569,26 @@ public partial class HouseofTutorDbContext : DbContext
 //            entity.HasOne(d => d.Course).WithMany(p => p.LtRoomBookings)
 //                .HasForeignKey(d => d.CourseId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__LT_Room_B__cours__5E8A0973");
+//                .HasConstraintName("FK__LT_Room_B__cours__5F7E2DAC");
 
 //            entity.HasOne(d => d.LtRoom).WithMany(p => p.LtRoomBookings)
 //                .HasForeignKey(d => d.LtRoomId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__LT_Room_B__lt_ro__5CA1C101");
+//                .HasConstraintName("FK__LT_Room_B__lt_ro__5D95E53A");
 
 //            entity.HasOne(d => d.StudyGroup).WithMany(p => p.LtRoomBookings)
 //                .HasForeignKey(d => d.StudyGroupId)
-//                .HasConstraintName("FK__LT_Room_B__study__5F7E2DAC");
+//                .HasConstraintName("FK__LT_Room_B__study__607251E5");
 
 //            entity.HasOne(d => d.Tutor).WithMany(p => p.LtRoomBookings)
 //                .HasForeignKey(d => d.TutorId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__LT_Room_B__tutor__5D95E53A");
+//                .HasConstraintName("FK__LT_Room_B__tutor__5E8A0973");
 //        });
 
 //        modelBuilder.Entity<LtRoomSchedule>(entity =>
 //        {
-//            entity.HasKey(e => e.LtScheduleId).HasName("PK__LT_Room___6866EEFA8DAE894F");
+//            entity.HasKey(e => e.LtScheduleId).HasName("PK__LT_Room___6866EEFAF6B3A7EC");
 
 //            entity.ToTable("LT_Room_Schedule");
 
@@ -1478,12 +1617,12 @@ public partial class HouseofTutorDbContext : DbContext
 //            entity.HasOne(d => d.LtRoom).WithMany(p => p.LtRoomSchedules)
 //                .HasForeignKey(d => d.LtRoomId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__LT_Room_S__lt_ro__797309D9");
+//                .HasConstraintName("FK__LT_Room_S__lt_ro__29221CFB");
 //        });
 
 //        modelBuilder.Entity<Payment>(entity =>
 //        {
-//            entity.HasKey(e => e.PaymentId).HasName("PK__Payment__ED1FC9EA0CD18477");
+//            entity.HasKey(e => e.PaymentId).HasName("PK__Payment__ED1FC9EACD20CE45");
 
 //            entity.ToTable("Payment");
 
@@ -1515,16 +1654,16 @@ public partial class HouseofTutorDbContext : DbContext
 
 //            entity.HasOne(d => d.Fee).WithMany(p => p.Payments)
 //                .HasForeignKey(d => d.FeeId)
-//                .HasConstraintName("FK__Payment__fee_id__40F9A68C");
+//                .HasConstraintName("FK__Payment__fee_id__1332DBDC");
 //        });
 
 //        modelBuilder.Entity<ProgrammingLanguage>(entity =>
 //        {
-//            entity.HasKey(e => e.LanguageId).HasName("PK__Programm__804CF6B32B0FDBDA");
+//            entity.HasKey(e => e.LanguageId).HasName("PK__Programm__804CF6B3073B378E");
 
 //            entity.ToTable("Programming_Language");
 
-//            entity.HasIndex(e => e.LanguageName, "UQ__Programm__9CE8238307DF55FE").IsUnique();
+//            entity.HasIndex(e => e.LanguageName, "UQ__Programm__9CE82383D4A745B4").IsUnique();
 
 //            entity.Property(e => e.LanguageId).HasColumnName("language_id");
 //            entity.Property(e => e.LanguageName)
@@ -1538,7 +1677,7 @@ public partial class HouseofTutorDbContext : DbContext
 
 //        modelBuilder.Entity<Request>(entity =>
 //        {
-//            entity.HasKey(e => e.RequestId).HasName("PK__Request__18D3B90F8AAF1A59");
+//            entity.HasKey(e => e.RequestId).HasName("PK__Request__18D3B90F0194DFE8");
 
 //            entity.ToTable("Request");
 
@@ -1558,6 +1697,7 @@ public partial class HouseofTutorDbContext : DbContext
 //                .HasMaxLength(20)
 //                .IsUnicode(false)
 //                .HasColumnName("learning_mode");
+//            entity.Property(e => e.OriginalClassDate).HasColumnName("original_class_date");
 //            entity.Property(e => e.ParentRequestId).HasColumnName("parent_request_id");
 //            entity.Property(e => e.RequestDate)
 //                .HasDefaultValueSql("(getdate())")
@@ -1584,32 +1724,32 @@ public partial class HouseofTutorDbContext : DbContext
 
 //            entity.HasOne(d => d.Course).WithMany(p => p.Requests)
 //                .HasForeignKey(d => d.CourseId)
-//                .HasConstraintName("FK__Request__course___078C1F06");
+//                .HasConstraintName("FK__Request__course___540C7B00");
 
 //            entity.HasOne(d => d.RequestGroup).WithMany(p => p.Requests)
 //                .HasForeignKey(d => d.RequestGroupId)
-//                .HasConstraintName("FK__Request__request__04AFB25B");
+//                .HasConstraintName("FK__Request__request__51300E55");
 
 //            entity.HasOne(d => d.Student).WithMany(p => p.Requests)
 //                .HasForeignKey(d => d.StudentId)
-//                .HasConstraintName("FK__Request__student__05A3D694");
+//                .HasConstraintName("FK__Request__student__5224328E");
 
 //            entity.HasOne(d => d.StudyGroup).WithMany(p => p.Requests)
 //                .HasForeignKey(d => d.StudyGroupId)
-//                .HasConstraintName("FK__Request__study_g__0880433F");
+//                .HasConstraintName("FK__Request__study_g__55009F39");
 
 //            entity.HasOne(d => d.Tutor).WithMany(p => p.Requests)
 //                .HasForeignKey(d => d.TutorId)
-//                .HasConstraintName("FK__Request__tutor_i__0697FACD");
+//                .HasConstraintName("FK__Request__tutor_i__531856C7");
 //        });
 
 //        modelBuilder.Entity<RequestCoursePlan>(entity =>
 //        {
-//            entity.HasKey(e => e.PlanId).HasName("PK__Request___BE9F8F1D504F6EA2");
+//            entity.HasKey(e => e.PlanId).HasName("PK__Request___BE9F8F1D371F0952");
 
 //            entity.ToTable("Request_Course_Plan");
 
-//            entity.HasIndex(e => e.RequestGroupId, "UQ__Request___30D47C28EE664CC0").IsUnique();
+//            entity.HasIndex(e => e.RequestGroupId, "UQ__Request___30D47C2810703E54").IsUnique();
 
 //            entity.Property(e => e.PlanId).HasColumnName("plan_id");
 //            entity.Property(e => e.ApprovedByTutorId).HasColumnName("approved_by_tutor_id");
@@ -1645,17 +1785,17 @@ public partial class HouseofTutorDbContext : DbContext
 
 //            entity.HasOne(d => d.ApprovedByTutor).WithMany(p => p.RequestCoursePlans)
 //                .HasForeignKey(d => d.ApprovedByTutorId)
-//                .HasConstraintName("FK__Request_C__appro__6DCC4D03");
+//                .HasConstraintName("FK__Request_C__appro__14E61A24");
 
 //            entity.HasOne(d => d.RequestGroup).WithOne(p => p.RequestCoursePlan)
 //                .HasForeignKey<RequestCoursePlan>(d => d.RequestGroupId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Request_C__reque__6EC0713C");
+//                .HasConstraintName("FK__Request_C__reque__15DA3E5D");
 //        });
 
 //        modelBuilder.Entity<RequestGroup>(entity =>
 //        {
-//            entity.HasKey(e => e.RequestGroupId).HasName("PK__Request___30D47C29D1CC79D2");
+//            entity.HasKey(e => e.RequestGroupId).HasName("PK__Request___30D47C29E420EFD5");
 
 //            entity.ToTable("Request_Group");
 
@@ -1675,17 +1815,42 @@ public partial class HouseofTutorDbContext : DbContext
 //            entity.HasOne(d => d.Course).WithMany(p => p.RequestGroups)
 //                .HasForeignKey(d => d.CourseId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Request_G__cours__1DB06A4F");
+//                .HasConstraintName("FK__Request_G__cours__17F790F9");
 
 //            entity.HasOne(d => d.Student).WithMany(p => p.RequestGroups)
 //                .HasForeignKey(d => d.StudentId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Request_G__stude__1CBC4616");
+//                .HasConstraintName("FK__Request_G__stude__17036CC0");
+//        });
+
+//        modelBuilder.Entity<RequestSlot>(entity =>
+//        {
+//            entity.HasKey(e => e.RequestSlotId).HasName("PK__Request___5979A2876E705FFD");
+
+//            entity.ToTable("Request_Slot");
+
+//            entity.Property(e => e.RequestSlotId).HasColumnName("request_slot_id");
+//            entity.Property(e => e.CreatedDate)
+//                .HasDefaultValueSql("(getdate())")
+//                .HasColumnType("datetime")
+//                .HasColumnName("created_date");
+//            entity.Property(e => e.Day)
+//                .HasMaxLength(20)
+//                .IsUnicode(false)
+//                .HasColumnName("day");
+//            entity.Property(e => e.EndTime).HasColumnName("end_time");
+//            entity.Property(e => e.RequestId).HasColumnName("request_id");
+//            entity.Property(e => e.StartTime).HasColumnName("start_time");
+
+//            entity.HasOne(d => d.Request).WithMany(p => p.RequestSlots)
+//                .HasForeignKey(d => d.RequestId)
+//                .OnDelete(DeleteBehavior.ClientSetNull)
+//                .HasConstraintName("FK__Request_S__reque__0A688BB1");
 //        });
 
 //        modelBuilder.Entity<Schedule>(entity =>
 //        {
-//            entity.HasKey(e => e.ScheduleId).HasName("PK__Schedule__C46A8A6FD9635445");
+//            entity.HasKey(e => e.ScheduleId).HasName("PK__Schedule__C46A8A6FD84221D6");
 
 //            entity.ToTable("Schedule");
 
@@ -1707,12 +1872,12 @@ public partial class HouseofTutorDbContext : DbContext
 
 //            entity.HasOne(d => d.Tutor).WithMany(p => p.Schedules)
 //                .HasForeignKey(d => d.TutorId)
-//                .HasConstraintName("FK__Schedule__tutor___7C4F7684");
+//                .HasConstraintName("FK__Schedule__tutor___6C190EBB");
 //        });
 
 //        modelBuilder.Entity<Student>(entity =>
 //        {
-//            entity.HasKey(e => e.StudentId).HasName("PK__Student__2A33069A61A82BB6");
+//            entity.HasKey(e => e.StudentId).HasName("PK__Student__2A33069AAA381E03");
 
 //            entity.ToTable("Student");
 
@@ -1736,12 +1901,12 @@ public partial class HouseofTutorDbContext : DbContext
 
 //            entity.HasOne(d => d.User).WithMany(p => p.Students)
 //                .HasForeignKey(d => d.UserId)
-//                .HasConstraintName("FK__Student__user_id__73BA3083");
+//                .HasConstraintName("FK__Student__user_id__6383C8BA");
 //        });
 
 //        modelBuilder.Entity<StudentCourse>(entity =>
 //        {
-//            entity.HasKey(e => new { e.StudentId, e.CourseId }).HasName("PK__Student___D2C2E9E02F085B24");
+//            entity.HasKey(e => new { e.StudentId, e.CourseId }).HasName("PK__Student___D2C2E9E02166EFAE");
 
 //            entity.ToTable("Student_Course");
 
@@ -1752,25 +1917,27 @@ public partial class HouseofTutorDbContext : DbContext
 //                .IsUnicode(false)
 //                .HasColumnName("grade");
 //            entity.Property(e => e.PreferredLanguageId).HasColumnName("preferred_language_id");
+//            entity.Property(e => e.SelectedClassesPerWeek).HasColumnName("selected_classes_per_week");
+//            entity.Property(e => e.SelectedDurationWeeks).HasColumnName("selected_duration_weeks");
+//            entity.Property(e => e.SelectedPlanType)
+//                .HasMaxLength(20)
+//                .IsUnicode(false)
+//                .HasColumnName("selected_plan_type");
+//            entity.Property(e => e.SelectedTotalClasses).HasColumnName("selected_total_classes");
 
 //            entity.HasOne(d => d.Course).WithMany(p => p.StudentCourses)
 //                .HasForeignKey(d => d.CourseId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Student_C__cours__0C85DE4D");
+//                .HasConstraintName("FK__Student_C__cours__0F2D40CE");
 
 //            entity.HasOne(d => d.PreferredLanguage).WithMany(p => p.StudentCourses)
 //                .HasForeignKey(d => d.PreferredLanguageId)
-//                .HasConstraintName("FK__Student_C__prefe__0D7A0286");
-
-//            entity.HasOne(d => d.Student).WithMany(p => p.StudentCourses)
-//                .HasForeignKey(d => d.StudentId)
-//                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Student_C__stude__0B91BA14");
+//                .HasConstraintName("FK__Student_C__prefe__0E391C95");
 //        });
 
 //        modelBuilder.Entity<StudentCourseContent>(entity =>
 //        {
-//            entity.HasKey(e => e.ContentId).HasName("PK__Student___655FE51046CD6DCA");
+//            entity.HasKey(e => e.ContentId).HasName("PK__Student___655FE5101782C008");
 
 //            entity.ToTable("Student_Course_Content");
 
@@ -1801,21 +1968,21 @@ public partial class HouseofTutorDbContext : DbContext
 //            entity.HasOne(d => d.Course).WithMany(p => p.StudentCourseContents)
 //                .HasForeignKey(d => d.CourseId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Student_C__cours__236943A5");
+//                .HasConstraintName("FK__Student_C__cours__1CBC4616");
 
 //            entity.HasOne(d => d.Student).WithMany(p => p.StudentCourseContents)
 //                .HasForeignKey(d => d.StudentId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Student_C__stude__22751F6C");
+//                .HasConstraintName("FK__Student_C__stude__1BC821DD");
 //        });
 
 //        modelBuilder.Entity<StudentCourseFee>(entity =>
 //        {
-//            entity.HasKey(e => e.FeeId).HasName("PK__Student___A19C8AFB2A507020");
+//            entity.HasKey(e => e.FeeId).HasName("PK__Student___A19C8AFBDB113263");
 
 //            entity.ToTable("Student_Course_Fee");
 
-//            entity.HasIndex(e => new { e.StudentId, e.TutorId, e.CourseId }, "UQ__Student___80B1FDBCE370277E").IsUnique();
+//            entity.HasIndex(e => new { e.StudentId, e.TutorId, e.CourseId }, "UQ__Student___80B1FDBC6774700B").IsUnique();
 
 //            entity.Property(e => e.FeeId).HasColumnName("fee_id");
 //            entity.Property(e => e.CourseId).HasColumnName("course_id");
@@ -1837,22 +2004,22 @@ public partial class HouseofTutorDbContext : DbContext
 //            entity.HasOne(d => d.Course).WithMany(p => p.StudentCourseFees)
 //                .HasForeignKey(d => d.CourseId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Student_C__cours__18EBB532");
+//                .HasConstraintName("FK__Student_C__cours__0F624AF8");
 
 //            entity.HasOne(d => d.Student).WithMany(p => p.StudentCourseFees)
 //                .HasForeignKey(d => d.StudentId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Student_C__stude__17036CC0");
+//                .HasConstraintName("FK__Student_C__stude__0D7A0286");
 
 //            entity.HasOne(d => d.Tutor).WithMany(p => p.StudentCourseFees)
 //                .HasForeignKey(d => d.TutorId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Student_C__tutor__17F790F9");
+//                .HasConstraintName("FK__Student_C__tutor__0E6E26BF");
 //        });
 
 //        modelBuilder.Entity<StudentFriend>(entity =>
 //        {
-//            entity.HasKey(e => e.FriendshipId).HasName("PK__Student___BC802BCF95974579");
+//            entity.HasKey(e => e.FriendshipId).HasName("PK__Student___BC802BCFB86C3A45");
 
 //            entity.ToTable("Student_Friend");
 
@@ -1875,17 +2042,17 @@ public partial class HouseofTutorDbContext : DbContext
 //            entity.HasOne(d => d.FriendStudent).WithMany(p => p.StudentFriendFriendStudents)
 //                .HasForeignKey(d => d.FriendStudentId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Student_F__frien__2A164134");
+//                .HasConstraintName("FK__Student_F__frien__3864608B");
 
 //            entity.HasOne(d => d.Student).WithMany(p => p.StudentFriendStudents)
 //                .HasForeignKey(d => d.StudentId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Student_F__stude__29221CFB");
+//                .HasConstraintName("FK__Student_F__stude__37703C52");
 //        });
 
 //        modelBuilder.Entity<StudentSchedule>(entity =>
 //        {
-//            entity.HasKey(e => e.ScheduleId).HasName("PK__Student___C46A8A6F22A72894");
+//            entity.HasKey(e => e.ScheduleId).HasName("PK__Student___C46A8A6F849BDB75");
 
 //            entity.ToTable("Student_Schedule");
 
@@ -1907,12 +2074,12 @@ public partial class HouseofTutorDbContext : DbContext
 
 //            entity.HasOne(d => d.Student).WithMany(p => p.StudentSchedules)
 //                .HasForeignKey(d => d.StudentId)
-//                .HasConstraintName("FK__Student_S__stude__00200768");
+//                .HasConstraintName("FK__Student_S__stude__6EF57B66");
 //        });
 
 //        modelBuilder.Entity<StudyGroup>(entity =>
 //        {
-//            entity.HasKey(e => e.StudyGroupId).HasName("PK__Study_Gr__2471BA042829383E");
+//            entity.HasKey(e => e.StudyGroupId).HasName("PK__Study_Gr__2471BA04EC002568");
 
 //            entity.ToTable("Study_Group");
 
@@ -1940,21 +2107,21 @@ public partial class HouseofTutorDbContext : DbContext
 //            entity.HasOne(d => d.Course).WithMany(p => p.StudyGroups)
 //                .HasForeignKey(d => d.CourseId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Study_Gro__cours__32AB8735");
+//                .HasConstraintName("FK__Study_Gro__cours__40F9A68C");
 
 //            entity.HasOne(d => d.CreatedByStudent).WithMany(p => p.StudyGroups)
 //                .HasForeignKey(d => d.CreatedByStudentId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Study_Gro__creat__31B762FC");
+//                .HasConstraintName("FK__Study_Gro__creat__40058253");
 
 //            entity.HasOne(d => d.Tutor).WithMany(p => p.StudyGroups)
 //                .HasForeignKey(d => d.TutorId)
-//                .HasConstraintName("FK__Study_Gro__tutor__339FAB6E");
+//                .HasConstraintName("FK__Study_Gro__tutor__41EDCAC5");
 //        });
 
 //        modelBuilder.Entity<StudyGroupInvitation>(entity =>
 //        {
-//            entity.HasKey(e => e.InvitationId).HasName("PK__Study_Gr__94B74D7C7BEB83B2");
+//            entity.HasKey(e => e.InvitationId).HasName("PK__Study_Gr__94B74D7CA08D3DE3");
 
 //            entity.ToTable("Study_Group_Invitation");
 
@@ -1975,26 +2142,26 @@ public partial class HouseofTutorDbContext : DbContext
 //            entity.HasOne(d => d.InvitedByStudent).WithMany(p => p.StudyGroupInvitationInvitedByStudents)
 //                .HasForeignKey(d => d.InvitedByStudentId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Study_Gro__invit__56E8E7AB");
+//                .HasConstraintName("FK__Study_Gro__invit__690797E6");
 
 //            entity.HasOne(d => d.InvitedStudent).WithMany(p => p.StudyGroupInvitationInvitedStudents)
 //                .HasForeignKey(d => d.InvitedStudentId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Study_Gro__invit__55F4C372");
+//                .HasConstraintName("FK__Study_Gro__invit__681373AD");
 
 //            entity.HasOne(d => d.StudyGroup).WithMany(p => p.StudyGroupInvitations)
 //                .HasForeignKey(d => d.StudyGroupId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Study_Gro__study__55009F39");
+//                .HasConstraintName("FK__Study_Gro__study__671F4F74");
 //        });
 
 //        modelBuilder.Entity<StudyGroupMember>(entity =>
 //        {
-//            entity.HasKey(e => e.GroupMemberId).HasName("PK__Study_Gr__F3C66B8C751E50DE");
+//            entity.HasKey(e => e.GroupMemberId).HasName("PK__Study_Gr__F3C66B8CAC595740");
 
 //            entity.ToTable("Study_Group_Member");
 
-//            entity.HasIndex(e => new { e.StudyGroupId, e.StudentId }, "UQ__Study_Gr__96D28A6C7A9A0199").IsUnique();
+//            entity.HasIndex(e => new { e.StudyGroupId, e.StudentId }, "UQ__Study_Gr__96D28A6C3EBD3D03").IsUnique();
 
 //            entity.Property(e => e.GroupMemberId).HasColumnName("group_member_id");
 //            entity.Property(e => e.JoinedDate)
@@ -2012,17 +2179,17 @@ public partial class HouseofTutorDbContext : DbContext
 //            entity.HasOne(d => d.Student).WithMany(p => p.StudyGroupMembers)
 //                .HasForeignKey(d => d.StudentId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Study_Gro__stude__4F47C5E3");
+//                .HasConstraintName("FK__Study_Gro__stude__4A8310C6");
 
 //            entity.HasOne(d => d.StudyGroup).WithMany(p => p.StudyGroupMembers)
 //                .HasForeignKey(d => d.StudyGroupId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Study_Gro__study__4E53A1AA");
+//                .HasConstraintName("FK__Study_Gro__study__498EEC8D");
 //        });
 
 //        modelBuilder.Entity<Tutor>(entity =>
 //        {
-//            entity.HasKey(e => e.TutorId).HasName("PK__Tutor__50DE5D01BF10C07F");
+//            entity.HasKey(e => e.TutorId).HasName("PK__Tutor__50DE5D017A6E4FE9");
 
 //            entity.ToTable("Tutor");
 
@@ -2048,12 +2215,12 @@ public partial class HouseofTutorDbContext : DbContext
 
 //            entity.HasOne(d => d.User).WithMany(p => p.Tutors)
 //                .HasForeignKey(d => d.UserId)
-//                .HasConstraintName("FK__Tutor__user_id__70DDC3D8");
+//                .HasConstraintName("FK__Tutor__user_id__60A75C0F");
 //        });
 
 //        modelBuilder.Entity<TutorCourse>(entity =>
 //        {
-//            entity.HasKey(e => new { e.TutorId, e.CourseId }).HasName("PK__Tutor_Co__A82FB27B7645D8F0");
+//            entity.HasKey(e => new { e.TutorId, e.CourseId }).HasName("PK__Tutor_Co__A82FB27B71606AFD");
 
 //            entity.ToTable("Tutor_Course");
 
@@ -2091,16 +2258,16 @@ public partial class HouseofTutorDbContext : DbContext
 //            entity.HasOne(d => d.Course).WithMany(p => p.TutorCourses)
 //                .HasForeignKey(d => d.CourseId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Tutor_Cou__cours__06CD04F7");
+//                .HasConstraintName("FK__Tutor_Cou__cours__76969D2E");
 
 //            entity.HasOne(d => d.Tutor).WithMany(p => p.TutorCourses)
 //                .HasForeignKey(d => d.TutorId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Tutor_Cou__tutor__05D8E0BE");
+//                .HasConstraintName("FK__Tutor_Cou__tutor__75A278F5");
 
 //            entity.HasOne(d => d.VerifiedByNavigation).WithMany(p => p.TutorCourses)
 //                .HasForeignKey(d => d.VerifiedBy)
-//                .HasConstraintName("FK__Tutor_Cou__verif__07C12930");
+//                .HasConstraintName("FK__Tutor_Cou__verif__74AE54BC");
 
 //            entity.HasMany(d => d.Languages).WithMany(p => p.TutorCourses)
 //                .UsingEntity<Dictionary<string, object>>(
@@ -2108,14 +2275,14 @@ public partial class HouseofTutorDbContext : DbContext
 //                    r => r.HasOne<ProgrammingLanguage>().WithMany()
 //                        .HasForeignKey("LanguageId")
 //                        .OnDelete(DeleteBehavior.ClientSetNull)
-//                        .HasConstraintName("FK__Tutor_Cou__langu__793DFFAF"),
+//                        .HasConstraintName("FK__Tutor_Cou__langu__02C769E9"),
 //                    l => l.HasOne<TutorCourse>().WithMany()
 //                        .HasForeignKey("TutorId", "CourseId")
 //                        .OnDelete(DeleteBehavior.ClientSetNull)
-//                        .HasConstraintName("FK__Tutor_Course_Pro__7849DB76"),
+//                        .HasConstraintName("FK__Tutor_Course_Pro__01D345B0"),
 //                    j =>
 //                    {
-//                        j.HasKey("TutorId", "CourseId", "LanguageId").HasName("PK__Tutor_Co__1AAFFE8D1BF9D2EB");
+//                        j.HasKey("TutorId", "CourseId", "LanguageId").HasName("PK__Tutor_Co__1AAFFE8D84C350FD");
 //                        j.ToTable("Tutor_Course_Programming_Language");
 //                        j.IndexerProperty<int>("TutorId").HasColumnName("tutor_id");
 //                        j.IndexerProperty<int>("CourseId").HasColumnName("course_id");
@@ -2125,7 +2292,7 @@ public partial class HouseofTutorDbContext : DbContext
 
 //        modelBuilder.Entity<TutorCourseEvidence>(entity =>
 //        {
-//            entity.HasKey(e => e.EvidenceId).HasName("PK__Tutor_Co__C59A788E1D996C98");
+//            entity.HasKey(e => e.EvidenceId).HasName("PK__Tutor_Co__C59A788E24CA2090");
 
 //            entity.ToTable("Tutor_Course_Evidence");
 
@@ -2166,17 +2333,17 @@ public partial class HouseofTutorDbContext : DbContext
 
 //            entity.HasOne(d => d.VerifiedByNavigation).WithMany(p => p.TutorCourseEvidences)
 //                .HasForeignKey(d => d.VerifiedBy)
-//                .HasConstraintName("FK__Tutor_Cou__verif__662B2B3B");
+//                .HasConstraintName("FK__Tutor_Cou__verif__73852659");
 
 //            entity.HasOne(d => d.TutorCourse).WithMany(p => p.TutorCourseEvidences)
 //                .HasForeignKey(d => new { d.TutorId, d.CourseId })
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Tutor_Course_Evi__65370702");
+//                .HasConstraintName("FK__Tutor_Course_Evi__72910220");
 //        });
 
 //        modelBuilder.Entity<TutorCourseRate>(entity =>
 //        {
-//            entity.HasKey(e => e.RateId).HasName("PK__Tutor_Co__75920B4294E8F807");
+//            entity.HasKey(e => e.RateId).HasName("PK__Tutor_Co__75920B42DA3F65FE");
 
 //            entity.ToTable("Tutor_Course_Rate");
 
@@ -2196,17 +2363,17 @@ public partial class HouseofTutorDbContext : DbContext
 //            entity.HasOne(d => d.Course).WithMany(p => p.TutorCourseRates)
 //                .HasForeignKey(d => d.CourseId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Tutor_Cou__cours__114A936A");
+//                .HasConstraintName("FK__Tutor_Cou__cours__07C12930");
 
 //            entity.HasOne(d => d.Tutor).WithMany(p => p.TutorCourseRates)
 //                .HasForeignKey(d => d.TutorId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Tutor_Cou__tutor__10566F31");
+//                .HasConstraintName("FK__Tutor_Cou__tutor__06CD04F7");
 //        });
 
 //        modelBuilder.Entity<TutorPreviousTeacher>(entity =>
 //        {
-//            entity.HasKey(e => e.PreviousTeacherId).HasName("PK__Tutor_Pr__E6BA1949DF014DB8");
+//            entity.HasKey(e => e.PreviousTeacherId).HasName("PK__Tutor_Pr__E6BA19494BE992B5");
 
 //            entity.ToTable("Tutor_Previous_Teacher");
 
@@ -2235,58 +2402,19 @@ public partial class HouseofTutorDbContext : DbContext
 
 //            entity.HasOne(d => d.Course).WithMany(p => p.TutorPreviousTeachers)
 //                .HasForeignKey(d => d.CourseId)
-//                .HasConstraintName("FK__Tutor_Pre__cours__395884C4");
+//                .HasConstraintName("FK__Tutor_Pre__cours__6DCC4D03");
 
 //            entity.HasOne(d => d.Tutor).WithMany(p => p.TutorPreviousTeachers)
 //                .HasForeignKey(d => d.TutorId)
 //                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK__Tutor_Pre__tutor__3864608B");
-//        });
-
-//        modelBuilder.Entity<TutorTranscript>(entity =>
-//        {
-//            entity.HasKey(e => e.TranscriptId).HasName("PK__Tutor_Tr__3D043C387C95054F");
-
-//            entity.ToTable("Tutor_Transcript");
-
-//            entity.Property(e => e.TranscriptId).HasColumnName("transcript_id");
-//            entity.Property(e => e.FileName)
-//                .HasMaxLength(255)
-//                .IsUnicode(false)
-//                .HasColumnName("file_name");
-//            entity.Property(e => e.FilePath)
-//                .HasMaxLength(500)
-//                .IsUnicode(false)
-//                .HasColumnName("file_path");
-//            entity.Property(e => e.RejectionReason)
-//                .HasMaxLength(1000)
-//                .HasColumnName("rejection_reason");
-//            entity.Property(e => e.ReviewedAt)
-//                .HasColumnType("datetime")
-//                .HasColumnName("reviewed_at");
-//            entity.Property(e => e.ReviewedBy).HasColumnName("reviewed_by");
-//            entity.Property(e => e.Status)
-//                .HasMaxLength(30)
-//                .IsUnicode(false)
-//                .HasDefaultValue("Pending")
-//                .HasColumnName("status");
-//            entity.Property(e => e.TutorId).HasColumnName("tutor_id");
-//            entity.Property(e => e.UploadedAt)
-//                .HasDefaultValueSql("(getdate())")
-//                .HasColumnType("datetime")
-//                .HasColumnName("uploaded_at");
-
-//            entity.HasOne(d => d.Tutor).WithMany(p => p.TutorTranscripts)
-//                .HasForeignKey(d => d.TutorId)
-//                .OnDelete(DeleteBehavior.ClientSetNull)
-//                .HasConstraintName("FK_Tutor_Transcript_Tutor");
+//                .HasConstraintName("FK__Tutor_Pre__tutor__6CD828CA");
 //        });
 
 //        modelBuilder.Entity<User>(entity =>
 //        {
-//            entity.HasKey(e => e.UserId).HasName("PK__Users__B9BE370FA914C184");
+//            entity.HasKey(e => e.UserId).HasName("PK__Users__B9BE370FE9A2E33A");
 
-//            entity.HasIndex(e => e.Email, "UQ__Users__AB6E616461D60F0F").IsUnique();
+//            entity.HasIndex(e => e.Email, "UQ__Users__AB6E616429F70F6B").IsUnique();
 
 //            entity.Property(e => e.UserId).HasColumnName("user_id");
 //            entity.Property(e => e.Cnic)

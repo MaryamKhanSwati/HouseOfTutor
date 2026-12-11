@@ -281,49 +281,6 @@ namespace HouseofTutorAPI.Controllers
             });
         }
 
-        //[HttpGet("all-students")]
-        //public async Task<IActionResult> GetAllStudents()
-        //{
-        //    try
-        //    {
-        //        var students = await db.Students
-        //            .Include(s => s.User)
-        //            .Select(s => new
-        //            {
-        //                id = s.StudentId,
-
-        //                userId = s.UserId,
-
-        //                fullName = s.User.FullName,
-
-        //                email = s.User.Email,
-
-        //                phone = s.User.Phone,
-
-        //                cnic = s.User.Cnic,
-
-        //                role = s.User.Role,
-
-        //                location = s.Location,
-
-        //                latitude = s.Latitude,
-
-        //                longitude = s.Longitude
-        //            })
-        //            .ToListAsync();
-
-        //        return Ok(students);
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        return StatusCode(500, new
-        //        {
-        //            message = "Error loading students",
-        //            error = ex.Message
-        //        });
-        //    }
-        //}
-
         [HttpGet("all-students")]
         public async Task<IActionResult> GetAllStudents()
         {
@@ -669,15 +626,19 @@ namespace HouseofTutorAPI.Controllers
                         minRate = c.AdminSetMinHourlyRate,
                         maxRate = c.AdminSetMaxHourlyRate,
 
-                        // Admin course duration
+                        // Programming subject or not
+                        isProgramming = c.IsProgramming,
+
+                        // Optional lab component
+                        hasLabComponent = c.HasLabComponent,
+
                         standardDurationWeeks = c.StandardDurationWeeks,
 
-                        // Admin classes per week
                         standardClassesPerWeek = c.StandardClassesPerWeek,
 
-                        // Automatically calculated total classes
                         totalStandardClasses =
-                            c.StandardDurationWeeks * c.StandardClassesPerWeek,
+                            c.StandardDurationWeeks *
+                            c.StandardClassesPerWeek,
 
                         courseCodes = db.CourseCodes
                             .Where(cc => cc.CourseId == c.CourseId)
@@ -708,8 +669,14 @@ namespace HouseofTutorAPI.Controllers
         [HttpPost("add-subject")]
         public async Task<IActionResult> AddSubject([FromBody] AddSubjectDTO dto)
         {
+            using var transaction = await db.Database.BeginTransactionAsync();
+
             try
             {
+                // =========================================
+                // 1. VALIDATE REQUEST
+                // =========================================
+
                 if (dto == null)
                 {
                     return BadRequest(new
@@ -742,7 +709,6 @@ namespace HouseofTutorAPI.Controllers
                     });
                 }
 
-                // Validate Admin course duration
                 if (dto.StandardDurationWeeks <= 0)
                 {
                     return BadRequest(new
@@ -751,7 +717,6 @@ namespace HouseofTutorAPI.Controllers
                     });
                 }
 
-                // Validate weekly classes
                 if (dto.StandardClassesPerWeek <= 0)
                 {
                     return BadRequest(new
@@ -761,9 +726,7 @@ namespace HouseofTutorAPI.Controllers
                 }
 
                 string courseTitle = dto.CourseTitle.Trim();
-
                 string institute = dto.Institute.Trim();
-
                 string courseCode = dto.CourseCode.Trim().ToUpper();
 
                 string program = string.IsNullOrWhiteSpace(dto.Program)
@@ -774,7 +737,10 @@ namespace HouseofTutorAPI.Controllers
                     ? null
                     : dto.Description.Trim();
 
-                // Check duplicate university course code
+                // =========================================
+                // 2. CHECK DUPLICATE UNIVERSITY COURSE CODE
+                // =========================================
+
                 var existingCourseCode = await db.CourseCodes
                     .FirstOrDefaultAsync(c =>
                         c.Institute.ToLower() == institute.ToLower() &&
@@ -796,14 +762,20 @@ namespace HouseofTutorAPI.Controllers
                     });
                 }
 
-                // Check common course
+                // =========================================
+                // 3. CHECK COMMON COURSE
+                // =========================================
+
                 var course = await db.Courses
                     .FirstOrDefaultAsync(c =>
                         c.CourseTitle.ToLower() == courseTitle.ToLower());
 
                 bool courseCreated = false;
 
-                // Create new common course
+                // =========================================
+                // 4. CREATE NEW COURSE
+                // =========================================
+
                 if (course == null)
                 {
                     if (!dto.MinRate.HasValue ||
@@ -840,10 +812,15 @@ namespace HouseofTutorAPI.Controllers
 
                         AdminSetMaxHourlyRate = dto.MaxRate.Value,
 
-                        // NEW ADMIN SETTINGS
                         StandardDurationWeeks = dto.StandardDurationWeeks,
 
-                        StandardClassesPerWeek = dto.StandardClassesPerWeek
+                        StandardClassesPerWeek = dto.StandardClassesPerWeek,
+
+                        // Programming status
+                        IsProgramming = dto.IsProgramming,
+
+                        // Optional lab (default false)
+                        HasLabComponent = dto.HasLabComponent ?? false
                     };
 
                     db.Courses.Add(course);
@@ -854,9 +831,9 @@ namespace HouseofTutorAPI.Controllers
                 }
                 else
                 {
-                    // Update the common course's standard plan.
-                    // Existing student plans remain unchanged because
-                    // their duration is saved separately in RequestCoursePlan.
+                    // =========================================
+                    // 5. UPDATE EXISTING COURSE
+                    // =========================================
 
                     course.StandardDurationWeeks =
                         dto.StandardDurationWeeks;
@@ -864,10 +841,22 @@ namespace HouseofTutorAPI.Controllers
                     course.StandardClassesPerWeek =
                         dto.StandardClassesPerWeek;
 
+                    course.IsProgramming = dto.IsProgramming;
+
+                    // Only update lab if supplied
+                    if (dto.HasLabComponent.HasValue)
+                    {
+                        course.HasLabComponent =
+                            dto.HasLabComponent.Value;
+                    }
+
                     await db.SaveChangesAsync();
                 }
 
-                // Add university-specific course code
+                // =========================================
+                // 6. ADD UNIVERSITY COURSE CODE
+                // =========================================
+
                 var courseCodeRecord = new CourseCode
                 {
                     CourseId = course.CourseId,
@@ -885,8 +874,19 @@ namespace HouseofTutorAPI.Controllers
 
                 await db.SaveChangesAsync();
 
+                // =========================================
+                // 7. CALCULATE TOTAL CLASSES
+                // =========================================
+
                 int totalClasses =
-                    dto.StandardDurationWeeks * dto.StandardClassesPerWeek;
+                    course.StandardDurationWeeks *
+                    course.StandardClassesPerWeek;
+
+                await transaction.CommitAsync();
+
+                // =========================================
+                // 8. RESPONSE
+                // =========================================
 
                 return Ok(new
                 {
@@ -904,11 +904,17 @@ namespace HouseofTutorAPI.Controllers
 
                     maxRate = course.AdminSetMaxHourlyRate,
 
-                    standardDurationWeeks = course.StandardDurationWeeks,
+                    standardDurationWeeks =
+                        course.StandardDurationWeeks,
 
-                    standardClassesPerWeek = course.StandardClassesPerWeek,
+                    standardClassesPerWeek =
+                        course.StandardClassesPerWeek,
 
                     totalStandardClasses = totalClasses,
+
+                    isProgramming = course.IsProgramming,
+
+                    hasLabComponent = course.HasLabComponent,
 
                     courseCodeId = courseCodeRecord.CourseCodeId,
 
@@ -923,18 +929,18 @@ namespace HouseofTutorAPI.Controllers
             }
             catch (Exception ex)
             {
+                await transaction.RollbackAsync();
+
                 return StatusCode(500, new
                 {
                     message = "Error adding course.",
-
                     error = ex.InnerException?.Message ?? ex.Message
                 });
             }
         }
 
-
         [HttpPut("update-subject/{courseId}")]
-        public async Task<IActionResult> UpdateSubject(int courseId, [FromBody] UpdateSubjectDTO dto)
+        public async Task<IActionResult> UpdateSubject(int courseId,[FromBody] UpdateSubjectDTO dto)
         {
             using var transaction = await db.Database.BeginTransactionAsync();
 
@@ -960,24 +966,17 @@ namespace HouseofTutorAPI.Controllers
                     });
                 }
 
-                if (dto.StandardDurationWeeks <= 0)
+                if (dto.StandardDurationWeeks <= 0 ||
+                    dto.StandardClassesPerWeek <= 0)
                 {
                     return BadRequest(new
                     {
-                        message = "Course duration must be greater than zero."
-                    });
-                }
-
-                if (dto.StandardClassesPerWeek <= 0)
-                {
-                    return BadRequest(new
-                    {
-                        message = "Classes per week must be greater than zero."
+                        message = "Duration and classes per week must be greater than zero."
                     });
                 }
 
                 // =========================================
-                // 2. FIND EXISTING SUBJECT
+                // 2. FIND COURSE
                 // =========================================
 
                 var course = await db.Courses
@@ -994,7 +993,7 @@ namespace HouseofTutorAPI.Controllers
                 string courseTitle = dto.CourseTitle.Trim();
 
                 // =========================================
-                // 3. CHECK DUPLICATE SUBJECT TITLE
+                // 3. CHECK DUPLICATE TITLE
                 // =========================================
 
                 bool duplicateTitle = await db.Courses.AnyAsync(c =>
@@ -1023,7 +1022,8 @@ namespace HouseofTutorAPI.Controllers
 
                 if (dto.MinRate.HasValue && dto.MaxRate.HasValue)
                 {
-                    if (dto.MinRate.Value < 0 || dto.MaxRate.Value < 0)
+                    if (dto.MinRate.Value < 0 ||
+                        dto.MaxRate.Value < 0)
                     {
                         return BadRequest(new
                         {
@@ -1040,11 +1040,12 @@ namespace HouseofTutorAPI.Controllers
                     }
 
                     course.AdminSetMinHourlyRate = dto.MinRate.Value;
+
                     course.AdminSetMaxHourlyRate = dto.MaxRate.Value;
                 }
 
                 // =========================================
-                // 5. UPDATE COMMON SUBJECT DETAILS
+                // 5. UPDATE COURSE
                 // =========================================
 
                 course.CourseTitle = courseTitle;
@@ -1054,6 +1055,15 @@ namespace HouseofTutorAPI.Controllers
 
                 course.StandardClassesPerWeek =
                     dto.StandardClassesPerWeek;
+
+                course.IsProgramming = dto.IsProgramming;
+
+                // Optional lab component
+                if (dto.HasLabComponent.HasValue)
+                {
+                    course.HasLabComponent =
+                        dto.HasLabComponent.Value;
+                }
 
                 // =========================================
                 // 6. UPDATE UNIVERSITY COURSE CODE
@@ -1086,27 +1096,21 @@ namespace HouseofTutorAPI.Controllers
                     {
                         return NotFound(new
                         {
-                            message = "University course code not found for this subject."
+                            message = "University course code not found."
                         });
                     }
 
-                    if (string.IsNullOrWhiteSpace(dto.Institute))
+                    if (string.IsNullOrWhiteSpace(dto.Institute) ||
+                        string.IsNullOrWhiteSpace(dto.CourseCode))
                     {
                         return BadRequest(new
                         {
-                            message = "Institute name is required."
-                        });
-                    }
-
-                    if (string.IsNullOrWhiteSpace(dto.CourseCode))
-                    {
-                        return BadRequest(new
-                        {
-                            message = "Course code is required."
+                            message = "Institute and course code are required."
                         });
                     }
 
                     string institute = dto.Institute.Trim();
+
                     string universityCourseCode =
                         dto.CourseCode.Trim().ToUpper();
 
@@ -1118,7 +1122,7 @@ namespace HouseofTutorAPI.Controllers
                         ? null
                         : dto.Description.Trim();
 
-                    // Check duplicate university course code
+                    // Check duplicate code
                     bool duplicateCode = await db.CourseCodes.AnyAsync(cc =>
                         cc.CourseCodeId != dto.CourseCodeId.Value &&
                         cc.Institute.ToLower() == institute.ToLower() &&
@@ -1141,8 +1145,11 @@ namespace HouseofTutorAPI.Controllers
                     }
 
                     courseCodeRecord.Institute = institute;
+
                     courseCodeRecord.CourseCode1 = universityCourseCode;
+
                     courseCodeRecord.Program = program;
+
                     courseCodeRecord.Description = description;
                 }
 
@@ -1157,6 +1164,10 @@ namespace HouseofTutorAPI.Controllers
                 int totalClasses =
                     course.StandardDurationWeeks *
                     course.StandardClassesPerWeek;
+
+                // =========================================
+                // 8. RESPONSE
+                // =========================================
 
                 return Ok(new
                 {
@@ -1180,12 +1191,20 @@ namespace HouseofTutorAPI.Controllers
 
                     totalStandardClasses = totalClasses,
 
+                    isProgramming = course.IsProgramming,
+
+                    hasLabComponent = course.HasLabComponent,
+
                     courseCode = courseCodeRecord == null ? null : new
                     {
                         courseCodeId = courseCodeRecord.CourseCodeId,
+
                         institute = courseCodeRecord.Institute,
+
                         courseCode = courseCodeRecord.CourseCode1,
+
                         program = courseCodeRecord.Program,
+
                         description = courseCodeRecord.Description
                     }
                 });
@@ -1201,44 +1220,61 @@ namespace HouseofTutorAPI.Controllers
                 });
             }
         }
-
-
-        [HttpDelete("delete-subject/{id}")]
-        public async Task<IActionResult> DeleteSubject(int id)
+        [HttpDelete("delete-subject/{courseId}")]
+        public async Task<IActionResult> DeleteSubject(int courseId)
         {
+            using var transaction = await db.Database.BeginTransactionAsync();
+
             try
             {
+                // STEP 1: Find Subject
                 var subject = await db.Courses
-                    .FirstOrDefaultAsync(c =>
-                        c.CourseId == id);
+                    .FirstOrDefaultAsync(c => c.CourseId == courseId);
 
                 if (subject == null)
                 {
                     return NotFound(new
                     {
-                        message = "Subject not found"
+                        message = "Subject not found."
                     });
                 }
 
+                // STEP 2: Check Course_Code records
+                var courseCodes = await db.CourseCodes
+                    .Where(c => c.CourseId == courseId)
+                    .ToListAsync();
+
+                // STEP 3: Delete Course_Code records
+                if (courseCodes.Any())
+                {
+                    db.CourseCodes.RemoveRange(courseCodes);
+                    await db.SaveChangesAsync();
+                }
+
+                // STEP 4: Delete Course
                 db.Courses.Remove(subject);
 
                 await db.SaveChangesAsync();
 
+                // STEP 5: Commit Transaction
+                await transaction.CommitAsync();
+
                 return Ok(new
                 {
-                    message = "Subject deleted successfully"
+                    message = "Subject deleted successfully."
                 });
             }
             catch (Exception ex)
             {
+                await transaction.RollbackAsync();
+
                 return StatusCode(500, new
                 {
-                    message = "Error deleting subject",
-                    error = ex.Message
+                    message = "Error deleting subject.",
+                    error = ex.InnerException?.Message ?? ex.Message
                 });
             }
         }
-
         [Authorize]
         [HttpGet("all-tutors-courses")]
         public async Task<IActionResult> GetAllTutorsCourses()
@@ -1606,199 +1642,10 @@ namespace HouseofTutorAPI.Controllers
         //    }
         //}
 
-        //[Authorize(Roles = "Admin")]
-        //[HttpPut("verify-tutor-course/{evidenceId}")]
-        //public async Task<IActionResult> VerifyTutorCourse( int evidenceId,[FromBody] VerifyTutorCourseDto dto)
-        //{
-        //    try
-        //    {
-        //        // 1. VALIDATE ADMIN
-        //        var adminIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-
-        //        if (!int.TryParse(adminIdClaim, out int adminId))
-        //        {
-        //            return Unauthorized(new { message = "Invalid admin token." });
-        //        }
-
-        //        // 2. VALIDATE DTO
-        //        if (dto == null || string.IsNullOrWhiteSpace(dto.Status))
-        //        {
-        //            return BadRequest(new { message = "Verification status is required." });
-        //        }
-
-        //        string status = dto.Status.Trim();
-
-        //        if (status.Equals("Verified", StringComparison.OrdinalIgnoreCase))
-        //        {
-        //            status = "Verified";
-        //        }
-        //        else if (status.Equals("Rejected", StringComparison.OrdinalIgnoreCase))
-        //        {
-        //            status = "Rejected";
-        //        }
-        //        else
-        //        {
-        //            return BadRequest(new { message = "Status must be Verified or Rejected." });
-        //        }
-
-        //        string? remarks = dto.Remarks?.Trim();
-
-        //        if (status == "Rejected" && string.IsNullOrWhiteSpace(remarks))
-        //        {
-        //            return BadRequest(new { message = "Rejection reason is required." });
-        //        }
-
-        //        // 3. FIND TRANSCRIPT
-        //        var evidence = await db.TutorCourseEvidences
-        //            .Include(e => e.TutorCourse)
-        //            .FirstOrDefaultAsync(e =>
-        //                e.EvidenceId == evidenceId &&
-        //                e.EvidenceType == "Transcript");
-
-        //        if (evidence == null)
-        //        {
-        //            return NotFound(new { message = "Tutor course transcript not found." });
-        //        }
-
-        //        if (evidence.VerificationStatus != "Pending")
-        //        {
-        //            return BadRequest(new
-        //            {
-        //                message = "This transcript has already been reviewed.",
-        //                current_status = evidence.VerificationStatus
-        //            });
-        //        }
-
-        //        if (evidence.TutorCourse == null)
-        //        {
-        //            return NotFound(new { message = "Related tutor course not found." });
-        //        }
-
-        //        // 4. UPDATE EVIDENCE
-        //        DateTime verificationDate = DateTime.UtcNow;
-
-        //        evidence.VerificationStatus = status;
-        //        evidence.VerifiedBy = adminId;
-        //        evidence.VerifiedDate = verificationDate;
-        //        evidence.Remarks = remarks;
-
-        //        // 5. UPDATE TUTOR COURSE
-        //        var tutorCourse = evidence.TutorCourse;
-
-        //        tutorCourse.GradeVerificationStatus = status;
-        //        tutorCourse.VerifiedBy = adminId;
-        //        tutorCourse.VerifiedDate = verificationDate;
-        //        tutorCourse.VerificationRemarks = remarks;
-
-        //        // 6. SAVE
-        //        await db.SaveChangesAsync();
-
-        //        return Ok(new
-        //        {
-        //            message = status == "Verified"
-        //                ? "Tutor course approved successfully."
-        //                : "Tutor course rejected successfully.",
-
-        //            evidence_id = evidence.EvidenceId,
-        //            tutor_id = evidence.TutorId,
-        //            course_id = evidence.CourseId,
-
-        //            verification_status = evidence.VerificationStatus,
-        //            grade_verification_status = tutorCourse.GradeVerificationStatus,
-
-        //            verified_by = adminId,
-        //            verified_date = verificationDate,
-        //            remarks = evidence.Remarks
-        //        });
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        return StatusCode(500, new
-        //        {
-        //            message = "An error occurred while verifying tutor course.",
-        //            error = ex.Message
-        //        });
-        //    }
-        //}
-
-        //[Authorize(Roles = "Admin")]
-        //[HttpGet("pending-tutor-courses")]
-        //public async Task<IActionResult> GetPendingTutorCourses()
-        //{
-        //    try
-        //    {
-        //        var baseUrl = $"{Request.Scheme}://{Request.Host}";
-
-        //        var rows = await db.TutorCourseEvidences
-        //            .Where(e =>
-        //                e.EvidenceType == "Transcript" &&
-        //                e.VerificationStatus == "Pending")
-        //            .OrderByDescending(e => e.UploadedDate)
-        //            .Select(e => new
-        //            {
-        //                e.EvidenceId,
-        //                e.TutorId,
-        //                e.CourseId,
-        //                Grade = e.TutorCourse.Grade,
-        //                Institute = e.TutorCourse.Institute,
-        //                LabCompleted = e.TutorCourse.LabCompleted,
-        //                GradeVerificationStatus = e.TutorCourse.GradeVerificationStatus,
-        //                e.EvidenceType,
-        //                e.FileName,
-        //                e.FilePath,
-        //                e.UploadedDate,
-        //                e.VerificationStatus
-        //            })
-        //            .ToListAsync();
-
-        //        var pendingCourses = rows.Select(e =>
-        //        {
-        //            string path = e.FilePath ?? "";
-        //            string url = path.StartsWith("http", StringComparison.OrdinalIgnoreCase)
-        //                ? path
-        //                : $"{baseUrl}/{path.Replace("\\", "/").TrimStart('/')}";
-
-        //            return new
-        //            {
-        //                evidence_id = e.EvidenceId,
-        //                tutor_id = e.TutorId,
-        //                course_id = e.CourseId,
-
-        //                grade = e.Grade,
-        //                institute = e.Institute,
-        //                lab_completed = e.LabCompleted,
-        //                grade_verification_status = e.GradeVerificationStatus,
-
-        //                evidence_type = e.EvidenceType,
-        //                file_name = e.FileName,
-        //                file_path = e.FilePath,
-        //                transcript_url = url,
-        //                uploaded_date = e.UploadedDate,
-
-        //                verification_status = e.VerificationStatus
-        //            };
-        //        }).ToList();
-
-        //        return Ok(new
-        //        {
-        //            message = "Pending tutor courses retrieved successfully.",
-        //            total_pending = pendingCourses.Count,
-        //            courses = pendingCourses
-        //        });
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        return StatusCode(500, new
-        //        {
-        //            message = "An error occurred while loading pending tutor courses.",
-        //            error = ex.Message
-        //        });
-        //    }
-        //}
 
         //[Authorize(Roles = "Admin")]
         //[HttpPut("verify-tutor-course/{evidenceId}")]
-        //public async Task<IActionResult> VerifyTutorCourse(int evidenceId, [FromBody] VerifyTutorCourseDto dto)
+        //public async Task<IActionResult> VerifyTutorCourse(int evidenceId,[FromBody] VerifyTutorCourseDto dto)
         //{
         //    try
         //    {
@@ -1896,22 +1743,6 @@ namespace HouseofTutorAPI.Controllers
         //        tutorCourse.VerificationRemarks = remarks;
 
         //        // =========================================
-        //        // 5B. UPDATE Tutor_Transcript (NEW)
-        //        // Change names below to match your model:
-        //        // db.TutorTranscripts, TutorId, FilePath, Status
-        //        // =========================================
-
-        //        var transcript = await db.TutorCourseEvidence
-        //            .FirstOrDefaultAsync(t =>
-        //                t.TutorId == evidence.TutorId &&
-        //                t.FilePath == evidence.FilePath);
-
-        //        if (transcript != null)
-        //        {
-        //            transcript.Status = status;   // "Verified" or "Rejected"
-        //        }
-
-        //        // =========================================
         //        // 6. SAVE CHANGES
         //        // =========================================
 
@@ -1953,31 +1784,23 @@ namespace HouseofTutorAPI.Controllers
             {
                 var baseUrl = $"{Request.Scheme}://{Request.Host}";
 
-                var rows = await db.TutorCourseEvidences
+                var evidences = await db.TutorCourseEvidences
+                    .AsNoTracking()
+                    .Include(e => e.TutorCourse)
+                        .ThenInclude(tc => tc!.Tutor)
+                            .ThenInclude(t => t!.User)
+                    .Include(e => e.TutorCourse)
+                        .ThenInclude(tc => tc!.Course)
                     .Where(e =>
                         e.EvidenceType == "Transcript" &&
                         e.VerificationStatus == "Pending")
-                    .OrderByDescending(e => e.UploadedDate)
-                    .Select(e => new
-                    {
-                        e.EvidenceId,
-                        e.TutorId,
-                        e.CourseId,
-                        Grade = e.TutorCourse.Grade,
-                        Institute = e.TutorCourse.Institute,
-                        LabCompleted = e.TutorCourse.LabCompleted,
-                        GradeVerificationStatus = e.TutorCourse.GradeVerificationStatus,
-                        e.EvidenceType,
-                        e.FileName,
-                        e.FilePath,
-                        e.UploadedDate,
-                        e.VerificationStatus
-                    })
+                    .OrderByDescending(e => e.EvidenceId)
                     .ToListAsync();
 
-                var pendingCourses = rows.Select(e =>
+                var result = evidences.Select(e =>
                 {
                     string path = e.FilePath ?? "";
+
                     string url = path.StartsWith("http", StringComparison.OrdinalIgnoreCase)
                         ? path
                         : $"{baseUrl}/{path.Replace("\\", "/").TrimStart('/')}";
@@ -1988,10 +1811,8 @@ namespace HouseofTutorAPI.Controllers
                         tutor_id = e.TutorId,
                         course_id = e.CourseId,
 
-                        grade = e.Grade,
-                        institute = e.Institute,
-                        lab_completed = e.LabCompleted,
-                        grade_verification_status = e.GradeVerificationStatus,
+                        course_title = e.TutorCourse?.Course?.CourseTitle ?? "Not available",
+                        tutor_name = e.TutorCourse?.Tutor?.User?.FullName ?? "Not available",
 
                         evidence_type = e.EvidenceType,
                         file_name = e.FileName,
@@ -1999,32 +1820,27 @@ namespace HouseofTutorAPI.Controllers
                         transcript_url = url,
                         uploaded_date = e.UploadedDate,
 
-                        verification_status = e.VerificationStatus
+                        grade = e.TutorCourse?.Grade,
+                        institute = e.TutorCourse?.Institute,
+                        lab_completed = e.TutorCourse?.LabCompleted,
+                        grade_verification_status = e.TutorCourse?.GradeVerificationStatus
                     };
                 }).ToList();
 
-                return Ok(new
-                {
-                    message = "Pending tutor courses retrieved successfully.",
-                    total_pending = pendingCourses.Count,
-                    courses = pendingCourses
-                });
+                return Ok(result);
             }
             catch (Exception ex)
             {
                 return StatusCode(500, new
                 {
-                    message = "An error occurred while loading pending tutor courses.",
+                    message = "An error occurred while loading pending courses.",
                     error = ex.Message
                 });
             }
         }
-
         [Authorize(Roles = "Admin")]
         [HttpPut("verify-tutor-course/{evidenceId}")]
-        public async Task<IActionResult> VerifyTutorCourse(
-            int evidenceId,
-            [FromBody] VerifyTutorCourseDto dto)
+        public async Task<IActionResult> VerifyTutorCourse( int evidenceId,[FromBody] VerifyTutorCourseDto dto)
         {
             try
             {
@@ -2032,57 +1848,83 @@ namespace HouseofTutorAPI.Controllers
                 // 1. VALIDATE ADMIN
                 // =========================================
 
-                var adminIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+                var adminIdClaim =
+                    User.FindFirstValue(ClaimTypes.NameIdentifier);
 
                 if (!int.TryParse(adminIdClaim, out int adminId))
                 {
-                    return Unauthorized(new { message = "Invalid admin token." });
+                    return Unauthorized(new
+                    {
+                        message = "Invalid admin token."
+                    });
                 }
 
                 // =========================================
                 // 2. VALIDATE DTO
                 // =========================================
 
-                if (dto == null || string.IsNullOrWhiteSpace(dto.Status))
+                if (dto == null ||
+                    string.IsNullOrWhiteSpace(dto.Status))
                 {
-                    return BadRequest(new { message = "Verification status is required." });
+                    return BadRequest(new
+                    {
+                        message = "Verification status is required."
+                    });
                 }
 
                 string status = dto.Status.Trim();
 
-                if (status.Equals("Verified", StringComparison.OrdinalIgnoreCase))
+                if (status.Equals(
+                    "Verified",
+                    StringComparison.OrdinalIgnoreCase))
                 {
                     status = "Verified";
                 }
-                else if (status.Equals("Rejected", StringComparison.OrdinalIgnoreCase))
+                else if (status.Equals(
+                    "Rejected",
+                    StringComparison.OrdinalIgnoreCase))
                 {
                     status = "Rejected";
                 }
                 else
                 {
-                    return BadRequest(new { message = "Status must be Verified or Rejected." });
+                    return BadRequest(new
+                    {
+                        message = "Status must be Verified or Rejected."
+                    });
                 }
 
                 string? remarks = dto.Remarks?.Trim();
 
-                if (status == "Rejected" && string.IsNullOrWhiteSpace(remarks))
+                if (status == "Rejected" &&
+                    string.IsNullOrWhiteSpace(remarks))
                 {
-                    return BadRequest(new { message = "Rejection reason is required." });
+                    return BadRequest(new
+                    {
+                        message = "Rejection reason is required."
+                    });
                 }
 
                 // =========================================
-                // 3. FIND PENDING TRANSCRIPT
+                // 3. FIND TRANSCRIPT WITH RELATED DATA
                 // =========================================
 
                 var evidence = await db.TutorCourseEvidences
                     .Include(e => e.TutorCourse)
+                        .ThenInclude(tc => tc!.Tutor)
+                            .ThenInclude(t => t!.User)
+                    .Include(e => e.TutorCourse)
+                        .ThenInclude(tc => tc!.Course)
                     .FirstOrDefaultAsync(e =>
                         e.EvidenceId == evidenceId &&
                         e.EvidenceType == "Transcript");
 
                 if (evidence == null)
                 {
-                    return NotFound(new { message = "Tutor course transcript not found." });
+                    return NotFound(new
+                    {
+                        message = "Tutor course transcript not found."
+                    });
                 }
 
                 if (evidence.VerificationStatus != "Pending")
@@ -2096,11 +1938,44 @@ namespace HouseofTutorAPI.Controllers
 
                 if (evidence.TutorCourse == null)
                 {
-                    return NotFound(new { message = "Related tutor course not found." });
+                    return NotFound(new
+                    {
+                        message = "Related tutor course not found."
+                    });
+                }
+
+                var tutorCourse = evidence.TutorCourse;
+
+                // =========================================
+                // 4. GET TUTOR NAME
+                // =========================================
+
+                var tutorUser = tutorCourse.Tutor?.User;
+
+                string tutorName = tutorUser == null
+                    ? "Not available"
+                    : string.Join(
+                        " ",
+                        new[]
+                        {
+                    tutorUser.FullName,
+                    //tutorUser.LastName
+                        }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+                if (string.IsNullOrWhiteSpace(tutorName))
+                {
+                    tutorName = "Not available";
                 }
 
                 // =========================================
-                // 4. UPDATE EVIDENCE STATUS
+                // 5. GET COURSE NAME
+                // =========================================
+
+                string courseName =
+                    tutorCourse.Course?.CourseTitle ?? "Not available";
+
+                // =========================================
+                // 6. UPDATE EVIDENCE STATUS
                 // =========================================
 
                 DateTime verificationDate = DateTime.UtcNow;
@@ -2111,10 +1986,8 @@ namespace HouseofTutorAPI.Controllers
                 evidence.Remarks = remarks;
 
                 // =========================================
-                // 5. UPDATE TUTOR COURSE STATUS
+                // 7. UPDATE TUTOR COURSE STATUS
                 // =========================================
-
-                var tutorCourse = evidence.TutorCourse;
 
                 tutorCourse.GradeVerificationStatus = status;
                 tutorCourse.VerifiedBy = adminId;
@@ -2122,10 +1995,14 @@ namespace HouseofTutorAPI.Controllers
                 tutorCourse.VerificationRemarks = remarks;
 
                 // =========================================
-                // 6. SAVE CHANGES
+                // 8. SAVE CHANGES
                 // =========================================
 
                 await db.SaveChangesAsync();
+
+                // =========================================
+                // 9. RESPONSE
+                // =========================================
 
                 return Ok(new
                 {
@@ -2134,11 +2011,16 @@ namespace HouseofTutorAPI.Controllers
                         : "Tutor course rejected successfully.",
 
                     evidence_id = evidence.EvidenceId,
+
                     tutor_id = evidence.TutorId,
+                    tutor_name = tutorName,
+
                     course_id = evidence.CourseId,
+                    course_name = courseName,
 
                     verification_status = evidence.VerificationStatus,
-                    grade_verification_status = tutorCourse.GradeVerificationStatus,
+                    grade_verification_status =
+                        tutorCourse.GradeVerificationStatus,
 
                     verified_by = adminId,
                     verified_date = verificationDate,
@@ -2154,6 +2036,8 @@ namespace HouseofTutorAPI.Controllers
                 });
             }
         }
+
+
         [Authorize]
         [HttpPost("add-lt-room")]
         public async Task<IActionResult> AddLTRoom([FromBody] AddLTRoomRequest model)
@@ -2810,8 +2694,8 @@ namespace HouseofTutorAPI.Controllers
                 });
             }
         }
-    
-    [Authorize]
+
+        [Authorize]
         [HttpDelete("delete-lt-room/{roomId}")]
         public async Task<IActionResult> DeleteLTRoom(int roomId)
         {
@@ -2920,152 +2804,148 @@ namespace HouseofTutorAPI.Controllers
                     error = ex.Message
                 });
             }
-        } } }
-
-
-    public class AddSubjectDTO
-    {
-        public string CourseTitle { get; set; }
-
-        public string Institute { get; set; }
-
-        public string CourseCode { get; set; }
-
-        public string Program { get; set; }
-
-        public string Description { get; set; }
-
-        public decimal? MinRate { get; set; }
-
-        public decimal? MaxRate { get; set; }
-
-        // NEW: Admin course duration
-        public int StandardDurationWeeks { get; set; }
-
-        // NEW: Admin weekly classes
-        public int StandardClassesPerWeek { get; set; }
+        }
     }
+}
 
-    public class UpdateStudentStatusDTO
-    {
-        public string Status { get; set; }
-    }
 
-    //Set Rate According to Qualification
-    public class QualificationRateDTO
-    {
-        public string Qualification { get; set; }
+public class AddSubjectDTO
+{
+    public string CourseTitle { get; set; }
 
-        public decimal MinHourlyRate { get; set; }
+    public decimal? MinRate { get; set; }
+    public decimal? MaxRate { get; set; }
 
-        public decimal MaxHourlyRate { get; set; }
-    }
+    public string Institute { get; set; }
+    public string CourseCode { get; set; }
+    public string? Program { get; set; }
+    public string? Description { get; set; }
 
-    //Set Rate According to Teaching Experience
-    public class ExperienceRateDTO
-    {
-        public int MinExperience { get; set; }
+    public int StandardDurationWeeks { get; set; }
+    public int StandardClassesPerWeek { get; set; }
 
-        public int MaxExperience { get; set; }
+    public bool IsProgramming { get; set; }
 
-        public decimal MinHourlyRate { get; set; }
+    // Optional: null means not provided
+    public bool? HasLabComponent { get; set; }
+}
 
-        public decimal MaxHourlyRate { get; set; }
-    }
+public class UpdateSubjectDTO
+{
+    public string CourseTitle { get; set; }
 
-    //Set Rate According to Number of Students Taught
-    public class StudentCountRateDTO
-    {
-        public int MinStudents { get; set; }
+    public decimal? MinRate { get; set; }
+    public decimal? MaxRate { get; set; }
 
-        public int MaxStudents { get; set; }
+    public int StandardDurationWeeks { get; set; }
+    public int StandardClassesPerWeek { get; set; }
 
-        public decimal MinHourlyRate { get; set; }
+    public bool IsProgramming { get; set; }
 
-        public decimal MaxHourlyRate { get; set; }
-    }
+    public bool? HasLabComponent { get; set; }
 
-    //Set Rate According to Average Rating
-    public class RatingRateDTO
-    {
-        public double MinRating { get; set; }
+    public int? CourseCodeId { get; set; }
 
-        public double MaxRating { get; set; }
+    public string? Institute { get; set; }
+    public string? CourseCode { get; set; }
+    public string? Program { get; set; }
+    public string? Description { get; set; }
+}
+public class UpdateStudentStatusDTO
+{
+    public string Status { get; set; }
+}
 
-        public decimal MinHourlyRate { get; set; }
+//Set Rate According to Qualification
+public class QualificationRateDTO
+{
+    public string Qualification { get; set; }
 
-        public decimal MaxHourlyRate { get; set; }
-    }
+    public decimal MinHourlyRate { get; set; }
 
-    public class TutorCourseRateDTO
-    {
-        public int TutorId { get; set; }
-        public int CourseId { get; set; }
-        public decimal MinHourlyRate { get; set; }
-        public decimal MaxHourlyRate { get; set; }
-    }
+    public decimal MaxHourlyRate { get; set; }
+}
 
-    public class AddLTRoomRequest
-    {
-        public string RoomName { get; set; }
-        public int Capacity { get; set; }
-        public List<LT_RoomScheduleRequest> Schedules { get; set; }
-    }
+//Set Rate According to Teaching Experience
+public class ExperienceRateDTO
+{
+    public int MinExperience { get; set; }
 
-    public class LT_RoomScheduleRequest
-    {
-        public string Day { get; set; }
-        public string Time { get; set; }
-        public DateOnly? StartDate { get; set; }
-        public DateOnly? EndDate { get; set; }
-    }
+    public int MaxExperience { get; set; }
 
-    public class UpdateSubjectDTO
-    {
-        public string CourseTitle { get; set; }
+    public decimal MinHourlyRate { get; set; }
 
-        public decimal? MinRate { get; set; }
+    public decimal MaxHourlyRate { get; set; }
+}
 
-        public decimal? MaxRate { get; set; }
+//Set Rate According to Number of Students Taught
+public class StudentCountRateDTO
+{
+    public int MinStudents { get; set; }
 
-        public int StandardDurationWeeks { get; set; }
+    public int MaxStudents { get; set; }
 
-        public int StandardClassesPerWeek { get; set; }
+    public decimal MinHourlyRate { get; set; }
 
-        // Optional: update a specific university course code
-        public int? CourseCodeId { get; set; }
+    public decimal MaxHourlyRate { get; set; }
+}
 
-        public string Institute { get; set; }
+//Set Rate According to Average Rating
+public class RatingRateDTO
+{
+    public double MinRating { get; set; }
 
-        public string CourseCode { get; set; }
+    public double MaxRating { get; set; }
 
-        public string Program { get; set; }
+    public decimal MinHourlyRate { get; set; }
 
-        public string Description { get; set; }
-    }
+    public decimal MaxHourlyRate { get; set; }
+}
 
-    public class UpdateLTRoomRequest
-    {
-        public string? RoomName { get; set; }
-        public int Capacity { get; set; }
-        public List<UpdateLTRoomScheduleRequest> Schedules { get; set; }
-    }
+public class TutorCourseRateDTO
+{
+    public int TutorId { get; set; }
+    public int CourseId { get; set; }
+    public decimal MinHourlyRate { get; set; }
+    public decimal MaxHourlyRate { get; set; }
+}
 
-    public class UpdateLTRoomScheduleRequest
-    {
-        // Existing schedule: pass its ID
-        // New schedule: pass 0
-        public int LtScheduleId { get; set; }
+public class AddLTRoomRequest
+{
+    public string RoomName { get; set; }
+    public int Capacity { get; set; }
+    public List<LT_RoomScheduleRequest> Schedules { get; set; }
+}
 
-        public string? Day { get; set; }
-        public string? Time { get; set; }
+public class LT_RoomScheduleRequest
+{
+    public string Day { get; set; }
+    public string Time { get; set; }
+    public DateOnly? StartDate { get; set; }
+    public DateOnly? EndDate { get; set; }
+}
 
-        public DateOnly? StartDate { get; set; }
-        public DateOnly? EndDate { get; set; }
-    }
+public class UpdateLTRoomRequest
+{
+    public string? RoomName { get; set; }
+    public int Capacity { get; set; }
+    public List<UpdateLTRoomScheduleRequest> Schedules { get; set; }
+}
+
+public class UpdateLTRoomScheduleRequest
+{
+    // Existing schedule: pass its ID
+    // New schedule: pass 0
+    public int LtScheduleId { get; set; }
+
+    public string? Day { get; set; }
+    public string? Time { get; set; }
+
+    public DateOnly? StartDate { get; set; }
+    public DateOnly? EndDate { get; set; }
+}
 public class VerifyTutorCourseDto
 {
     public string Status { get; set; } = null!;
     public string? Remarks { get; set; }
 }
-

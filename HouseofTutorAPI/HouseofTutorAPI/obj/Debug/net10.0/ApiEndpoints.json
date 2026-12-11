@@ -9,7 +9,7 @@
     "Parameters": [
       {
         "Name": "model",
-        "Type": "AddLTRoomRequest",
+        "Type": "HouseofTutorAPI.Controllers.AdminController\u002BAddLTRoomRequest",
         "IsRequired": true
       }
     ],
@@ -25,7 +25,7 @@
     "Parameters": [
       {
         "Name": "dto",
-        "Type": "AddSubjectDTO",
+        "Type": "HouseofTutorAPI.Controllers.AdminController\u002BAddSubjectDTO",
         "IsRequired": true
       }
     ],
@@ -161,7 +161,7 @@
   },
   {
     "ContainingType": "HouseofTutorAPI.Controllers.AdminController",
-    "Method": "GetBlockedUsers",
+    "Method": "GetBlockedTutors",
     "RelativePath": "api/Admin/blocked-tutors",
     "HttpMethod": "GET",
     "IsController": true,
@@ -214,13 +214,13 @@
   {
     "ContainingType": "HouseofTutorAPI.Controllers.AdminController",
     "Method": "DeleteSubject",
-    "RelativePath": "api/Admin/delete-subject/{id}",
+    "RelativePath": "api/Admin/delete-subject/{courseId}",
     "HttpMethod": "DELETE",
     "IsController": true,
     "Order": 0,
     "Parameters": [
       {
-        "Name": "id",
+        "Name": "courseId",
         "Type": "System.Int32",
         "IsRequired": true
       }
@@ -323,6 +323,48 @@
   },
   {
     "ContainingType": "HouseofTutorAPI.Controllers.AdminController",
+    "Method": "ReviewTutorUnblockRequest",
+    "RelativePath": "api/Admin/review-tutor-unblock-request/{tutorId}",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "tutorId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.AdminController\u002BReviewUnblockRequestDTO",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.AdminController",
+    "Method": "ReviewUnblockRequest",
+    "RelativePath": "api/Admin/review-unblock-request/{studentId}",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "studentId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.AdminController\u002BReviewUnblockRequestDTO",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.AdminController",
     "Method": "SetRateByExperience",
     "RelativePath": "api/Admin/set-rate-by-experience",
     "HttpMethod": "POST",
@@ -331,7 +373,7 @@
     "Parameters": [
       {
         "Name": "dto",
-        "Type": "ExperienceRateDTO",
+        "Type": "HouseofTutorAPI.Controllers.AdminController\u002BExperienceRateDTO",
         "IsRequired": true
       }
     ],
@@ -347,7 +389,7 @@
     "Parameters": [
       {
         "Name": "dto",
-        "Type": "QualificationRateDTO",
+        "Type": "HouseofTutorAPI.Controllers.AdminController\u002BQualificationRateDTO",
         "IsRequired": true
       }
     ],
@@ -363,7 +405,7 @@
     "Parameters": [
       {
         "Name": "dto",
-        "Type": "RatingRateDTO",
+        "Type": "HouseofTutorAPI.Controllers.AdminController\u002BRatingRateDTO",
         "IsRequired": true
       }
     ],
@@ -379,7 +421,7 @@
     "Parameters": [
       {
         "Name": "dto",
-        "Type": "StudentCountRateDTO",
+        "Type": "HouseofTutorAPI.Controllers.AdminController\u002BStudentCountRateDTO",
         "IsRequired": true
       }
     ],
@@ -395,10 +437,20 @@
     "Parameters": [
       {
         "Name": "dto",
-        "Type": "TutorCourseRateDTO",
+        "Type": "HouseofTutorAPI.Controllers.AdminController\u002BTutorCourseRateDTO",
         "IsRequired": true
       }
     ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.AdminController",
+    "Method": "GetTutorUnblockRequests",
+    "RelativePath": "api/Admin/tutor-unblock-requests",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
     "ReturnTypes": []
   },
   {
@@ -419,6 +471,16 @@
   },
   {
     "ContainingType": "HouseofTutorAPI.Controllers.AdminController",
+    "Method": "GetStudentUnblockRequests",
+    "RelativePath": "api/Admin/unblock-requests",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.AdminController",
     "Method": "UpdateLTRoom",
     "RelativePath": "api/Admin/update-lt-room/{roomId}",
     "HttpMethod": "PUT",
@@ -432,7 +494,7 @@
       },
       {
         "Name": "model",
-        "Type": "UpdateLTRoomRequest",
+        "Type": "HouseofTutorAPI.Controllers.AdminController\u002BUpdateLTRoomRequest",
         "IsRequired": true
       }
     ],
@@ -453,7 +515,7 @@
       },
       {
         "Name": "dto",
-        "Type": "UpdateSubjectDTO",
+        "Type": "HouseofTutorAPI.Controllers.AdminController\u002BUpdateSubjectDTO",
         "IsRequired": true
       }
     ],
@@ -474,7 +536,7 @@
       },
       {
         "Name": "dto",
-        "Type": "VerifyTutorCourseDto",
+        "Type": "HouseofTutorAPI.Controllers.AdminController\u002BVerifyTutorCourseDto",
         "IsRequired": true
       }
     ],
@@ -675,7 +737,7 @@
     "Parameters": [
       {
         "Name": "model",
-        "Type": "HouseofTutorAPI.Controllers.StudentController\u002BFriendRequestActionRequest",
+        "Type": "HouseofTutorAPI.Controllers.FriendRequestActionRequest",
         "IsRequired": true
       }
     ],
@@ -723,7 +785,7 @@
     "Parameters": [
       {
         "Name": "dto",
-        "Type": "HouseofTutorAPI.Controllers.StudentController\u002BAddStudentCoursesDto",
+        "Type": "HouseofTutorAPI.Controllers.AddStudentCoursesDto",
         "IsRequired": true
       }
     ],
@@ -739,7 +801,7 @@
     "Parameters": [
       {
         "Name": "model",
-        "Type": "HouseofTutorAPI.Controllers.StudentController\u002BAddFriendRequest",
+        "Type": "HouseofTutorAPI.Controllers.AddFriendRequest",
         "IsRequired": false
       }
     ],
@@ -755,7 +817,7 @@
     "Parameters": [
       {
         "Name": "model",
-        "Type": "HouseofTutorAPI.Controllers.StudentController\u002BAddStudyGroupMemberDTO",
+        "Type": "HouseofTutorAPI.Controllers.AddStudyGroupMemberDTO",
         "IsRequired": true
       }
     ],
@@ -800,7 +862,7 @@
   {
     "ContainingType": "HouseofTutorAPI.Controllers.StudentController",
     "Method": "GetAvailableRescheduleSlots",
-    "RelativePath": "api/Student/available-slots/{requestId}",
+    "RelativePath": "api/Student/available-slots/{requestId}/{requestType}",
     "HttpMethod": "GET",
     "IsController": true,
     "Order": 0,
@@ -808,6 +870,11 @@
       {
         "Name": "requestId",
         "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "requestType",
+        "Type": "System.String",
         "IsRequired": true
       }
     ],
@@ -839,7 +906,7 @@
     "Parameters": [
       {
         "Name": "dto",
-        "Type": "HouseofTutorAPI.Controllers.StudentController\u002BCreateRequestDto",
+        "Type": "HouseofTutorAPI.Controllers.CreateRequestDto",
         "IsRequired": true
       }
     ],
@@ -871,7 +938,7 @@
     "Parameters": [
       {
         "Name": "model",
-        "Type": "HouseofTutorAPI.Controllers.StudentController\u002BCreateStudyGroupDTO",
+        "Type": "HouseofTutorAPI.Controllers.CreateStudyGroupDTO",
         "IsRequired": true
       }
     ],
@@ -895,38 +962,6 @@
   },
   {
     "ContainingType": "HouseofTutorAPI.Controllers.StudentController",
-    "Method": "DeleteStudentCourse",
-    "RelativePath": "api/Student/delete-course/{courseId}",
-    "HttpMethod": "DELETE",
-    "IsController": true,
-    "Order": 0,
-    "Parameters": [
-      {
-        "Name": "courseId",
-        "Type": "System.Int32",
-        "IsRequired": true
-      }
-    ],
-    "ReturnTypes": []
-  },
-  {
-    "ContainingType": "HouseofTutorAPI.Controllers.StudentController",
-    "Method": "DeleteFeedback",
-    "RelativePath": "api/Student/delete-feedback/{feedbackId}",
-    "HttpMethod": "DELETE",
-    "IsController": true,
-    "Order": 0,
-    "Parameters": [
-      {
-        "Name": "feedbackId",
-        "Type": "System.Int32",
-        "IsRequired": true
-      }
-    ],
-    "ReturnTypes": []
-  },
-  {
-    "ContainingType": "HouseofTutorAPI.Controllers.StudentController",
     "Method": "EditStudentProfile",
     "RelativePath": "api/Student/edit-profile",
     "HttpMethod": "PUT",
@@ -935,7 +970,7 @@
     "Parameters": [
       {
         "Name": "dto",
-        "Type": "HouseofTutorAPI.Controllers.StudentController\u002BEditStudentProfileDTO",
+        "Type": "EditStudentProfileDTO",
         "IsRequired": true
       }
     ],
@@ -1007,7 +1042,7 @@
     "Parameters": [
       {
         "Name": "request",
-        "Type": "HouseofTutorAPI.Controllers.StudentController\u002BStudentFeedbackRequest",
+        "Type": "HouseofTutorAPI.Controllers.StudentFeedbackRequest",
         "IsRequired": true
       }
     ],
@@ -1145,7 +1180,7 @@
     "Parameters": [
       {
         "Name": "model",
-        "Type": "HouseofTutorAPI.Controllers.StudentController\u002BFriendRequestActionRequest",
+        "Type": "HouseofTutorAPI.Controllers.FriendRequestActionRequest",
         "IsRequired": true
       }
     ],
@@ -1169,6 +1204,22 @@
   },
   {
     "ContainingType": "HouseofTutorAPI.Controllers.StudentController",
+    "Method": "RequestUnblock",
+    "RelativePath": "api/Student/request-unblock",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.UnblockRequestDTO",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.StudentController",
     "Method": "RespondGroupInvitation",
     "RelativePath": "api/Student/respond-group-invitation",
     "HttpMethod": "POST",
@@ -1177,7 +1228,7 @@
     "Parameters": [
       {
         "Name": "model",
-        "Type": "HouseofTutorAPI.Controllers.StudentController\u002BRespondGroupInvitationDTO",
+        "Type": "HouseofTutorAPI.Controllers.RespondGroupInvitationDTO",
         "IsRequired": true
       }
     ],
@@ -1193,7 +1244,7 @@
     "Parameters": [
       {
         "Name": "request",
-        "Type": "HouseofTutorAPI.Controllers.StudentController\u002BStudentGradeRequest",
+        "Type": "HouseofTutorAPI.Controllers.StudentGradeRequest",
         "IsRequired": true
       }
     ],
@@ -1209,7 +1260,7 @@
     "Parameters": [
       {
         "Name": "dto",
-        "Type": "HouseofTutorAPI.Controllers.StudentController\u002BStudentSaveScheduleDto",
+        "Type": "HouseofTutorAPI.Controllers.StudentSaveScheduleDto",
         "IsRequired": true
       }
     ],
@@ -1362,27 +1413,6 @@
   },
   {
     "ContainingType": "HouseofTutorAPI.Controllers.StudentController",
-    "Method": "UpdateFeedback",
-    "RelativePath": "api/Student/update-feedback/{feedbackId}",
-    "HttpMethod": "PUT",
-    "IsController": true,
-    "Order": 0,
-    "Parameters": [
-      {
-        "Name": "feedbackId",
-        "Type": "System.Int32",
-        "IsRequired": true
-      },
-      {
-        "Name": "request",
-        "Type": "HouseofTutorAPI.Controllers.StudentController\u002BStudentUpdateFeedbackRequest",
-        "IsRequired": true
-      }
-    ],
-    "ReturnTypes": []
-  },
-  {
-    "ContainingType": "HouseofTutorAPI.Controllers.StudentController",
     "Method": "UploadCourseContent",
     "RelativePath": "api/Student/upload-course-content",
     "HttpMethod": "POST",
@@ -1392,11 +1422,6 @@
       {
         "Name": "course_id",
         "Type": "System.Int32",
-        "IsRequired": false
-      },
-      {
-        "Name": "title",
-        "Type": "System.String",
         "IsRequired": false
       },
       {
@@ -1454,7 +1479,7 @@
     "Parameters": [
       {
         "Name": "Courses",
-        "Type": "System.Collections.Generic.List\u00601[[HouseofTutorAPI.Controllers.AddTutorCourseItemDto, HouseofTutorAPI, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+        "Type": "System.Collections.Generic.List\u00601[[HouseofTutorAPI.Controllers.TutorCourseItemDto, HouseofTutorAPI, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
         "IsRequired": false
       }
     ],
@@ -1478,6 +1503,27 @@
     "IsController": true,
     "Order": 0,
     "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorController",
+    "Method": "GetAvailableRescheduleSlots",
+    "RelativePath": "api/Tutor/available-slots/{requestId}/{requestType}",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "requestId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "requestType",
+        "Type": "System.String",
+        "IsRequired": true
+      }
+    ],
     "ReturnTypes": []
   },
   {
@@ -1540,15 +1586,47 @@
   },
   {
     "ContainingType": "HouseofTutorAPI.Controllers.TutorController",
-    "Method": "DeleteFeedback",
-    "RelativePath": "api/Tutor/delete-feedback/{feedbackId}",
-    "HttpMethod": "DELETE",
+    "Method": "GetCourseRateRange",
+    "RelativePath": "api/Tutor/course-rate-range/{courseId}",
+    "HttpMethod": "GET",
     "IsController": true,
     "Order": 0,
     "Parameters": [
       {
-        "Name": "feedbackId",
+        "Name": "courseId",
         "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorController",
+    "Method": "CreatePreschedule",
+    "RelativePath": "api/Tutor/create-preschedule",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.RescheduleRequestDto",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorController",
+    "Method": "CreateReschedule",
+    "RelativePath": "api/Tutor/create-reschedule",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.RescheduleRequestDto",
         "IsRequired": true
       }
     ],
@@ -1736,18 +1814,12 @@
   },
   {
     "ContainingType": "HouseofTutorAPI.Controllers.TutorController",
-    "Method": "AutoPreschedule",
-    "RelativePath": "api/Tutor/preschedule",
-    "HttpMethod": "POST",
+    "Method": "GetProgrammingLanguages",
+    "RelativePath": "api/Tutor/programming-languages",
+    "HttpMethod": "GET",
     "IsController": true,
     "Order": 0,
-    "Parameters": [
-      {
-        "Name": "dto",
-        "Type": "HouseofTutorAPI.Controllers.AutoScheduleDto",
-        "IsRequired": true
-      }
-    ],
+    "Parameters": [],
     "ReturnTypes": []
   },
   {
@@ -1784,7 +1856,23 @@
   },
   {
     "ContainingType": "HouseofTutorAPI.Controllers.TutorController",
-    "Method": "AutoReschedule",
+    "Method": "RequestUnblock",
+    "RelativePath": "api/Tutor/request-unblock",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.UnblockRequestDTO",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorController",
+    "Method": "Reschedule",
     "RelativePath": "api/Tutor/reschedule",
     "HttpMethod": "POST",
     "IsController": true,
@@ -1792,7 +1880,7 @@
     "Parameters": [
       {
         "Name": "dto",
-        "Type": "HouseofTutorAPI.Controllers.AutoScheduleDto",
+        "Type": "HouseofTutorAPI.Controllers.RescheduleRequestIdDto",
         "IsRequired": true
       }
     ],
@@ -1866,27 +1954,6 @@
       {
         "Name": "courseId",
         "Type": "System.Int32",
-        "IsRequired": true
-      }
-    ],
-    "ReturnTypes": []
-  },
-  {
-    "ContainingType": "HouseofTutorAPI.Controllers.TutorController",
-    "Method": "UpdateFeedback",
-    "RelativePath": "api/Tutor/update-feedback/{feedbackId}",
-    "HttpMethod": "PUT",
-    "IsController": true,
-    "Order": 0,
-    "Parameters": [
-      {
-        "Name": "feedbackId",
-        "Type": "System.Int32",
-        "IsRequired": true
-      },
-      {
-        "Name": "request",
-        "Type": "HouseofTutorAPI.Controllers.TutorUpdateFeedbackRequest",
         "IsRequired": true
       }
     ],

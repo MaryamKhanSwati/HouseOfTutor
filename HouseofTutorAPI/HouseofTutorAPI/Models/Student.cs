@@ -21,6 +21,19 @@ public partial class Student
 
     public string? FeeResponsibility { get; set; }
 
+    public string? UnblockRequestStatus { get; set; }
+
+    public string? UnblockRequestReason { get; set; }
+
+    public DateTime? UnblockRequestedAt { get; set; }
+
+    public string? UnblockAdminRemarks { get; set; }
+
+    public DateTime? UnblockReviewedAt { get; set; }
+
+    public int? UnblockReviewedBy { get; set; }
+
+
     public virtual ICollection<Feedback> Feedbacks { get; set; } = new List<Feedback>();
 
     public virtual ICollection<RequestGroup> RequestGroups { get; set; } = new List<RequestGroup>();
@@ -30,8 +43,6 @@ public partial class Student
     public virtual ICollection<StudentCourseContent> StudentCourseContents { get; set; } = new List<StudentCourseContent>();
 
     public virtual ICollection<StudentCourseFee> StudentCourseFees { get; set; } = new List<StudentCourseFee>();
-
-    public virtual ICollection<StudentCourse> StudentCourses { get; set; } = new List<StudentCourse>();
 
     public virtual ICollection<StudentFriend> StudentFriendFriendStudents { get; set; } = new List<StudentFriend>();
 

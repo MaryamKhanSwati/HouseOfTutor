@@ -1,3 +1,4 @@
+//using HouseofTutorAPI.Middlewares;
 using HouseofTutorAPI.Models;
 using HouseofTutorAPI.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -128,7 +129,7 @@ public partial class Program
 
         builder.Services.AddHttpClient<GeoService>();
 
-    builder.Services.AddHostedService<TutorRequestQueueService>();
+        builder.Services.AddHostedService<TutorRequestQueueService>();
 
         // =====================================================
         // 9. BUILD APPLICATION
@@ -162,6 +163,7 @@ public partial class Program
         // JWT authentication
         app.UseAuthentication();
 
+        //app.UseMiddleware<BlockedStudentMiddleware>();
         // Authorization
         app.UseAuthorization();
 
