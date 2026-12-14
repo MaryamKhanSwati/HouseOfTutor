@@ -498,200 +498,6 @@ class ApiClient {
 
 
 
-// import 'dart:convert';
-
-// import 'package:http/http.dart' as http;
-
-// import 'package:house_of_tutor/services/api_config.dart';
-// import 'package:house_of_tutor/services/auth_store.dart';
-
-// class ApiClient {
-//   ApiClient._();
-
-//   // =====================================================
-//   // URI
-//   // =====================================================
-
-//   static Uri _uri(String path) {
-//     final base = apiBaseUrl;
-
-//     final p = path.startsWith('/') ? path : '/$path';
-
-//     return Uri.parse('$base$p');
-//   }
-
-//   // =====================================================
-//   // HEADERS
-//   // =====================================================
-
-//   static Future<Map<String, String>> _headers({
-//     bool withAuth = true,
-//     Map<String, String>? extraHeaders,
-//   }) async {
-//     final h = <String, String>{
-//       'Content-Type': 'application/json',
-//       'Accept': 'application/json',
-//     };
-
-//     if (withAuth) {
-//       await AuthStore.instance.hydrate();
-
-//       final t = AuthStore.instance.token;
-
-//       if (t != null && t.isNotEmpty) {
-//         h['Authorization'] = 'Bearer $t';
-//       }
-//     }
-
-//     if (extraHeaders != null) {
-//       h.addAll(extraHeaders);
-//     }
-
-//     return h;
-//   }
-
-//   // =====================================================
-//   // GET
-//   // =====================================================
-// static Future<http.Response> get(String path, {bool auth = true}) async {
-//   try {
-//     final uri = _uri(path);
-//     final headers = await _headers(withAuth: auth);
-
-//     // Helpful for debugging network calls and headers
-//     print('GET Request: $uri');
-//     print('Headers: $headers');
-
-//     final res = await http.get(uri, headers: headers).timeout(
-//       const Duration(seconds: 15),
-//       onTimeout: () {
-//         return http.Response('{"message": "Connection timed out. Please try again."}', 408);
-//       },
-//     );
-
-//     print('Response Code: ${res.statusCode}');
-//     print('Response Body: ${res.body}');
-
-//     return res;
-//   } catch (e) {
-//     print('GET Error: $e');
-//     // Return a structured error response instead of letting the app crash unhandled
-//     return http.Response('{"message": "Network error occurred: $e"}', 500);
-//   }
-// }
-//   // static Future<http.Response> get(String path, {bool auth = true}) async {
-//   //   final res = await http.get(_uri(path), headers: await _headers(withAuth: auth));
-
-//   //   return res;
-//   // }
-
-//   // =====================================================
-//   // POST
-//   // =====================================================
-
-//   static Future<http.Response> post(
-//     String path,
-//     Object? jsonBody, {
-//     bool auth = true,
-//     Map<String, String>? headers,
-//   }) async {
-//     final body = jsonBody == null ? null : jsonEncode(jsonBody);
-
-//     return await http.post(
-//       _uri(path),
-//       headers: await _headers(withAuth: auth, extraHeaders: headers),
-//       body: body,
-//     );
-//   }
-
-//   // =====================================================
-//   // PUT
-//   // =====================================================
-
-//   static Future<http.Response> put(
-//     String path,
-//     Object? jsonBody, {
-//     bool auth = true,
-//     Map<String, String>? headers,
-//   }) async {
-//     final encodedBody = jsonBody == null ? null : jsonEncode(jsonBody);
-
-//     return await http.put(
-//       _uri(path),
-//       headers: await _headers(withAuth: auth, extraHeaders: headers),
-//       body: encodedBody,
-//     );
-//   }
-
-//   // =====================================================
-//   // DELETE
-//   // =====================================================
-
-//   static Future<http.Response> delete(
-//     String path, {
-//     bool auth = true,
-//     Map<String, String>? headers,
-//   }) async {
-//     return await http.delete(
-//       _uri(path),
-//       headers: await _headers(withAuth: auth, extraHeaders: headers),
-//     );
-//   }
-
-//   // =====================================================
-//   // DECODE JSON
-//   // =====================================================
-
-//   static Future<dynamic> decodeJson(http.Response r) async {
-//     if (r.body.isEmpty) {
-//       return null;
-//     }
-
-//     return jsonDecode(utf8.decode(r.bodyBytes));
-//   }
-
-//   // =====================================================
-//   // MESSAGE
-//   // =====================================================
-
-//   static String? messageFromBody(String body) {
-//     try {
-//       final m = jsonDecode(body);
-
-//       if (m is! Map) {
-//         return null;
-//       }
-
-//       if (m['message'] != null) {
-//         return m['message'].toString();
-//       }
-
-//       if (m['title'] != null) {
-//         return m['title'].toString();
-//       }
-
-//       if (m['detail'] != null) {
-//         return m['detail'].toString();
-//       }
-//     } catch (_) {}
-
-//     return null;
-//   }
-// }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // // import 'dart:convert';
 
 // // import 'package:http/http.dart' as http;
@@ -747,12 +553,37 @@ class ApiClient {
 // //   // =====================================================
 // //   // GET
 // //   // =====================================================
+// // static Future<http.Response> get(String path, {bool auth = true}) async {
+// //   try {
+// //     final uri = _uri(path);
+// //     final headers = await _headers(withAuth: auth);
 
-// //   static Future<http.Response> get(String path, {bool auth = true}) async {
-// //     final res = await http.get(_uri(path), headers: await _headers(withAuth: auth));
+// //     // Helpful for debugging network calls and headers
+// //     print('GET Request: $uri');
+// //     print('Headers: $headers');
+
+// //     final res = await http.get(uri, headers: headers).timeout(
+// //       const Duration(seconds: 15),
+// //       onTimeout: () {
+// //         return http.Response('{"message": "Connection timed out. Please try again."}', 408);
+// //       },
+// //     );
+
+// //     print('Response Code: ${res.statusCode}');
+// //     print('Response Body: ${res.body}');
 
 // //     return res;
+// //   } catch (e) {
+// //     print('GET Error: $e');
+// //     // Return a structured error response instead of letting the app crash unhandled
+// //     return http.Response('{"message": "Network error occurred: $e"}', 500);
 // //   }
+// // }
+// //   // static Future<http.Response> get(String path, {bool auth = true}) async {
+// //   //   final res = await http.get(_uri(path), headers: await _headers(withAuth: auth));
+
+// //   //   return res;
+// //   // }
 
 // //   // =====================================================
 // //   // POST
@@ -772,6 +603,7 @@ class ApiClient {
 // //       body: body,
 // //     );
 // //   }
+
 // //   // =====================================================
 // //   // PUT
 // //   // =====================================================
@@ -790,24 +622,6 @@ class ApiClient {
 // //       body: encodedBody,
 // //     );
 // //   }
-// //   // // =====================================================
-// //   // // PUT
-// //   // // =====================================================
-
-// //   // static Future<http.Response> put(
-// //   //   String path,
-// //   //   Object? jsonBody, {
-// //   //   bool auth = true,
-// //   //   Map<String, String>? headers, required Map<dynamic, dynamic> body,
-// //   // }) async {
-// //   //   final body = jsonBody == null ? null : jsonEncode(jsonBody);
-
-// //   //   return await http.put(
-// //   //     _uri(path),
-// //   //     headers: await _headers(withAuth: auth, extraHeaders: headers),
-// //   //     body: body,
-// //   //   );
-// //   // }
 
 // //   // =====================================================
 // //   // DELETE
@@ -864,3 +678,189 @@ class ApiClient {
 // //     return null;
 // //   }
 // // }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// // // import 'dart:convert';
+
+// // // import 'package:http/http.dart' as http;
+
+// // // import 'package:house_of_tutor/services/api_config.dart';
+// // // import 'package:house_of_tutor/services/auth_store.dart';
+
+// // // class ApiClient {
+// // //   ApiClient._();
+
+// // //   // =====================================================
+// // //   // URI
+// // //   // =====================================================
+
+// // //   static Uri _uri(String path) {
+// // //     final base = apiBaseUrl;
+
+// // //     final p = path.startsWith('/') ? path : '/$path';
+
+// // //     return Uri.parse('$base$p');
+// // //   }
+
+// // //   // =====================================================
+// // //   // HEADERS
+// // //   // =====================================================
+
+// // //   static Future<Map<String, String>> _headers({
+// // //     bool withAuth = true,
+// // //     Map<String, String>? extraHeaders,
+// // //   }) async {
+// // //     final h = <String, String>{
+// // //       'Content-Type': 'application/json',
+// // //       'Accept': 'application/json',
+// // //     };
+
+// // //     if (withAuth) {
+// // //       await AuthStore.instance.hydrate();
+
+// // //       final t = AuthStore.instance.token;
+
+// // //       if (t != null && t.isNotEmpty) {
+// // //         h['Authorization'] = 'Bearer $t';
+// // //       }
+// // //     }
+
+// // //     if (extraHeaders != null) {
+// // //       h.addAll(extraHeaders);
+// // //     }
+
+// // //     return h;
+// // //   }
+
+// // //   // =====================================================
+// // //   // GET
+// // //   // =====================================================
+
+// // //   static Future<http.Response> get(String path, {bool auth = true}) async {
+// // //     final res = await http.get(_uri(path), headers: await _headers(withAuth: auth));
+
+// // //     return res;
+// // //   }
+
+// // //   // =====================================================
+// // //   // POST
+// // //   // =====================================================
+
+// // //   static Future<http.Response> post(
+// // //     String path,
+// // //     Object? jsonBody, {
+// // //     bool auth = true,
+// // //     Map<String, String>? headers,
+// // //   }) async {
+// // //     final body = jsonBody == null ? null : jsonEncode(jsonBody);
+
+// // //     return await http.post(
+// // //       _uri(path),
+// // //       headers: await _headers(withAuth: auth, extraHeaders: headers),
+// // //       body: body,
+// // //     );
+// // //   }
+// // //   // =====================================================
+// // //   // PUT
+// // //   // =====================================================
+
+// // //   static Future<http.Response> put(
+// // //     String path,
+// // //     Object? jsonBody, {
+// // //     bool auth = true,
+// // //     Map<String, String>? headers,
+// // //   }) async {
+// // //     final encodedBody = jsonBody == null ? null : jsonEncode(jsonBody);
+
+// // //     return await http.put(
+// // //       _uri(path),
+// // //       headers: await _headers(withAuth: auth, extraHeaders: headers),
+// // //       body: encodedBody,
+// // //     );
+// // //   }
+// // //   // // =====================================================
+// // //   // // PUT
+// // //   // // =====================================================
+
+// // //   // static Future<http.Response> put(
+// // //   //   String path,
+// // //   //   Object? jsonBody, {
+// // //   //   bool auth = true,
+// // //   //   Map<String, String>? headers, required Map<dynamic, dynamic> body,
+// // //   // }) async {
+// // //   //   final body = jsonBody == null ? null : jsonEncode(jsonBody);
+
+// // //   //   return await http.put(
+// // //   //     _uri(path),
+// // //   //     headers: await _headers(withAuth: auth, extraHeaders: headers),
+// // //   //     body: body,
+// // //   //   );
+// // //   // }
+
+// // //   // =====================================================
+// // //   // DELETE
+// // //   // =====================================================
+
+// // //   static Future<http.Response> delete(
+// // //     String path, {
+// // //     bool auth = true,
+// // //     Map<String, String>? headers,
+// // //   }) async {
+// // //     return await http.delete(
+// // //       _uri(path),
+// // //       headers: await _headers(withAuth: auth, extraHeaders: headers),
+// // //     );
+// // //   }
+
+// // //   // =====================================================
+// // //   // DECODE JSON
+// // //   // =====================================================
+
+// // //   static Future<dynamic> decodeJson(http.Response r) async {
+// // //     if (r.body.isEmpty) {
+// // //       return null;
+// // //     }
+
+// // //     return jsonDecode(utf8.decode(r.bodyBytes));
+// // //   }
+
+// // //   // =====================================================
+// // //   // MESSAGE
+// // //   // =====================================================
+
+// // //   static String? messageFromBody(String body) {
+// // //     try {
+// // //       final m = jsonDecode(body);
+
+// // //       if (m is! Map) {
+// // //         return null;
+// // //       }
+
+// // //       if (m['message'] != null) {
+// // //         return m['message'].toString();
+// // //       }
+
+// // //       if (m['title'] != null) {
+// // //         return m['title'].toString();
+// // //       }
+
+// // //       if (m['detail'] != null) {
+// // //         return m['detail'].toString();
+// // //       }
+// // //     } catch (_) {}
+
+// // //     return null;
+// // //   }
+// // // }
