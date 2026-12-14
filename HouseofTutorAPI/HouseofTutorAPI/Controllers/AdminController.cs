@@ -10,6 +10,7 @@ namespace HouseofTutorAPI.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize(Roles = "Admin")]
     public class AdminController : ControllerBase
     {
         private readonly HouseofTutorDbContext db;
@@ -146,60 +147,57 @@ namespace HouseofTutorAPI.Controllers
         [HttpPut("approve-tutor/{id}")]
         public async Task<IActionResult> ApproveTutor(int id)
         {
-            var tutor = await db.Tutors.FindAsync(id);
-
-            if (tutor == null)
-                return NotFound(new { message = "Tutor not found." });
+            var tutor = await db.Tutors.Include(t => t.User)
+                .FirstOrDefaultAsync(t => t.TutorId == id);
+            if (tutor == null) return NotFound(new { message = "Tutor not found." });
 
             tutor.Status = "Approved";
+            if (tutor.User != null)
+            {
+                tutor.User.AccountStatus = "Active";
+                tutor.User.AccountStatusChangedAt = DateTime.UtcNow;
+            }
 
             await db.SaveChangesAsync();
-
-            return Ok(new
-            {
-                success = true,
-                message = "Tutor approved successfully."
-            });
+            return Ok(new { success = true, message = "Tutor approved successfully.", accountStatus = "Active" });
         }
 
-        //Reject Tutor
+        // Rejected accounts cannot sign in.
         [HttpPut("reject-tutor/{id}")]
         public async Task<IActionResult> RejectTutor(int id)
         {
-            var tutor = await db.Tutors.FindAsync(id);
-
-            if (tutor == null)
-                return NotFound(new { message = "Tutor not found." });
+            var tutor = await db.Tutors.Include(t => t.User)
+                .FirstOrDefaultAsync(t => t.TutorId == id);
+            if (tutor == null) return NotFound(new { message = "Tutor not found." });
 
             tutor.Status = "Rejected";
+            if (tutor.User != null)
+            {
+                tutor.User.AccountStatus = "Rejected";
+                tutor.User.AccountStatusChangedAt = DateTime.UtcNow;
+            }
 
             await db.SaveChangesAsync();
-
-            return Ok(new
-            {
-                success = true,
-                message = "Tutor rejected successfully."
-            });
+            return Ok(new { success = true, message = "Tutor rejected. Login is disabled.", accountStatus = "Rejected" });
         }
 
-        //Block Tutor
+        // Blocked accounts may sign in only to request restoration.
         [HttpPut("block-tutor/{id}")]
         public async Task<IActionResult> BlockTutor(int id)
         {
-            var tutor = await db.Tutors.FindAsync(id);
-
-            if (tutor == null)
-                return NotFound(new { message = "Tutor not found." });
+            var tutor = await db.Tutors.Include(t => t.User)
+                .FirstOrDefaultAsync(t => t.TutorId == id);
+            if (tutor == null) return NotFound(new { message = "Tutor not found." });
 
             tutor.Status = "Blocked";
+            if (tutor.User != null)
+            {
+                tutor.User.AccountStatus = "Blocked";
+                tutor.User.AccountStatusChangedAt = DateTime.UtcNow;
+            }
 
             await db.SaveChangesAsync();
-
-            return Ok(new
-            {
-                success = true,
-                message = "Tutor blocked successfully."
-            });
+            return Ok(new { success = true, message = "Tutor blocked. They may sign in only to request restoration.", accountStatus = "Blocked" });
         }
 
         //get only approved Tutor's
@@ -256,29 +254,24 @@ namespace HouseofTutorAPI.Controllers
             return Ok(tutors);
         }
 
-        //Restore blocked Tutor
+        //Restore a blocked tutor. Application rejection is not restorable here.
         [HttpPut("restore-user/{id}")]
         public async Task<IActionResult> RestoreUser(int id)
         {
-            var tutor = await db.Tutors.FindAsync(id);
-
-            if (tutor == null)
-            {
-                return NotFound(new
-                {
-                    message = "Tutor not found."
-                });
-            }
+            var tutor = await db.Tutors.Include(t => t.User)
+                .FirstOrDefaultAsync(t => t.TutorId == id);
+            if (tutor == null) return NotFound(new { message = "Tutor not found." });
+            if (!string.Equals(tutor.Status, "Blocked", StringComparison.OrdinalIgnoreCase))
+                return Conflict(new { message = "Only a blocked tutor can be restored." });
 
             tutor.Status = "Approved";
-
-            await db.SaveChangesAsync();
-
-            return Ok(new
+            if (tutor.User != null)
             {
-                success = true,
-                message = "Tutor restored successfully."
-            });
+                tutor.User.AccountStatus = "Active";
+                tutor.User.AccountStatusChangedAt = DateTime.UtcNow;
+            }
+            await db.SaveChangesAsync();
+            return Ok(new { success = true, message = "Tutor restored successfully.", accountStatus = "Active" });
         }
 
         [HttpGet("all-students")]
@@ -324,75 +317,35 @@ namespace HouseofTutorAPI.Controllers
         [HttpPut("block-student/{studentId}")]
         public async Task<IActionResult> BlockStudent(int studentId)
         {
-            try
+            var student = await db.Students.Include(s => s.User)
+                .FirstOrDefaultAsync(s => s.StudentId == studentId);
+            if (student == null) return NotFound(new { message = "Student not found." });
+
+            student.Status = "Blocked";
+            if (student.User != null)
             {
-                var student = await db.Students
-                    .FirstOrDefaultAsync(s => s.StudentId == studentId);
-
-                if (student == null)
-                {
-                    return NotFound(new
-                    {
-                        message = "Student not found"
-                    });
-                }
-
-                student.Status = "Blocked";
-
-                await db.SaveChangesAsync();
-
-                return Ok(new
-                {
-                    message = "Student blocked successfully",
-                    studentId = student.StudentId,
-                    status = student.Status
-                });
+                student.User.AccountStatus = "Blocked";
+                student.User.AccountStatusChangedAt = DateTime.UtcNow;
             }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new
-                {
-                    message = "Error blocking student",
-                    error = ex.InnerException?.Message ?? ex.Message
-                });
-            }
+            await db.SaveChangesAsync();
+            return Ok(new { message = "Student blocked. They may sign in only to request restoration.", studentId, status = student.Status, accountStatus = "Blocked" });
         }
 
         [HttpPut("reject-student/{studentId}")]
         public async Task<IActionResult> RejectStudent(int studentId)
         {
-            try
+            var student = await db.Students.Include(s => s.User)
+                .FirstOrDefaultAsync(s => s.StudentId == studentId);
+            if (student == null) return NotFound(new { message = "Student not found." });
+
+            student.Status = "Rejected";
+            if (student.User != null)
             {
-                var student = await db.Students
-                    .FirstOrDefaultAsync(s => s.StudentId == studentId);
-
-                if (student == null)
-                {
-                    return NotFound(new
-                    {
-                        message = "Student not found"
-                    });
-                }
-
-                student.Status = "Rejected";
-
-                await db.SaveChangesAsync();
-
-                return Ok(new
-                {
-                    message = "Student rejected successfully",
-                    studentId = student.StudentId,
-                    status = student.Status
-                });
+                student.User.AccountStatus = "Rejected";
+                student.User.AccountStatusChangedAt = DateTime.UtcNow;
             }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new
-                {
-                    message = "Error rejecting student",
-                    error = ex.InnerException?.Message ?? ex.Message
-                });
-            }
+            await db.SaveChangesAsync();
+            return Ok(new { message = "Student rejected. Login is disabled.", studentId, status = student.Status, accountStatus = "Rejected" });
         }
 
         [HttpGet("blocked-students")]
@@ -435,47 +388,20 @@ namespace HouseofTutorAPI.Controllers
         [HttpPut("restore-student/{studentId}")]
         public async Task<IActionResult> RestoreStudent(int studentId)
         {
-            try
+            var student = await db.Students.Include(s => s.User)
+                .FirstOrDefaultAsync(s => s.StudentId == studentId);
+            if (student == null) return NotFound(new { message = "Student not found." });
+            if (!string.Equals(student.Status, "Blocked", StringComparison.OrdinalIgnoreCase))
+                return Conflict(new { message = "Only a blocked student can be restored." });
+
+            student.Status = "Active";
+            if (student.User != null)
             {
-                var student = await db.Students
-                    .FirstOrDefaultAsync(s => s.StudentId == studentId);
-
-                if (student == null)
-                {
-                    return NotFound(new
-                    {
-                        message = "Student not found"
-                    });
-                }
-
-                // Make sure only blocked students are restored
-                if (student.Status != "Blocked")
-                {
-                    return BadRequest(new
-                    {
-                        message = "Student is not currently blocked"
-                    });
-                }
-
-                student.Status = "Active";
-
-                await db.SaveChangesAsync();
-
-                return Ok(new
-                {
-                    message = "Student restored successfully",
-                    studentId = student.StudentId,
-                    status = student.Status
-                });
+                student.User.AccountStatus = "Active";
+                student.User.AccountStatusChangedAt = DateTime.UtcNow;
             }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new
-                {
-                    message = "Error restoring student",
-                    error = ex.InnerException?.Message ?? ex.Message
-                });
-            }
+            await db.SaveChangesAsync();
+            return Ok(new { message = "Student restored successfully.", studentId, status = student.Status, accountStatus = "Active" });
         }
 
         [HttpGet("all-classes")]
@@ -573,7 +499,6 @@ namespace HouseofTutorAPI.Controllers
                 });
             }
         }
-
 
         [HttpDelete("delete-feedback/{id}")]
         public async Task<IActionResult> DeleteFeedback(int id)
@@ -940,7 +865,7 @@ namespace HouseofTutorAPI.Controllers
         }
 
         [HttpPut("update-subject/{courseId}")]
-        public async Task<IActionResult> UpdateSubject(int courseId,[FromBody] UpdateSubjectDTO dto)
+        public async Task<IActionResult> UpdateSubject(int courseId, [FromBody] UpdateSubjectDTO dto)
         {
             using var transaction = await db.Database.BeginTransactionAsync();
 
@@ -1220,6 +1145,7 @@ namespace HouseofTutorAPI.Controllers
                 });
             }
         }
+
         [HttpDelete("delete-subject/{courseId}")]
         public async Task<IActionResult> DeleteSubject(int courseId)
         {
@@ -1275,6 +1201,7 @@ namespace HouseofTutorAPI.Controllers
                 });
             }
         }
+
         [Authorize]
         [HttpGet("all-tutors-courses")]
         public async Task<IActionResult> GetAllTutorsCourses()
@@ -1838,9 +1765,10 @@ namespace HouseofTutorAPI.Controllers
                 });
             }
         }
+
         [Authorize(Roles = "Admin")]
         [HttpPut("verify-tutor-course/{evidenceId}")]
-        public async Task<IActionResult> VerifyTutorCourse( int evidenceId,[FromBody] VerifyTutorCourseDto dto)
+        public async Task<IActionResult> VerifyTutorCourse(int evidenceId, [FromBody] VerifyTutorCourseDto dto)
         {
             try
             {
@@ -2036,7 +1964,6 @@ namespace HouseofTutorAPI.Controllers
                 });
             }
         }
-
 
         [Authorize]
         [HttpPost("add-lt-room")]

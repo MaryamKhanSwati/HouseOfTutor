@@ -163,7 +163,7 @@ public partial class Program
         // JWT authentication
         app.UseAuthentication();
 
-        //app.UseMiddleware<BlockedStudentMiddleware>();
+       // app.UseMiddleware<BlockedAccountMiddleware>();
         // Authorization
         app.UseAuthorization();
 
