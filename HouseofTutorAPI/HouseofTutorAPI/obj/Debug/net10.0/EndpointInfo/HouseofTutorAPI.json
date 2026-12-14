@@ -5,6 +5,143 @@
     "version": "1.0"
   },
   "paths": {
+    "/api/AccountRestore/me": {
+      "post": {
+        "tags": [
+          "AccountRestore"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRestoreRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRestoreRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRestoreRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "AccountRestore"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/AccountRestore/admin/pending": {
+      "get": {
+        "tags": [
+          "AccountRestore"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/AccountRestore/admin/{requestId}/decision": {
+      "put": {
+        "tags": [
+          "AccountRestore"
+        ],
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewRestoreRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewRestoreRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewRestoreRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/AccountRestore/admin/users/{userId}/status": {
+      "put": {
+        "tags": [
+          "AccountRestore"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAccountStatusDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAccountStatusDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAccountStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Admin/dashboard": {
       "get": {
         "tags": [
@@ -121,18 +258,6 @@
         }
       }
     },
-    "/api/Admin/blocked-students": {
-      "get": {
-        "tags": [
-          "Admin"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/api/Admin/approved-tutors": {
       "get": {
         "tags": [
@@ -230,6 +355,18 @@
               "format": "int32"
             }
           }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Admin/blocked-students": {
+      "get": {
+        "tags": [
+          "Admin"
         ],
         "responses": {
           "200": {
@@ -3126,6 +3263,16 @@
         },
         "additionalProperties": false
       },
+      "CreateRestoreRequestDto": {
+        "type": "object",
+        "properties": {
+          "requestMessage": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateStudyGroupDTO": {
         "required": [
           "courseId",
@@ -3528,6 +3675,19 @@
         },
         "additionalProperties": false
       },
+      "ReviewRestoreRequestDto": {
+        "type": "object",
+        "properties": {
+          "approve": {
+            "type": "boolean"
+          },
+          "adminRemarks": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "SaveScheduleDto": {
         "type": "object",
         "properties": {
@@ -3550,6 +3710,16 @@
             "items": {
               "$ref": "#/components/schemas/SlotDto"
             },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetAccountStatusDto": {
+        "type": "object",
+        "properties": {
+          "accountStatus": {
+            "type": "string",
             "nullable": true
           }
         },
@@ -3900,6 +4070,9 @@
     }
   },
   "tags": [
+    {
+      "name": "AccountRestore"
+    },
     {
       "name": "Admin"
     },

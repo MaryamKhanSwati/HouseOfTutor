@@ -13,23 +13,17 @@ public partial class Tutor
 
     public int? Experience { get; set; }
 
-    public string? Location { get; set; }
-
     public int? Radius { get; set; }
 
     public string? Status { get; set; }
+
+    public string? Location { get; set; }
 
     public double? Latitude { get; set; }
 
     public double? Longitude { get; set; }
 
     public string? TeachingMode { get; set; }
-    public string? UnblockRequestStatus { get; set; }
-    public string? UnblockRequestReason { get; set; }
-    public DateTime? UnblockRequestedAt { get; set; }
-    public string? UnblockAdminRemarks { get; set; }
-    public DateTime? UnblockReviewedAt { get; set; }
-    public int? UnblockReviewedBy { get; set; }
 
     public virtual ICollection<Feedback> Feedbacks { get; set; } = new List<Feedback>();
 

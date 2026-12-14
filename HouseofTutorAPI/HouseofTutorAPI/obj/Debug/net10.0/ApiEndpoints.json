@@ -1,5 +1,83 @@
 [
   {
+    "ContainingType": "HouseofTutorAPI.Controllers.AccountRestoreController",
+    "Method": "ReviewRestoreRequest",
+    "RelativePath": "api/AccountRestore/admin/{requestId}/decision",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "requestId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.ReviewRestoreRequestDto",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.AccountRestoreController",
+    "Method": "GetPendingRequests",
+    "RelativePath": "api/AccountRestore/admin/pending",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.AccountRestoreController",
+    "Method": "SetAccountStatus",
+    "RelativePath": "api/AccountRestore/admin/users/{userId}/status",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "userId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.SetAccountStatusDto",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.AccountRestoreController",
+    "Method": "SubmitMyRestoreRequest",
+    "RelativePath": "api/AccountRestore/me",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.CreateRestoreRequestDto",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.AccountRestoreController",
+    "Method": "GetMyRestoreRequest",
+    "RelativePath": "api/AccountRestore/me",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
     "ContainingType": "HouseofTutorAPI.Controllers.AdminController",
     "Method": "AddLTRoom",
     "RelativePath": "api/Admin/add-lt-room",
@@ -161,7 +239,7 @@
   },
   {
     "ContainingType": "HouseofTutorAPI.Controllers.AdminController",
-    "Method": "GetBlockedTutors",
+    "Method": "GetBlockedUsers",
     "RelativePath": "api/Admin/blocked-tutors",
     "HttpMethod": "GET",
     "IsController": true,
@@ -908,7 +986,7 @@
     "Parameters": [
       {
         "Name": "dto",
-        "Type": "EditStudentProfileDTO",
+        "Type": "HouseofTutorAPI.Controllers.EditStudentProfileDTO",
         "IsRequired": true
       }
     ],

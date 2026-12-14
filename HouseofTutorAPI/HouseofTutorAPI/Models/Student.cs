@@ -9,8 +9,6 @@ public partial class Student
 
     public int? UserId { get; set; }
 
-    public string? Status { get; set; }
-
     public string? Location { get; set; }
 
     public double? Latitude { get; set; }
@@ -19,20 +17,9 @@ public partial class Student
 
     public string? FatherCnic { get; set; }
 
+    public string? Status { get; set; }
+
     public string? FeeResponsibility { get; set; }
-
-    public string? UnblockRequestStatus { get; set; }
-
-    public string? UnblockRequestReason { get; set; }
-
-    public DateTime? UnblockRequestedAt { get; set; }
-
-    public string? UnblockAdminRemarks { get; set; }
-
-    public DateTime? UnblockReviewedAt { get; set; }
-
-    public int? UnblockReviewedBy { get; set; }
-
 
     public virtual ICollection<Feedback> Feedbacks { get; set; } = new List<Feedback>();
 
