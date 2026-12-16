@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("HouseofTutorAPI")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+ffe4f78b9340113f6cc31e8d9273a15f3b018aa3")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+45b2ee85de7ab8f72d4b1decc67fd3132cefd247")]
 [assembly: System.Reflection.AssemblyProductAttribute("HouseofTutorAPI")]
 [assembly: System.Reflection.AssemblyTitleAttribute("HouseofTutorAPI")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

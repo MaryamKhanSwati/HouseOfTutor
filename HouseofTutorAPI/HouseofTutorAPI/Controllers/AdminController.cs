@@ -1965,6 +1965,7 @@ namespace HouseofTutorAPI.Controllers
             }
         }
 
+
         [Authorize]
         [HttpPost("add-lt-room")]
         public async Task<IActionResult> AddLTRoom([FromBody] AddLTRoomRequest model)

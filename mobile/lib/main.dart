@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:house_of_tutor/LoginScreen.dart';
+import 'package:house_of_tutor/ReminderWatcher.dart';   // ➕ ADD
 
 void main() {
   runApp(const MyApp()); // 📍 ENTRY POINT
@@ -13,18 +14,80 @@ class MyApp extends StatelessWidget {
 
     return MaterialApp(
 
-      // ================= APP SETTINGS =================
       debugShowCheckedModeBanner: false,
-
       title: 'House of Tutor',
 
       theme: ThemeData(
-        primarySwatch: Colors.blue, // 🎨 Styling
+        primarySwatch: Colors.blue,
       ),
 
-      // ================= START SCREEN =================
-      home: const LoginScreen(), // 📍 FIRST SCREEN
+      // ➕ ADD THIS — hosts the class reminder popup
+      builder: (context, child) {
+        return Stack(
+          children: [
+            child ?? const SizedBox.shrink(),
+            const ReminderWatcher(),
+          ],
+        );
+      },
+
+      home: const LoginScreen(),
 
     );
   }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// import 'package:flutter/material.dart';
+// import 'package:house_of_tutor/LoginScreen.dart';
+
+// void main() {
+//   runApp(const MyApp()); // 📍 ENTRY POINT
+// }
+
+// class MyApp extends StatelessWidget {
+//   const MyApp({super.key});
+
+//   @override
+//   Widget build(BuildContext context) {
+
+//     return MaterialApp(
+
+//       // ================= APP SETTINGS =================
+//       debugShowCheckedModeBanner: false,
+
+//       title: 'House of Tutor',
+
+//       theme: ThemeData(
+//         primarySwatch: Colors.blue, // 🎨 Styling
+//       ),
+
+//       // ================= START SCREEN =================
+//       home: const LoginScreen(), // 📍 FIRST SCREEN
+
+//     );
+//   }
+// }

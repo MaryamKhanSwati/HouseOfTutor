@@ -1,6 +1,4 @@
-
 import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:house_of_tutor/StudentAddCourses.dart';
 import 'package:house_of_tutor/StudentAddFriend.dart';

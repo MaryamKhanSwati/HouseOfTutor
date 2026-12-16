@@ -1,21 +1,19 @@
-﻿using System;
-using System.Collections.Generic;
-
-namespace HouseofTutorAPI.Models;
-
-public partial class RequestSlot
+﻿namespace HouseofTutorAPI.Models
 {
-    public int RequestSlotId { get; set; }
+    public class RequestSlot
+    {
+        public int RequestSlotId { get; set; }
 
-    public int RequestId { get; set; }
+        public int RequestId { get; set; }
 
-    public string Day { get; set; } = null!;
+        public string Day { get; set; }
 
-    public TimeOnly StartTime { get; set; }
+        public TimeOnly StartTime { get; set; }
 
-    public TimeOnly EndTime { get; set; }
+        public TimeOnly EndTime { get; set; }
 
-    public DateTime? CreatedDate { get; set; }
+        public DateTime? CreatedDate { get; set; }
 
-    public virtual Request Request { get; set; } = null!;
+        public virtual Request? Request { get; set; }
+    }
 }

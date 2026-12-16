@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:house_of_tutor/RemindersScreen.dart';
 import 'package:house_of_tutor/TutorCancelledClasses.dart';
 import 'package:house_of_tutor/LoginScreen.dart';
 import 'package:house_of_tutor/TutorAllClasses.dart';
@@ -351,7 +352,16 @@ class TutorDrawer extends StatelessWidget {
                 //     );
                 //   },
                 // ),
-
+                drawerItem(
+                  icon: Icons.alarm,
+                  title: "Class Reminders",
+                  onTap: () {
+                    navigateToPage(
+                      context,
+                      const RemindersScreen(),          // ← TUTOR calls it here
+                    );
+                  },
+                ),
                 // =================================================
                 // MARK AS DONE
                 // =================================================

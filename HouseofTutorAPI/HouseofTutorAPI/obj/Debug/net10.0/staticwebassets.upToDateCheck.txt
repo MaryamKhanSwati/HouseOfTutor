@@ -16,3 +16,5 @@ wwwroot\uploads\tutor-course-transcripts\Tutor_2_Course_7_b59d0f01d1b146f3a7cc24
 wwwroot\uploads\tutor-course-transcripts\Tutor_5_Course_2_9b289e038b2e42659c06630531a3a5f9.jpg
 wwwroot\uploads\tutor-course-transcripts\Tutor_5_Course_2_f98850029a35470ab0f8c75148c8c875.jpg
 wwwroot\uploads\tutor-course-transcripts\Tutor_5_Course_3_dc70c0e94d3a4644a11b19f777e0bd51.jpg
+wwwroot\CourseContent\Student_1_Course_7.jpeg
+wwwroot\uploads\tutor-course-transcripts\Tutor_1_Course_7_9b40f06789df4357b32ddbbcea0da87f.pdf

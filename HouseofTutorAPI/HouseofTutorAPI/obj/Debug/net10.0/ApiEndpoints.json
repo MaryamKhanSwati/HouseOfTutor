@@ -744,6 +744,58 @@
     "ReturnTypes": []
   },
   {
+    "ContainingType": "HouseofTutorAPI.Controllers.ReminderController",
+    "Method": "Accept",
+    "RelativePath": "api/Reminder/accept",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.ReminderController\u002BAcceptReminderDto",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.ReminderController",
+    "Method": "Diagnostics",
+    "RelativePath": "api/Reminder/diagnostics",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.ReminderController",
+    "Method": "Pending",
+    "RelativePath": "api/Reminder/pending",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.ReminderController",
+    "Method": "Status",
+    "RelativePath": "api/Reminder/status/{requestId}",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "requestId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
     "ContainingType": "HouseofTutorAPI.Controllers.StudentController",
     "Method": "AcceptFriendRequest",
     "RelativePath": "api/Student/accept-friend-request",
@@ -1060,6 +1112,22 @@
         "Name": "request",
         "Type": "HouseofTutorAPI.Controllers.StudentFeedbackRequest",
         "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.StudentController",
+    "Method": "LeaveCourse",
+    "RelativePath": "api/Student/leave-course",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "request",
+        "Type": "HouseofTutorAPI.Models.LeaveCourseRequest",
+        "IsRequired": false
       }
     ],
     "ReturnTypes": []
@@ -1670,6 +1738,22 @@
         "Name": "request",
         "Type": "HouseofTutorAPI.Controllers.TutorFeedbackRequest",
         "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorController",
+    "Method": "LeaveCourse",
+    "RelativePath": "api/Tutor/leave-course",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "request",
+        "Type": "HouseofTutorAPI.Models.LeaveCourseRequest",
+        "IsRequired": false
       }
     ],
     "ReturnTypes": []

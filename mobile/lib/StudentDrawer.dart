@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:house_of_tutor/LoginScreen.dart';
+import 'package:house_of_tutor/RemindersScreen.dart';
 import 'package:house_of_tutor/StudentGroup.dart';
 import 'package:house_of_tutor/StudentProfile.dart';
 import 'package:house_of_tutor/StudentTodayClasses.dart';
@@ -281,6 +282,21 @@ class StudentDrawer extends StatelessWidget {
                     },
                   ),
 
+                  _buildDrawerTile(
+                    context,
+                    icon: Icons.alarm_outlined,
+                    title: "Class Reminders",
+                    subtitle: "Reminders 15 min before class",
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const RemindersScreen(),   // ← STUDENT calls it here
+                        ),
+                      );
+                    },
+                  ),
                   // ===================================================
                   // FRIEND LIST
                   // ===================================================
