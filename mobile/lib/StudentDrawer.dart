@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:house_of_tutor/ComplaintUserScreen.dart';
 import 'package:house_of_tutor/LoginScreen.dart';
 import 'package:house_of_tutor/RemindersScreen.dart';
 import 'package:house_of_tutor/StudentGroup.dart';
@@ -282,6 +283,23 @@ class StudentDrawer extends StatelessWidget {
                     },
                   ),
 
+             _buildDrawerTile(
+                    context,
+                    icon: Icons.history_rounded,
+                    title: "Complaint",
+                    subtitle: "Complaint System",
+
+                    onTap: () {
+                      Navigator.pop(context);
+
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const ComplaintUserScreen(),
+                        ),
+                      );
+                    },
+                  ),
                   _buildDrawerTile(
                     context,
                     icon: Icons.alarm_outlined,

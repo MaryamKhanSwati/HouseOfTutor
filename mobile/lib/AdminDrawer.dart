@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:house_of_tutor/AdminAllClasses.dart';
 import 'package:house_of_tutor/AdminBlockList.dart';
+import 'package:house_of_tutor/AdminComplaintManagement.dart';
 import 'package:house_of_tutor/AdminFeedback.dart';
 import 'package:house_of_tutor/AdminBlockedStudent.dart';
 import 'package:house_of_tutor/AdminTutorCourseVerification.dart';
@@ -184,16 +185,16 @@ class AdminDrawer extends StatelessWidget {
           ),
 
           // ====================================================
-          // STUDENT UNBLOCK REQUESTS
+          // Compalint System
           // ====================================================
 
-          // _buildDrawerItem(
-          //   context,
-          //   icon: Icons.person_outline,
-          //   title: "Student Unblock Requests",
-          //   page: const StudentRequestAdmin(),
-          //   color: Colors.green,
-          // ),
+          _buildDrawerItem(
+            context,
+            icon: Icons.person_outline,
+            title: "Compalint System",
+            page: const AdminComplaintManagement(),
+            color: Colors.green,
+          ),
 
           // // ====================================================
           // // TUTOR UNBLOCK REQUESTS

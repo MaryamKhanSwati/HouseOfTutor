@@ -8,7 +8,7 @@ import 'package:house_of_tutor/AdminApprovedTutor.dart';
 import 'package:house_of_tutor/AdminTutor.dart';
 import 'package:house_of_tutor/services/api_client.dart';
 
-class AdminHome extends StatefulWidget {
+class AdminHome extends StatefulWidget {//StatefulWidget – Aisi screen jiska data change ho sakta hai.
   const AdminHome({super.key});
 
   @override

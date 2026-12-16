@@ -607,6 +607,111 @@
     "ReturnTypes": []
   },
   {
+    "ContainingType": "HouseofTutorAPI.Controllers.ComplaintController",
+    "Method": "SubmitComplaint",
+    "RelativePath": "api/Complaint",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "request",
+        "Type": "HouseofTutorAPI.Controllers.CreateComplaintRequest",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.ComplaintController",
+    "Method": "GetAllComplaints",
+    "RelativePath": "api/Complaint/admin",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "status",
+        "Type": "System.String",
+        "IsRequired": false
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.ComplaintController",
+    "Method": "GetAdminComplaintDetails",
+    "RelativePath": "api/Complaint/admin/{id}",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.ComplaintController",
+    "Method": "ReviewComplaint",
+    "RelativePath": "api/Complaint/admin/{id}/review",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "request",
+        "Type": "HouseofTutorAPI.Controllers.ReviewComplaintRequest",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.ComplaintController",
+    "Method": "GetEligiblePeople",
+    "RelativePath": "api/Complaint/eligible-people",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.ComplaintController",
+    "Method": "GetMyComplaints",
+    "RelativePath": "api/Complaint/my",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.ComplaintController",
+    "Method": "GetMyComplaintDetails",
+    "RelativePath": "api/Complaint/my/{id}",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
     "ContainingType": "HouseofTutorAPI.Controllers.ParentController",
     "Method": "ChildClasses",
     "RelativePath": "api/Parent/child-classes/{studentId}",

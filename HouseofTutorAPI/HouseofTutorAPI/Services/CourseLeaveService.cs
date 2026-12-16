@@ -249,7 +249,7 @@ public sealed class CourseLeaveService
             {
                 if (activeStatuses.Any(status => IsStatus(request.Status, status)))
                 {
-                    request.Status = "Cancelled";
+                    request.Status = "Left";
                     cancelledClassCount++;
                 }
             }

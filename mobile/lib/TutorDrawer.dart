@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:house_of_tutor/ComplaintUserScreen.dart';
 import 'package:house_of_tutor/RemindersScreen.dart';
 import 'package:house_of_tutor/TutorCancelledClasses.dart';
 import 'package:house_of_tutor/LoginScreen.dart';
@@ -339,19 +340,20 @@ class TutorDrawer extends StatelessWidget {
                 ),
 
                 // =================================================
-                // TRANSCRIPT
+                // Complaint
                 // =================================================
 
-                // drawerItem(
-                //   icon: Icons.pages,
-                //   title: "Transcript",
-                //   onTap: () {
-                //     navigateToPage(
-                //       context,
-                //       const TutorUploadTranscript(),
-                //     );
-                //   },
-                // ),
+                drawerItem(
+                  icon: Icons.pages,
+                  title: "Complaint ",
+                  onTap: () {
+                    navigateToPage(
+                      context,
+                      const ComplaintUserScreen(),
+                    );
+                  },
+                ),
+                //class reminders
                 drawerItem(
                   icon: Icons.alarm,
                   title: "Class Reminders",
