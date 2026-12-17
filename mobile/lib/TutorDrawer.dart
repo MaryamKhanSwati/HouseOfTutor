@@ -354,13 +354,18 @@ class TutorDrawer extends StatelessWidget {
                   },
                 ),
                 //class reminders
+              
+                  // =================================================
+                // CLASS REMINDERS
+                // =================================================
+
                 drawerItem(
                   icon: Icons.alarm,
                   title: "Class Reminders",
                   onTap: () {
                     navigateToPage(
                       context,
-                      const RemindersScreen(),          // ← TUTOR calls it here
+                      const RemindersScreen(),
                     );
                   },
                 ),

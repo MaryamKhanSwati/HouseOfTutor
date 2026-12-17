@@ -6,26 +6,42 @@ import 'package:house_of_tutor/services/auth_store.dart';
 import 'package:house_of_tutor/services/reminder_service.dart';
 
 // =====================================================
+// ROOT NAVIGATOR KEY
+//
+// ReminderWatcher is mounted INSIDE MaterialApp.builder,
+// which sits ABOVE the Navigator. showDialog called with
+// that context throws "No Navigator found", so the popup
+// never appeared. main.dart assigns this key to
+// MaterialApp(navigatorKey: ...) and the watcher shows its
+// full-screen popup through rootNavigatorKey.currentContext.
+// =====================================================
+
+final GlobalKey<NavigatorState> rootNavigatorKey =
+    GlobalKey<NavigatorState>();
+
+// =====================================================
 // REMINDER WATCHER
 //
-// Put this widget ONCE inside your app (see README) and
-// it will:
+// Put this widget ONCE inside your app (see WHERE_TO_CHANGE)
+// and it will:
 //
 //   1. Poll GET /api/Reminder/pending every 30 seconds
 //      (only while a Tutor/Student is logged in).
 //
-//   2. Pop up the "Class starting soon!" dialog when the
-//      BACKEND says a class starts in 15 minutes.
+//   2. Pop up the FULL-SCREEN "Your class is starting soon"
+//      popup when the BACKEND says a class starts in
+//      15 minutes.
 //
-//   3. Re-show the dialog on every backend re-send
+//   3. Re-show the popup on every backend re-send
 //      (sentCount increases) while the user has NOT
-//      accepted yet  ->  "send again and again".
+//      acknowledged it -> "repeats every 2 min until you
+//      acknowledge it".
 //
-//   4. NEVER show it again once the user accepted
+//   4. NEVER show it again once the user acknowledged
 //      (the row leaves the pending list on the backend).
 //
 // The widget itself builds nothing (SizedBox.shrink) —
-// it only hosts the polling + dialog.
+// it only hosts the polling + popup.
 // =====================================================
 
 class ReminderWatcher extends StatefulWidget {
@@ -45,7 +61,7 @@ class _ReminderWatcherState extends State<ReminderWatcher> {
   // requestId -> sentCount that was already shown to the user
   final Map<int, int> _lastShownSentCount = {};
 
-  // reminder currently displayed in a dialog (one at a time)
+  // reminder currently displayed (one at a time)
   ClassReminderItem? _current;
 
   bool _checking = false;
@@ -81,8 +97,12 @@ class _ReminderWatcherState extends State<ReminderWatcher> {
 
     if (token == null || token.isEmpty) return;
 
-    // one dialog at a time
+    // one popup at a time
     if (_current != null) return;
+
+    // the popup needs a Navigator context — available only
+    // after MaterialApp(navigatorKey: rootNavigatorKey) built
+    if (rootNavigatorKey.currentContext == null) return;
 
     _checking = true;
 
@@ -102,9 +122,14 @@ class _ReminderWatcherState extends State<ReminderWatcher> {
         //   - never shown before, OR
         //   - the backend re-sent it (sentCount increased)
         if (lastShown == null || item.sentCount > lastShown) {
-          _lastShownSentCount[item.requestId] = item.sentCount;
+          final bool shown = await _showReminderPopup(item);
 
-          await _showReminderDialog(item);
+          // only remember it as shown when the popup really
+          // opened; otherwise the next poll retries
+          if (shown) {
+            _lastShownSentCount[item.requestId] = item.sentCount;
+          }
+
           break; // one at a time
         }
       }
@@ -114,22 +139,25 @@ class _ReminderWatcherState extends State<ReminderWatcher> {
   }
 
   // =====================================================
-  // SHOW THE REMINDER DIALOG
+  // SHOW THE FULL-SCREEN REMINDER POPUP
   // =====================================================
 
-  Future<void> _showReminderDialog(
-    ClassReminderItem item,
-  ) async {
-    if (!mounted) return;
+  Future<bool> _showReminderPopup(ClassReminderItem item) async {
+    // context of the ROOT navigator (see rootNavigatorKey)
+    final BuildContext? navigatorContext =
+        rootNavigatorKey.currentContext;
+
+    if (!mounted || navigatorContext == null) return false;
 
     setState(() {
       _current = item;
     });
 
     await showDialog<void>(
-      context: context,
-      barrierDismissible: true, // user may swipe it away
-      builder: (_) => ReminderDialog(item: item),
+      context: navigatorContext,
+      useRootNavigator: true,
+      barrierDismissible: true, // back / tap outside = later
+      builder: (_) => ReminderPopup(item: item),
     );
 
     if (mounted) {
@@ -139,12 +167,14 @@ class _ReminderWatcherState extends State<ReminderWatcher> {
     }
 
     // re-check soon after it closes: if the backend
-    // re-sends while still unaccepted, it comes back
+    // re-sends while still unacknowledged, it comes back
     await Future.delayed(const Duration(seconds: 3));
 
     if (mounted) {
       await _check();
     }
+
+    return true;
   }
 
   @override
@@ -155,23 +185,30 @@ class _ReminderWatcherState extends State<ReminderWatcher> {
 }
 
 // =====================================================
-// THE "CLASS STARTING SOON" DIALOG
+// THE FULL-SCREEN "YOUR CLASS IS STARTING SOON" POPUP
 //
-// Live countdown + Accept button.
-// Accept -> POST /api/Reminder/accept -> closed forever.
+//  - course name
+//  - day + date + class time
+//  - student name AND tutor name
+//  - live countdown in minutes and seconds
+//  - "repeats every 2 min until you acknowledge it"
+//  - buttons: Remind me later / Acknowledge reminder
+//
+// Acknowledge -> POST /api/Reminder/accept -> the backend
+// never sends this reminder to me again.
 // =====================================================
 
-class ReminderDialog extends StatefulWidget {
+class ReminderPopup extends StatefulWidget {
   final ClassReminderItem item;
 
-  const ReminderDialog({super.key, required this.item});
+  const ReminderPopup({super.key, required this.item});
 
   @override
-  State<ReminderDialog> createState() =>
-      _ReminderDialogState();
+  State<ReminderPopup> createState() =>
+      _ReminderPopupState();
 }
 
-class _ReminderDialogState extends State<ReminderDialog> {
+class _ReminderPopupState extends State<ReminderPopup> {
   static const Color primaryColor = Color(0xff009688);
 
   static const int leadMinutes = 15;
@@ -206,7 +243,7 @@ class _ReminderDialogState extends State<ReminderDialog> {
   }
 
   // =====================================================
-  // COUNTDOWN
+  // COUNTDOWN — minutes and seconds
   // =====================================================
 
   Duration get _remaining {
@@ -238,11 +275,9 @@ class _ReminderDialogState extends State<ReminderDialog> {
       return '$hours h $minutes min';
     }
 
-    if (minutes > 0) {
-      return '$minutes min ${seconds.toString().padLeft(2, '0')} sec';
-    }
-
-    return '$seconds sec';
+    // "12 min 45 sec" — minutes AND seconds
+    return '$minutes min '
+        '${seconds.toString().padLeft(2, '0')} sec';
   }
 
   double get _progress {
@@ -261,10 +296,45 @@ class _ReminderDialogState extends State<ReminderDialog> {
   }
 
   // =====================================================
-  // ACCEPT
+  // DATE / TIME / DAY LINE
   // =====================================================
 
-  Future<void> _accept() async {
+  String get _dateLine {
+    final ClassReminderItem item = widget.item;
+    final List<String> parts = [];
+
+    if (item.day.isNotEmpty) parts.add(item.day);
+
+    final String pretty = _prettyDate(item.classDate);
+
+    if (pretty.isNotEmpty) parts.add(pretty);
+
+    if (parts.isEmpty) return 'Date not set';
+
+    return parts.join('  •  ');
+  }
+
+  String _prettyDate(String raw) {
+    if (raw.isEmpty) return '';
+
+    final DateTime? parsed = DateTime.tryParse(raw);
+
+    if (parsed == null) return raw;
+
+    const List<String> months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+
+    return '${parsed.day} '
+        '${months[parsed.month - 1]} ${parsed.year}';
+  }
+
+  // =====================================================
+  // ACKNOWLEDGE  (POST /api/Reminder/accept)
+  // =====================================================
+
+  Future<void> _acknowledge() async {
     if (_submitting) return;
 
     setState(() {
@@ -290,11 +360,12 @@ class _ReminderDialogState extends State<ReminderDialog> {
     // --------------------------------------------
 
     final String snack = result.alreadyAccepted
-        ? 'Reminder already accepted'
+        ? 'Reminder already acknowledged'
         : result.bothAccepted
-            ? 'Accepted — both tutor and student confirmed. '
-                'No more reminders for this class.'
-            : 'Accepted — you won\'t be reminded again.';
+            ? 'Acknowledged — both tutor and student '
+                'confirmed. No more reminders for this class.'
+            : 'Acknowledged — you won\'t be reminded '
+                'again.';
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -304,11 +375,11 @@ class _ReminderDialogState extends State<ReminderDialog> {
       ),
     );
 
-    Navigator.of(context).pop(); // close the dialog
+    Navigator.of(context).pop(); // close the popup
   }
 
   // =====================================================
-  // BUILD
+  // BUILD — FULL SCREEN
   // =====================================================
 
   @override
@@ -316,185 +387,289 @@ class _ReminderDialogState extends State<ReminderDialog> {
     final ClassReminderItem item = widget.item;
     final Duration remaining = _remaining;
 
-    return AlertDialog(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-      ),
-      title: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: const BoxDecoration(
-              color: Color(0xffe0f2f1),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.alarm,
-              color: primaryColor,
-              size: 26,
-            ),
+    return Material(
+      color: Colors.white,
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            24,
+            32,
+            24,
+            24,
           ),
-          const SizedBox(width: 10),
-          const Expanded(
-            child: Text(
-              'Class starting soon!',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // ----------------------------------------
+              // ALARM ICON
+              // ----------------------------------------
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: const BoxDecoration(
+                    color: Color(0xffe0f2f1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.alarm,
+                    color: primaryColor,
+                    size: 44,
+                  ),
+                ),
               ),
-            ),
-          ),
-        ],
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // ----------------------------------------
-          // COURSE
-          // ----------------------------------------
-          Text(
-            item.courseTitle,
-            style: const TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
 
-          const SizedBox(height: 10),
+              const SizedBox(height: 20),
 
-          _infoRow(
-            Icons.schedule,
-            '${item.day.isEmpty ? 'Day not set' : item.day}'
-                '${item.time.isEmpty ? '' : '  •  ${item.time}'}',
-          ),
-
-          if (item.classDate.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            _infoRow(Icons.calendar_today, item.classDate),
-          ],
-
-          const SizedBox(height: 6),
-          _infoRow(
-            item.recipientRole == 'Tutor'
-                ? Icons.person
-                : Icons.person_outline,
-            '${item.counterpartRoleLabel}: '
-                '${item.counterpartName}',
-          ),
-
-          const SizedBox(height: 14),
-
-          // ----------------------------------------
-          // LIVE COUNTDOWN
-          // ----------------------------------------
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(
-              vertical: 12,
-              horizontal: 14,
-            ),
-            decoration: BoxDecoration(
-              color: const Color(0xffe0f2f1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              children: [
-                const Text(
-                  'STARTS IN',
-                  style: TextStyle(
-                    fontSize: 12,
-                    letterSpacing: 1.2,
-                    color: primaryColor,
-                    fontWeight: FontWeight.w600,
-                  ),
+              // ----------------------------------------
+              // TITLE
+              // ----------------------------------------
+              const Text(
+                'Your class is starting soon',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black87,
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  _formatRemaining(remaining),
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: primaryColor,
-                  ),
+              ),
+
+              const SizedBox(height: 18),
+
+              // ----------------------------------------
+              // COURSE NAME
+              // ----------------------------------------
+              Text(
+                item.courseTitle,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
+                  color: primaryColor,
                 ),
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: _progress,
-                    minHeight: 6,
-                    backgroundColor: Colors.white,
-                    valueColor:
-                        const AlwaysStoppedAnimation<Color>(
-                      primaryColor,
+              ),
+
+              const SizedBox(height: 20),
+
+              // ----------------------------------------
+              // DATE • TIME • DAY  +  STUDENT + TUTOR
+              // ----------------------------------------
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: const Color(0xffe0f2f1),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Column(
+                  children: [
+                    _infoRow(
+                      Icons.calendar_today,
+                      _dateLine,
                     ),
+
+                    if (item.time.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      _infoRow(
+                        Icons.schedule,
+                        item.time,
+                      ),
+                    ],
+
+                    const SizedBox(height: 14),
+                    const Divider(height: 1, color: Colors.white),
+                    const SizedBox(height: 14),
+
+                    _infoRow(
+                      Icons.person,
+                      'Student: ${item.studentName}',
+                    ),
+
+                    const SizedBox(height: 10),
+
+                    _infoRow(
+                      Icons.person_outline,
+                      'Tutor: ${item.tutorName}',
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 20),
+
+              // ----------------------------------------
+              // LIVE COUNTDOWN — minutes and seconds
+              // ----------------------------------------
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 18,
+                  horizontal: 16,
+                ),
+                decoration: BoxDecoration(
+                  color: primaryColor,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Column(
+                  children: [
+                    const Text(
+                      'STARTS IN',
+                      style: TextStyle(
+                        fontSize: 13,
+                        letterSpacing: 1.4,
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      _formatRemaining(remaining),
+                      style: const TextStyle(
+                        fontSize: 30,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    ClipRRect(
+                      borderRadius:
+                          BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: _progress,
+                        minHeight: 8,
+                        backgroundColor: Colors.white24,
+                        valueColor:
+                            const AlwaysStoppedAnimation<
+                                Color>(
+                          Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 16),
+
+              // ----------------------------------------
+              // REPEAT NOTICE
+              // ----------------------------------------
+              const Text(
+                'This reminder may repeat every 2 min '
+                'until you acknowledge it.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontStyle: FontStyle.italic,
+                  color: Colors.black54,
+                ),
+              ),
+
+              // ----------------------------------------
+              // ERROR (if acknowledge failed)
+              // ----------------------------------------
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _error!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.red,
+                    fontSize: 13,
                   ),
                 ),
               ],
-            ),
-          ),
 
-          // ----------------------------------------
-          // ERROR (if accept failed)
-          // ----------------------------------------
-          if (_error != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              _error!,
-              style: const TextStyle(
-                color: Colors.red,
-                fontSize: 13,
-              ),
-            ),
-          ],
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: _submitting
-              ? null
-              : () => Navigator.of(context).pop(),
-          child: const Text(
-            'Remind me later',
-            style: TextStyle(color: Colors.grey),
-          ),
-        ),
-        ElevatedButton(
-          onPressed: _submitting ? null : _accept,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: primaryColor,
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-          child: _submitting
-              ? const SizedBox(
-                  height: 18,
-                  width: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
+              const SizedBox(height: 24),
+
+              // ----------------------------------------
+              // BUTTONS
+              // ----------------------------------------
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _submitting
+                          ? null
+                          : () =>
+                              Navigator.of(context).pop(),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.grey,
+                        side: const BorderSide(
+                          color: Colors.grey,
+                        ),
+                        padding:
+                            const EdgeInsets.symmetric(
+                          vertical: 14,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius:
+                              BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Text(
+                        'Remind me later',
+                        style: TextStyle(fontSize: 15),
+                      ),
+                    ),
                   ),
-                )
-              : const Text('Accept'),
+
+                  const SizedBox(width: 12),
+
+                  Expanded(
+                    flex: 2,
+                    child: ElevatedButton(
+                      onPressed: _submitting
+                          ? null
+                          : _acknowledge,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: primaryColor,
+                        foregroundColor: Colors.white,
+                        padding:
+                            const EdgeInsets.symmetric(
+                          vertical: 14,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius:
+                              BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: _submitting
+                          ? const SizedBox(
+                              height: 18,
+                              width: 18,
+                              child:
+                                  CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text(
+                              'Acknowledge reminder',
+                              style:
+                                  TextStyle(fontSize: 15),
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
-      ],
+      ),
     );
   }
 
   Widget _infoRow(IconData icon, String text) {
     return Row(
       children: [
-        Icon(icon, size: 16, color: Colors.grey.shade600),
-        const SizedBox(width: 6),
+        Icon(icon, size: 18, color: primaryColor),
+        const SizedBox(width: 8),
         Expanded(
           child: Text(
             text,
-            style: TextStyle(
-              fontSize: 14,
-              color: Colors.grey.shade800,
+            style: const TextStyle(
+              fontSize: 15,
+              color: Colors.black87,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ),

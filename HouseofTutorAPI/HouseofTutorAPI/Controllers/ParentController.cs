@@ -1,12 +1,10 @@
-﻿
-using HouseofTutorAPI.Models;
+﻿using HouseofTutorAPI.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Data;
 using System.Security.Claims;
-using static HouseofTutorAPI.Controllers.TutorController;
 
 namespace HouseofTutorAPI.Controllers
 {
@@ -44,15 +42,20 @@ namespace HouseofTutorAPI.Controllers
                 x.Role == "Parent");
         }
 
+        // 403 with a JSON message (Flutter can show it)
+        private IActionResult Forbidden(string message)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden,
+                new { message });
+        }
+
         // Verify that the logged-in parent is linked to the child.
         private async Task<Student?> VerifyChild(int studentId)
         {
             if (!TryGetUserId(out int userId))
                 return null;
 
-            bool isParent = await IsParent(userId);
-
-            if (!isParent)
+            if (!await IsParent(userId))
                 return null;
 
             bool linked = await db.ParentStudents.AnyAsync(x =>
@@ -112,7 +115,7 @@ namespace HouseofTutorAPI.Controllers
                 return Unauthorized(new { message = "Invalid login." });
 
             if (!await IsParent(userId))
-                return Forbid();
+                return Forbidden("Only parents can access this.");
 
             var children = await (
                 from link in db.ParentStudents
@@ -125,6 +128,17 @@ namespace HouseofTutorAPI.Controllers
                 select new
                 {
                     studentId = student.StudentId,
+                    userId = user.UserId,
+                    fullName = user.FullName,
+                    email = user.Email,
+                    phone = user.Phone,
+                    cnic = user.Cnic,
+                    location = student.Location,
+                    latitude = student.Latitude,
+                    longitude = student.Longitude,
+                    feeResponsibility = student.FeeResponsibility,
+
+                    // old keys kept so the Flutter app does not break
                     studentName = user.FullName,
                     studentUserId = user.UserId
                 }
@@ -148,15 +162,11 @@ namespace HouseofTutorAPI.Controllers
             if (studentId <= 0)
                 return BadRequest(new { message = "Invalid student ID." });
 
-            if (!TryGetUserId(out int userId))
+            if (!TryGetUserId(out _))
                 return Unauthorized(new { message = "Invalid login." });
 
-            var verify = await VerifyChild(studentId);
-
-            if (verify == null)
-            {
-                return Forbid();
-            }
+            if (await VerifyChild(studentId) == null)
+                return Forbidden("This student does not belong to you.");
 
             var child = await (
                 from s in db.Students
@@ -191,11 +201,11 @@ namespace HouseofTutorAPI.Controllers
         [HttpGet("child-courses/{studentId}")]
         public async Task<IActionResult> ChildCourses(int studentId)
         {
-            if (!TryGetUserId(out int userId))
+            if (!TryGetUserId(out _))
                 return Unauthorized(new { message = "Invalid login." });
 
             if (await VerifyChild(studentId) == null)
-                return Forbid();
+                return Forbidden("This student does not belong to you.");
 
             var courses = await (
                 from sc in db.StudentCourses
@@ -222,11 +232,11 @@ namespace HouseofTutorAPI.Controllers
             int studentId,
             int courseId)
         {
-            if (!TryGetUserId(out int userId))
+            if (!TryGetUserId(out _))
                 return Unauthorized(new { message = "Invalid login." });
 
             if (await VerifyChild(studentId) == null)
-                return Forbid();
+                return Forbidden("This student does not belong to you.");
 
             bool courseExists = await db.StudentCourses.AnyAsync(x =>
                 x.StudentId == studentId &&
@@ -281,11 +291,11 @@ namespace HouseofTutorAPI.Controllers
         [HttpGet("child-classes/{studentId}")]
         public async Task<IActionResult> ChildClasses(int studentId)
         {
-            if (!TryGetUserId(out int userId))
+            if (!TryGetUserId(out _))
                 return Unauthorized(new { message = "Invalid login." });
 
             if (await VerifyChild(studentId) == null)
-                return Forbid();
+                return Forbidden("This student does not belong to you.");
 
             var classes = await (
                 from r in db.Requests
@@ -327,11 +337,11 @@ namespace HouseofTutorAPI.Controllers
         [HttpGet("child-schedule/{studentId}")]
         public async Task<IActionResult> ChildSchedule(int studentId)
         {
-            if (!TryGetUserId(out int userId))
+            if (!TryGetUserId(out _))
                 return Unauthorized(new { message = "Invalid login." });
 
             if (await VerifyChild(studentId) == null)
-                return Forbid();
+                return Forbidden("This student does not belong to you.");
 
             var schedule = await db.StudentSchedules
                 .Where(x => x.StudentId == studentId)
@@ -359,11 +369,11 @@ namespace HouseofTutorAPI.Controllers
         [HttpGet("child-tutors/{studentId}")]
         public async Task<IActionResult> ChildTutors(int studentId)
         {
-            if (!TryGetUserId(out int userId))
+            if (!TryGetUserId(out _))
                 return Unauthorized(new { message = "Invalid login." });
 
             if (await VerifyChild(studentId) == null)
-                return Forbid();
+                return Forbidden("This student does not belong to you.");
 
             var tutors = await (
                 from r in db.Requests
@@ -420,7 +430,7 @@ namespace HouseofTutorAPI.Controllers
                 return Unauthorized(new { message = "Invalid login." });
 
             if (!await IsParent(userId))
-                return Forbid();
+                return Forbidden("Only parents can access this.");
 
             var children = await (
                 from link in db.ParentStudents
@@ -438,7 +448,7 @@ namespace HouseofTutorAPI.Controllers
                 }
             ).ToListAsync();
 
-            var result = new List<object>();
+            var result = new List<ChildFeeDto>();
 
             foreach (var student in children)
             {
@@ -462,11 +472,7 @@ namespace HouseofTutorAPI.Controllers
                     }
                 ).ToListAsync();
 
-                var courseFees = new List<object>();
-
-                decimal childTotalFee = 0;
-                decimal childPaid = 0;
-                decimal childRemaining = 0;
+                var courseFees = new List<CourseFeeDto>();
 
                 foreach (var fee in fees)
                 {
@@ -476,51 +482,41 @@ namespace HouseofTutorAPI.Controllers
                             p.PaymentStatus == "Accepted")
                         .SumAsync(p => (decimal?)p.Amount) ?? 0m;
 
-                    decimal remaining = Math.Max(0m, fee.TotalFee - paid);
+                    decimal pending = await db.Payments
+                        .Where(p =>
+                            p.FeeId == fee.FeeId &&
+                            p.PaymentStatus == "Pending")
+                        .SumAsync(p => (decimal?)p.Amount) ?? 0m;
 
-                    childTotalFee += fee.TotalFee;
-                    childPaid += paid;
-                    childRemaining += remaining;
-
-                    courseFees.Add(new
+                    courseFees.Add(new CourseFeeDto
                     {
-                        fee.FeeId,
-                        fee.CourseId,
-                        fee.Course,
-                        fee.Tutor,
-                        fee.TotalFee,
+                        FeeId = fee.FeeId,
+                        CourseId = fee.CourseId,
+                        Course = fee.Course,
+                        Tutor = fee.Tutor,
+                        TotalFee = fee.TotalFee,
                         Paid = paid,
-                        Remaining = remaining
+                        Pending = pending,
+                        Remaining = Math.Max(0m, fee.TotalFee - paid)
                     });
                 }
 
-                result.Add(new
+                result.Add(new ChildFeeDto
                 {
                     StudentId = student.StudentId,
                     StudentName = student.StudentName,
-                    TotalFee = childTotalFee,
-                    TotalPaid = childPaid,
-                    TotalRemaining = childRemaining,
+                    TotalFee = courseFees.Sum(x => x.TotalFee),
+                    TotalPaid = courseFees.Sum(x => x.Paid),
+                    TotalRemaining = courseFees.Sum(x => x.Remaining),
                     Courses = courseFees
                 });
             }
 
-            decimal totalFee = children.Count == 0
-                ? 0m
-                : result.Sum(x => (decimal)x.GetType()
-                    .GetProperty("TotalFee")!.GetValue(x)!);
-
-            decimal totalPaid = result.Sum(x => (decimal)x.GetType()
-                .GetProperty("TotalPaid")!.GetValue(x)!);
-
-            decimal totalRemaining = result.Sum(x => (decimal)x.GetType()
-                .GetProperty("TotalRemaining")!.GetValue(x)!);
-
             return Ok(new
             {
-                TotalFee = totalFee,
-                TotalPaid = totalPaid,
-                TotalRemaining = totalRemaining,
+                TotalFee = result.Sum(x => x.TotalFee),
+                TotalPaid = result.Sum(x => x.TotalPaid),
+                TotalRemaining = result.Sum(x => x.TotalRemaining),
                 Children = result
             });
         }
@@ -533,11 +529,11 @@ namespace HouseofTutorAPI.Controllers
         [HttpGet("student-fees/{studentId}")]
         public async Task<IActionResult> GetStudentFees(int studentId)
         {
-            if (!TryGetUserId(out int userId))
+            if (!TryGetUserId(out _))
                 return Unauthorized(new { message = "Invalid login." });
 
             if (await VerifyChild(studentId) == null)
-                return Forbid();
+                return Forbidden("This student does not belong to you.");
 
             var fees = await db.StudentCourseFees
                 .Where(f =>
@@ -592,6 +588,45 @@ namespace HouseofTutorAPI.Controllers
                 studentId,
                 fees = result
             });
+        }
+
+        // =====================================================
+        // PAYMENT HISTORY OF A FEE  (NEW)
+        // GET: api/Parent/payment-history/{feeId}
+        // Needed so the app knows paymentId for update/delete.
+        // =====================================================
+
+        [HttpGet("payment-history/{feeId}")]
+        public async Task<IActionResult> GetPaymentHistory(int feeId)
+        {
+            if (!TryGetUserId(out int userId))
+                return Unauthorized(new { message = "Invalid login." });
+
+            if (!await VerifyFeeAccess(feeId, userId))
+                return Forbidden("You cannot access this fee.");
+
+            var payments = await db.Payments
+                .Where(p => p.FeeId == feeId)
+                .OrderByDescending(p => p.PaymentDate)
+                .Select(p => new
+                {
+                    p.PaymentId,
+                    p.FeeId,
+                    p.Amount,
+                    p.PaymentType,
+                    p.PaymentDate,
+                    p.PaymentStatus,
+                    p.TransactionReference,
+                    p.PaymentProofPath,
+                    p.PaidToBankName,
+                    p.PaidToAccountHolder,
+                    p.PaidToAccountNumber,
+                    canEdit = p.PaymentStatus == "Pending" &&
+                              p.SubmittedByUserId == userId
+                })
+                .ToListAsync();
+
+            return Ok(payments);
         }
 
         // =====================================================
@@ -676,7 +711,7 @@ namespace HouseofTutorAPI.Controllers
                 return Unauthorized(new { message = "Invalid login." });
 
             if (!await VerifyFeeAccess(feeId, userId))
-                return Forbid();
+                return Forbidden("You cannot access this fee.");
 
             var fee = await db.StudentCourseFees
                 .FirstOrDefaultAsync(f => f.FeeId == feeId);
@@ -747,7 +782,7 @@ namespace HouseofTutorAPI.Controllers
                 return Unauthorized(new { message = "Invalid login." });
 
             if (!await IsParent(userId))
-                return Forbid();
+                return Forbidden("Only parents can submit payments.");
 
             if (model == null ||
                 model.FeeId <= 0 ||
@@ -804,7 +839,7 @@ namespace HouseofTutorAPI.Controllers
             }
 
             if (!await VerifyFeeAccess(model.FeeId, userId))
-                return Forbid();
+                return Forbidden("You cannot pay this fee.");
 
             var fee = await db.StudentCourseFees
                 .FirstOrDefaultAsync(f => f.FeeId == model.FeeId);
@@ -928,7 +963,7 @@ namespace HouseofTutorAPI.Controllers
                 return Unauthorized(new { message = "Invalid login." });
 
             if (!await IsParent(userId))
-                return Forbid();
+                return Forbidden("Only parents can update payments.");
 
             if (dto == null || dto.Amount <= 0)
             {
@@ -963,6 +998,7 @@ namespace HouseofTutorAPI.Controllers
 
                 if (payment == null || payment.Fee == null)
                 {
+                    await transaction.RollbackAsync();
                     return NotFound(new
                     {
                         message = "Payment not found."
@@ -970,10 +1006,14 @@ namespace HouseofTutorAPI.Controllers
                 }
 
                 if (payment.SubmittedByUserId != userId)
-                    return Forbid();
+                {
+                    await transaction.RollbackAsync();
+                    return Forbidden("This payment is not yours.");
+                }
 
                 if (payment.PaymentStatus != "Pending")
                 {
+                    await transaction.RollbackAsync();
                     return BadRequest(new
                     {
                         message = "Only pending payments can be updated."
@@ -984,6 +1024,7 @@ namespace HouseofTutorAPI.Controllers
 
                 if (fee.FeeResponsibility != "ByParent")
                 {
+                    await transaction.RollbackAsync();
                     return BadRequest(new
                     {
                         message = "This fee is not assigned to parent."
@@ -996,7 +1037,10 @@ namespace HouseofTutorAPI.Controllers
                     x.Status == "Active");
 
                 if (!linked)
-                    return Forbid();
+                {
+                    await transaction.RollbackAsync();
+                    return Forbidden("This student is not linked to you.");
+                }
 
                 decimal reservedAmount = await db.Payments
                     .Where(p =>
@@ -1012,6 +1056,7 @@ namespace HouseofTutorAPI.Controllers
                 if (availableAmount <= 0 ||
                     dto.Amount > availableAmount)
                 {
+                    await transaction.RollbackAsync();
                     return BadRequest(new
                     {
                         message = "Amount exceeds available fee.",
@@ -1096,7 +1141,7 @@ namespace HouseofTutorAPI.Controllers
                 return Unauthorized(new { message = "Invalid login." });
 
             if (!await IsParent(userId))
-                return Forbid();
+                return Forbidden("Only parents can delete payments.");
 
             var payment = await db.Payments
                 .Include(p => p.Fee)
@@ -1112,7 +1157,7 @@ namespace HouseofTutorAPI.Controllers
             }
 
             if (payment.SubmittedByUserId != userId)
-                return Forbid();
+                return Forbidden("This payment is not yours.");
 
             if (payment.PaymentStatus != "Pending")
             {
@@ -1136,7 +1181,7 @@ namespace HouseofTutorAPI.Controllers
                 x.Status == "Active");
 
             if (!linked)
-                return Forbid();
+                return Forbidden("This student is not linked to you.");
 
             string? proofPath = payment.PaymentProofPath;
 
@@ -1166,7 +1211,7 @@ namespace HouseofTutorAPI.Controllers
                 return Unauthorized(new { message = "Invalid login." });
 
             if (!await IsParent(userId))
-                return Forbid();
+                return Forbidden("Only parents can send payments.");
 
             if (model == null ||
                 model.FeeId <= 0 ||
@@ -1179,7 +1224,7 @@ namespace HouseofTutorAPI.Controllers
             }
 
             if (!await VerifyFeeAccess(model.FeeId, userId))
-                return Forbid();
+                return Forbidden("You cannot pay this fee.");
 
             var fee = await db.StudentCourseFees
                 .FirstOrDefaultAsync(x =>
@@ -1205,6 +1250,7 @@ namespace HouseofTutorAPI.Controllers
 
                 if (available <= 0 || model.Amount > available)
                 {
+                    await transaction.RollbackAsync();
                     return BadRequest(new
                     {
                         message = "Amount exceeds available balance.",
@@ -1262,60 +1308,65 @@ namespace HouseofTutorAPI.Controllers
     public class ParentChildClassesDto
     {
         public int RequestId { get; set; }
-
         public int TutorId { get; set; }
-
         public string TutorName { get; set; } = string.Empty;
-
         public string TutorEmail { get; set; } = string.Empty;
-
         public string TutorPhone { get; set; } = string.Empty;
-
         public int CourseId { get; set; }
-
         public string CourseName { get; set; } = string.Empty;
-
         public DateTime? RequestDate { get; set; }
-
         public string Status { get; set; } = string.Empty;
-
         public string Day { get; set; } = string.Empty;
-
         public string Time { get; set; } = string.Empty;
-
         public DateOnly? ClassDate { get; set; }
-
         public string RequestType { get; set; } = string.Empty;
-
         public int? ParentRequestId { get; set; }
     }
 
     public class PaymentRequestDto
     {
         public int FeeId { get; set; }
-
         public decimal Amount { get; set; }
     }
 
     public class ParentPaymentUpdateDto
     {
         public decimal Amount { get; set; }
-
         public string? TransactionReference { get; set; }
 
         // Optional new payment proof.
         // Existing proof remains unchanged if null.
-
         public IFormFile? PaymentProof { get; set; }
     }
+
     public class SubmitPaymentDTO
     {
         public int FeeId { get; set; }
-
         public decimal Amount { get; set; }
-
         public string TransactionReference { get; set; } = string.Empty;
-
         public IFormFile? ProofFile { get; set; }
+    }
+
+    // Used by children-fee (replaces the reflection code)
+    public class CourseFeeDto
+    {
+        public int FeeId { get; set; }
+        public int CourseId { get; set; }
+        public string Course { get; set; } = string.Empty;
+        public string Tutor { get; set; } = string.Empty;
+        public decimal TotalFee { get; set; }
+        public decimal Paid { get; set; }
+        public decimal Pending { get; set; }
+        public decimal Remaining { get; set; }
+    }
+
+    public class ChildFeeDto
+    {
+        public int StudentId { get; set; }
+        public string StudentName { get; set; } = string.Empty;
+        public decimal TotalFee { get; set; }
+        public decimal TotalPaid { get; set; }
+        public decimal TotalRemaining { get; set; }
+        public List<CourseFeeDto> Courses { get; set; } = new();
     }
 }

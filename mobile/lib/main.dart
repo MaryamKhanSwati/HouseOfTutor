@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:house_of_tutor/LoginScreen.dart';
 import 'package:house_of_tutor/ReminderWatcher.dart';   // ➕ ADD
+// rootNavigatorKey comes from ReminderWatcher.dart —
+// the reminder popup is mounted above the Navigator
+// (MaterialApp.builder), so it shows its full-screen
+// dialog through this root navigator key.
 
 void main() {
   runApp(const MyApp()); // 📍 ENTRY POINT
@@ -16,6 +20,9 @@ class MyApp extends StatelessWidget {
 
       debugShowCheckedModeBanner: false,
       title: 'House of Tutor',
+
+      // ➕ ADD — root navigator for the reminder popup
+      navigatorKey: rootNavigatorKey,
 
       theme: ThemeData(
         primarySwatch: Colors.blue,
@@ -36,7 +43,6 @@ class MyApp extends StatelessWidget {
     );
   }
 }
-
 
 
 

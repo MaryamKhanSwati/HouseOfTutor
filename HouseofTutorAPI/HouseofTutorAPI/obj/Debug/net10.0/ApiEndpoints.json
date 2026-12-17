@@ -866,6 +866,22 @@
   },
   {
     "ContainingType": "HouseofTutorAPI.Controllers.ParentController",
+    "Method": "GetPaymentHistory",
+    "RelativePath": "api/Parent/payment-history/{feeId}",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "feeId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.ParentController",
     "Method": "SendPayment",
     "RelativePath": "api/Parent/send-payment",
     "HttpMethod": "POST",

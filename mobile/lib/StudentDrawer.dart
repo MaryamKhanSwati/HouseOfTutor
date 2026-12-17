@@ -300,17 +300,24 @@ class StudentDrawer extends StatelessWidget {
                       );
                     },
                   ),
+                  
+                  //Reminder
+                                    // ===================================================
+                  // CLASS REMINDERS
+                  // ===================================================
                   _buildDrawerTile(
                     context,
                     icon: Icons.alarm_outlined,
                     title: "Class Reminders",
                     subtitle: "Reminders 15 min before class",
+
                     onTap: () {
                       Navigator.pop(context);
+
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => const RemindersScreen(),   // ← STUDENT calls it here
+                          builder: (_) => const RemindersScreen(),
                         ),
                       );
                     },
