@@ -16,22 +16,17 @@ public partial class HouseofTutorDbContext : DbContext
     }
 
     public virtual DbSet<Course> Courses { get; set; }
-
     public virtual DbSet<CourseCode> CourseCodes { get; set; }
-
+    public virtual DbSet<TutorPaymentAccount> TutorPaymentAccounts { get; set; }
+    public virtual DbSet<ParentStudent> ParentStudents { get; set; }
     public virtual DbSet<CoursePlanSession> CoursePlanSessions { get; set; }
     public virtual DbSet<CourseLeaveSettlement> CourseLeaveSettlements { get; set; }
     public virtual DbSet<Complaint> Complaints { get; set; }
-
     public virtual DbSet<ComplaintStatusHistory> ComplaintStatusHistories { get; set; }
     public virtual DbSet<Feedback> Feedbacks { get; set; }
-
     public virtual DbSet<LtRoom> LtRooms { get; set; }
-
     public virtual DbSet<LtRoomBooking> LtRoomBookings { get; set; }
-
     public virtual DbSet<LtRoomSchedule> LtRoomSchedules { get; set; }
-
     public virtual DbSet<Payment> Payments { get; set; }
 
     public virtual DbSet<ProgrammingLanguage> ProgrammingLanguages { get; set; }
@@ -85,6 +80,71 @@ public partial class HouseofTutorDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+
+
+        modelBuilder.Entity<TutorPaymentAccount>(entity =>
+        {
+            entity.ToTable("Tutor_Payment_Account");
+
+            entity.HasKey(e => e.AccountId);
+
+            entity.Property(e => e.AccountId).HasColumnName("account_id");
+            entity.Property(e => e.TutorId).HasColumnName("tutor_id");
+
+            entity.Property(e => e.BankName)
+                .HasMaxLength(100).IsUnicode(false)
+                .HasColumnName("bank_name");
+
+            entity.Property(e => e.AccountHolderName)
+                .HasMaxLength(150).IsUnicode(false)
+                .HasColumnName("account_holder_name");
+
+            entity.Property(e => e.AccountNumber)
+                .HasMaxLength(50).IsUnicode(false)
+                .HasColumnName("account_number");
+
+            entity.Property(e => e.AccountType)
+                .HasMaxLength(20).IsUnicode(false)
+                .HasColumnName("account_type");
+
+            entity.Property(e => e.IsActive).HasColumnName("is_active");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
+
+            entity.HasOne(e => e.Tutor)
+                .WithMany()
+                .HasForeignKey(e => e.TutorId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ParentStudent>(entity =>
+        {
+            entity.ToTable("Parent_Student");
+
+            entity.HasKey(e => e.ParentStudentId);
+
+            entity.Property(e => e.ParentStudentId)
+                .HasColumnName("parent_student_id");
+
+            entity.Property(e => e.ParentUserId)
+                .HasColumnName("parent_user_id");
+
+            entity.Property(e => e.StudentId)
+                .HasColumnName("student_id");
+
+            entity.Property(e => e.Status)
+                .HasMaxLength(20)
+                .IsUnicode(false)
+                .HasColumnName("status");
+
+            entity.Property(e => e.CreatedAt)
+                .HasColumnName("created_at");
+
+            entity.HasIndex(e => new { e.ParentUserId, e.StudentId })
+                .IsUnique();
+        });
+
+
         modelBuilder.Entity<Complaint>(entity =>
         {
             entity.ToTable("Complaint", table =>
@@ -485,6 +545,69 @@ public partial class HouseofTutorDbContext : DbContext
             entity.HasOne(d => d.Fee).WithMany(p => p.Payments)
                 .HasForeignKey(d => d.FeeId)
                 .HasConstraintName("FK__Payment__fee_id__2645B050");
+            entity.Property(e => e.SubmittedByUserId)
+        .HasColumnName("submitted_by_user_id");
+
+            entity.Property(e => e.TransactionReference)
+                .HasMaxLength(100)
+                .IsUnicode(false)
+                .HasColumnName("transaction_reference");
+
+            entity.Property(e => e.PaymentProofPath)
+                .HasMaxLength(500)
+                .IsUnicode(false)
+                .HasColumnName("payment_proof_path");
+
+            entity.Property(e => e.PaymentStatus)
+                .HasMaxLength(20)
+                .IsUnicode(false)
+                .HasColumnName("payment_status")
+                .HasDefaultValue("Pending");
+
+            entity.Property(e => e.RejectionReason)
+                .HasMaxLength(500)
+                .HasColumnName("rejection_reason");
+
+            entity.Property(e => e.ReviewedAt)
+                .HasColumnName("reviewed_at")
+                .HasColumnType("datetime2(0)");
+
+            entity.Property(e => e.ReviewedByTutorId)
+                .HasColumnName("reviewed_by_tutor_id");
+
+            entity.Property(e => e.AccountId)
+                .HasColumnName("account_id");
+
+            entity.Property(e => e.PaidToBankName)
+                .HasMaxLength(100)
+                .IsUnicode(false)
+                .HasColumnName("paid_to_bank_name");
+
+            entity.Property(e => e.PaidToAccountHolder)
+                .HasMaxLength(150)
+                .IsUnicode(false)
+                .HasColumnName("paid_to_account_holder");
+
+            entity.Property(e => e.PaidToAccountNumber)
+                .HasMaxLength(50)
+                .IsUnicode(false)
+                .HasColumnName("paid_to_account_number");
+
+            entity.HasOne<TutorPaymentAccount>()
+                .WithMany()
+                .HasForeignKey(e => e.AccountId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(e => e.SubmittedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne<Tutor>()
+                .WithMany()
+                .HasForeignKey(e => e.ReviewedByTutorId)
+                .OnDelete(DeleteBehavior.Restrict);
+
         });
 
         modelBuilder.Entity<ProgrammingLanguage>(entity =>

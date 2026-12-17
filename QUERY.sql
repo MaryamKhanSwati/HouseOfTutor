@@ -750,3 +750,359 @@ SELECT
 FROM Request
 WHERE Status = 'Accepted'
 ORDER BY tutor_id;
+
+
+/* =========================================================
+   1. TUTOR PAYMENT ACCOUNT
+   One active account per tutor.
+   ========================================================= */
+
+IF OBJECT_ID('dbo.Tutor_Payment_Account', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Tutor_Payment_Account
+    (
+        account_id INT IDENTITY(1,1) PRIMARY KEY,
+        tutor_id INT NOT NULL,
+        bank_name VARCHAR(100) NOT NULL,
+        account_holder_name VARCHAR(150) NOT NULL,
+        account_number VARCHAR(50) NOT NULL,
+        account_type VARCHAR(20) NOT NULL
+            CONSTRAINT DF_TutorPaymentAccount_Type DEFAULT ('Bank'),
+        is_active BIT NOT NULL
+            CONSTRAINT DF_TutorPaymentAccount_Active DEFAULT (1),
+        created_at DATETIME2(0) NOT NULL
+            CONSTRAINT DF_TutorPaymentAccount_Created DEFAULT (SYSUTCDATETIME()),
+        updated_at DATETIME2(0) NULL,
+
+        CONSTRAINT FK_TutorPaymentAccount_Tutor
+            FOREIGN KEY (tutor_id) REFERENCES dbo.Tutor(tutor_id),
+
+        CONSTRAINT CK_TutorPaymentAccount_Type
+            CHECK (account_type IN ('Bank', 'MobileWallet'))
+    );
+END;
+GO
+
+IF NOT EXISTS
+(
+    SELECT 1 FROM sys.indexes
+    WHERE name = 'UX_TutorPaymentAccount_Active'
+      AND object_id = OBJECT_ID('dbo.Tutor_Payment_Account')
+)
+BEGIN
+    CREATE UNIQUE INDEX UX_TutorPaymentAccount_Active
+    ON dbo.Tutor_Payment_Account(tutor_id)
+    WHERE is_active = 1;
+END;
+GO
+
+/* =========================================================
+   2. PARENT-STUDENT RELATIONSHIP
+   parent_user_id references Users.user_id.
+   student_id references Students.student_id.
+   ========================================================= */
+
+IF OBJECT_ID('dbo.Parent_Student', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Parent_Student
+    (
+        parent_student_id INT IDENTITY(1,1) PRIMARY KEY,
+        parent_user_id INT NOT NULL,
+        student_id INT NOT NULL,
+        status VARCHAR(20) NOT NULL
+            CONSTRAINT DF_ParentStudent_Status DEFAULT ('Active'),
+        created_at DATETIME2(0) NOT NULL
+            CONSTRAINT DF_ParentStudent_Created DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT FK_ParentStudent_User
+            FOREIGN KEY (parent_user_id) REFERENCES dbo.Users(user_id),
+        CONSTRAINT FK_ParentStudent_Student
+            FOREIGN KEY (student_id) REFERENCES dbo.Student(student_id),
+
+        CONSTRAINT CK_ParentStudent_Status
+            CHECK (status IN ('Active', 'Inactive')),
+
+        CONSTRAINT UQ_ParentStudent
+            UNIQUE (parent_user_id, student_id)
+    );
+END;
+GO
+
+/* =========================================================
+   3. PAYMENT TABLE ADDITIONS
+   ========================================================= */
+
+IF COL_LENGTH('dbo.Payment', 'submitted_by_user_id') IS NULL
+    ALTER TABLE dbo.Payment ADD submitted_by_user_id INT NULL;
+
+IF COL_LENGTH('dbo.Payment', 'transaction_reference') IS NULL
+    ALTER TABLE dbo.Payment ADD transaction_reference VARCHAR(100) NULL;
+
+IF COL_LENGTH('dbo.Payment', 'payment_proof_path') IS NULL
+    ALTER TABLE dbo.Payment ADD payment_proof_path VARCHAR(500) NULL;
+
+IF COL_LENGTH('dbo.Payment', 'payment_status') IS NULL
+BEGIN
+    ALTER TABLE dbo.Payment
+    ADD payment_status VARCHAR(20) NOT NULL
+        CONSTRAINT DF_Payment_PaymentStatus DEFAULT ('Pending');
+END;
+
+IF COL_LENGTH('dbo.Payment', 'rejection_reason') IS NULL
+    ALTER TABLE dbo.Payment ADD rejection_reason NVARCHAR(500) NULL;
+
+IF COL_LENGTH('dbo.Payment', 'reviewed_at') IS NULL
+    ALTER TABLE dbo.Payment ADD reviewed_at DATETIME2(0) NULL;
+
+IF COL_LENGTH('dbo.Payment', 'reviewed_by_tutor_id') IS NULL
+    ALTER TABLE dbo.Payment ADD reviewed_by_tutor_id INT NULL;
+
+IF COL_LENGTH('dbo.Payment', 'account_id') IS NULL
+    ALTER TABLE dbo.Payment ADD account_id INT NULL;
+
+IF COL_LENGTH('dbo.Payment', 'paid_to_bank_name') IS NULL
+    ALTER TABLE dbo.Payment ADD paid_to_bank_name VARCHAR(100) NULL;
+
+IF COL_LENGTH('dbo.Payment', 'paid_to_account_holder') IS NULL
+    ALTER TABLE dbo.Payment ADD paid_to_account_holder VARCHAR(150) NULL;
+
+IF COL_LENGTH('dbo.Payment', 'paid_to_account_number') IS NULL
+    ALTER TABLE dbo.Payment ADD paid_to_account_number VARCHAR(50) NULL;
+GO
+
+/* =========================================================
+   4. PAYMENT FOREIGN KEYS
+   ========================================================= */
+
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = 'FK_Payment_SubmittedByUser')
+    ALTER TABLE dbo.Payment
+    ADD CONSTRAINT FK_Payment_SubmittedByUser
+    FOREIGN KEY (submitted_by_user_id) REFERENCES dbo.Users(user_id);
+
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = 'FK_Payment_ReviewedByTutor')
+    ALTER TABLE dbo.Payment
+    ADD CONSTRAINT FK_Payment_ReviewedByTutor
+    FOREIGN KEY (reviewed_by_tutor_id) REFERENCES dbo.Tutor(tutor_id);
+
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = 'FK_Payment_TutorPaymentAccount')
+    ALTER TABLE dbo.Payment
+    ADD CONSTRAINT FK_Payment_TutorPaymentAccount
+    FOREIGN KEY (account_id) REFERENCES dbo.Tutor_Payment_Account(account_id);
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_Payment_PaymentStatus')
+BEGIN
+    ALTER TABLE dbo.Payment
+    ADD CONSTRAINT CK_Payment_PaymentStatus
+    CHECK (payment_status IN ('Pending', 'Accepted', 'Rejected'));
+END;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Payment_Fee_Status')
+    CREATE INDEX IX_Payment_Fee_Status
+    ON dbo.Payment(fee_id, payment_status);
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Payment_Reviewer_Status')
+    CREATE INDEX IX_Payment_Reviewer_Status
+    ON dbo.Payment(reviewed_by_tutor_id, payment_status);
+GO
+
+
+/*
+    House of Tutor: transactional Leave Course support.
+
+    Apply to the existing HouseofTutor database before deploying the API.
+    This adds one idempotency/audit row per Request_Group and extends the
+    Request_Course_Plan status constraint to allow the terminal value 'Left'.
+    It does not create Payment rows: the amount is recorded in the existing
+    Student_Course_Fee table as the total amount due.
+*/
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF OBJECT_ID(N'dbo.Course_Leave_Settlement', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Course_Leave_Settlement
+    (
+        settlement_id INT IDENTITY(1,1) NOT NULL,
+        request_group_id INT NOT NULL,
+        fee_id INT NOT NULL,
+        student_id INT NOT NULL,
+        tutor_id INT NOT NULL,
+        course_id INT NOT NULL,
+        initiated_by_user_id INT NOT NULL,
+        initiated_by_role VARCHAR(20) NOT NULL,
+        completed_class_count INT NOT NULL,
+        completed_hours DECIMAL(10,2) NOT NULL,
+        hourly_rate DECIMAL(10,2) NOT NULL,
+        payable_amount DECIMAL(10,2) NOT NULL,
+        created_date DATETIME2(0) NOT NULL,
+
+        CONSTRAINT PK_Course_Leave_Settlement
+            PRIMARY KEY CLUSTERED (settlement_id),
+        CONSTRAINT UX_CourseLeave_RequestGroup
+            UNIQUE (request_group_id),
+        CONSTRAINT CK_CourseLeave_Role
+            CHECK (initiated_by_role IN ('Student', 'Tutor')),
+        CONSTRAINT CK_CourseLeave_NonNegative
+            CHECK (completed_class_count >= 0
+                AND completed_hours >= 0
+                AND hourly_rate >= 0
+                AND payable_amount >= 0),
+        CONSTRAINT FK_CourseLeave_RequestGroup
+            FOREIGN KEY (request_group_id)
+            REFERENCES dbo.Request_Group(request_group_id),
+        CONSTRAINT FK_CourseLeave_Fee
+            FOREIGN KEY (fee_id)
+            REFERENCES dbo.Student_Course_Fee(fee_id),
+        CONSTRAINT FK_CourseLeave_Course
+            FOREIGN KEY (course_id)
+            REFERENCES dbo.Course(course_id),
+        CONSTRAINT FK_CourseLeave_Student
+            FOREIGN KEY (student_id)
+            REFERENCES dbo.Student(student_id),
+        CONSTRAINT FK_CourseLeave_Tutor
+            FOREIGN KEY (tutor_id)
+            REFERENCES dbo.Tutor(tutor_id),
+        CONSTRAINT FK_CourseLeave_User
+            FOREIGN KEY (initiated_by_user_id)
+            REFERENCES dbo.Users(user_id)
+    );
+END;
+
+/* Existing script uses an unnamed CHECK. Discover/drop the current course
+   plan status check safely, then install a named constraint including Left. */
+DECLARE @dropStatusChecks NVARCHAR(MAX) = N'';
+SELECT @dropStatusChecks = @dropStatusChecks
+    + N'ALTER TABLE dbo.Request_Course_Plan DROP CONSTRAINT '
+    + QUOTENAME(cc.name) + N';'
+FROM sys.check_constraints AS cc
+WHERE cc.parent_object_id = OBJECT_ID(N'dbo.Request_Course_Plan')
+  AND cc.definition LIKE N'%Pending%'
+  AND cc.definition LIKE N'%Completed%';
+
+IF LEN(@dropStatusChecks) > 0
+    EXEC sys.sp_executesql @dropStatusChecks;
+
+IF NOT EXISTS
+(
+    SELECT 1
+    FROM sys.check_constraints
+    WHERE parent_object_id = OBJECT_ID(N'dbo.Request_Course_Plan')
+      AND name = N'CK_Request_Course_Plan_Status'
+)
+BEGIN
+    ALTER TABLE dbo.Request_Course_Plan
+        ADD CONSTRAINT CK_Request_Course_Plan_Status
+        CHECK ([status] IN ('Pending', 'Approved', 'Rejected', 'Active', 'Completed', 'Left'));
+END;
+
+COMMIT TRANSACTION;
+
+
+---------------------------------------------------------------------
+/*
+  House of Tutor Complaint Management schema.
+  Apply to the existing HouseofTutor database after backing it up.
+  Existing Users, Request and Course rows are referenced; no duplicate user/course data is stored.
+*/
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF OBJECT_ID(N'dbo.Complaint', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Complaint
+    (
+        complaint_id INT IDENTITY(1,1) NOT NULL,
+        complainant_user_id INT NOT NULL,
+        accused_user_id INT NOT NULL,
+        related_request_id INT NULL,
+        complaint_reason VARCHAR(80) NOT NULL,
+        other_reason NVARCHAR(200) NULL,
+        complaint_description NVARCHAR(4000) NOT NULL,
+        status VARCHAR(20) NOT NULL CONSTRAINT DF_Complaint_Status DEFAULT ('Pending'),
+        admin_response NVARCHAR(4000) NULL,
+        reviewed_by_user_id INT NULL,
+        created_at DATETIME2(0) NOT NULL CONSTRAINT DF_Complaint_CreatedAt DEFAULT (SYSUTCDATETIME()),
+        updated_at DATETIME2(0) NOT NULL CONSTRAINT DF_Complaint_UpdatedAt DEFAULT (SYSUTCDATETIME()),
+        resolved_at DATETIME2(0) NULL,
+
+        CONSTRAINT PK_Complaint PRIMARY KEY CLUSTERED (complaint_id),
+        CONSTRAINT CK_Complaint_Status CHECK (status IN ('Pending','UnderReview','Resolved','Rejected')),
+        CONSTRAINT CK_Complaint_NoSelfComplaint CHECK (complainant_user_id <> accused_user_id),
+        CONSTRAINT CK_Complaint_Reason CHECK (complaint_reason IN
+        (
+            'Misbehavior / Misconduct',
+            'Unprofessional Behavior',
+            'Payment Issues',
+            'Attendance Issues',
+            'Harassment / Inappropriate Behavior',
+            'Violation of Terms and Conditions',
+            'Communication Issues',
+            'Other'
+        )),
+        CONSTRAINT CK_Complaint_OtherReason CHECK
+        (
+            (complaint_reason <> 'Other' AND other_reason IS NULL)
+            OR (complaint_reason = 'Other' AND other_reason IS NOT NULL AND LEN(LTRIM(RTRIM(other_reason))) > 0)
+        ),
+        CONSTRAINT FK_Complaint_Complainant FOREIGN KEY (complainant_user_id)
+            REFERENCES dbo.Users(user_id),
+        CONSTRAINT FK_Complaint_Accused FOREIGN KEY (accused_user_id)
+            REFERENCES dbo.Users(user_id),
+        CONSTRAINT FK_Complaint_Reviewer FOREIGN KEY (reviewed_by_user_id)
+            REFERENCES dbo.Users(user_id),
+        CONSTRAINT FK_Complaint_Request FOREIGN KEY (related_request_id)
+            REFERENCES dbo.Request(request_id)
+    );
+
+    CREATE INDEX IX_Complaint_Complainant_CreatedAt
+        ON dbo.Complaint(complainant_user_id, created_at DESC);
+    CREATE INDEX IX_Complaint_Status_CreatedAt
+        ON dbo.Complaint(status, created_at DESC);
+    CREATE INDEX IX_Complaint_Accused_CreatedAt
+        ON dbo.Complaint(accused_user_id, created_at DESC);
+    CREATE INDEX IX_Complaint_RelatedRequestId
+        ON dbo.Complaint(related_request_id);
+    CREATE INDEX IX_Complaint_DuplicateCheck
+        ON dbo.Complaint(complainant_user_id, accused_user_id, related_request_id, created_at DESC);
+END;
+
+IF OBJECT_ID(N'dbo.Complaint_Status_History', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Complaint_Status_History
+    (
+        complaint_status_history_id INT IDENTITY(1,1) NOT NULL,
+        complaint_id INT NOT NULL,
+        previous_status VARCHAR(20) NULL,
+        new_status VARCHAR(20) NOT NULL,
+        admin_response NVARCHAR(4000) NULL,
+        changed_by_user_id INT NOT NULL,
+        changed_by_role VARCHAR(20) NOT NULL,
+        created_at DATETIME2(0) NOT NULL CONSTRAINT DF_ComplaintHistory_CreatedAt DEFAULT (SYSUTCDATETIME()),
+
+        CONSTRAINT PK_Complaint_Status_History PRIMARY KEY CLUSTERED (complaint_status_history_id),
+        CONSTRAINT CK_ComplaintHistory_NewStatus CHECK (new_status IN ('Pending','UnderReview','Resolved','Rejected')),
+        CONSTRAINT CK_ComplaintHistory_PreviousStatus CHECK (previous_status IS NULL OR previous_status IN ('Pending','UnderReview','Resolved','Rejected')),
+        CONSTRAINT CK_ComplaintHistory_ActorRole CHECK (changed_by_role IN ('Student','Tutor','Admin')),
+        CONSTRAINT FK_ComplaintHistory_Complaint FOREIGN KEY (complaint_id)
+            REFERENCES dbo.Complaint(complaint_id),
+        CONSTRAINT FK_ComplaintHistory_User FOREIGN KEY (changed_by_user_id)
+            REFERENCES dbo.Users(user_id)
+    );
+
+    CREATE INDEX IX_Complaint_Status_History_Complaint_CreatedAt
+        ON dbo.Complaint_Status_History(complaint_id, created_at);
+    CREATE INDEX IX_Complaint_Status_History_changed_by_user_id
+        ON dbo.Complaint_Status_History(changed_by_user_id);
+END;
+
+IF NOT EXISTS
+(
+    SELECT 1 FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'dbo.Complaint')
+      AND name = N'IX_Complaint_reviewed_by_user_id'
+)
+    CREATE INDEX IX_Complaint_reviewed_by_user_id
+        ON dbo.Complaint(reviewed_by_user_id);
+
+COMMIT TRANSACTION;

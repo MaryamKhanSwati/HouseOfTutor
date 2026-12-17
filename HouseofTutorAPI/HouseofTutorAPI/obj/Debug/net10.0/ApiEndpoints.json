@@ -729,7 +729,7 @@
   },
   {
     "ContainingType": "HouseofTutorAPI.Controllers.ParentController",
-    "Method": "ChildClasses",
+    "Method": "ChildClassesByCourse",
     "RelativePath": "api/Parent/child-classes/{studentId}/{courseId}",
     "HttpMethod": "GET",
     "IsController": true,
@@ -824,12 +824,44 @@
   },
   {
     "ContainingType": "HouseofTutorAPI.Controllers.ParentController",
+    "Method": "DeleteParentPayment",
+    "RelativePath": "api/Parent/delete-payment/{paymentId}",
+    "HttpMethod": "DELETE",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "paymentId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.ParentController",
     "Method": "GetMyChildren",
     "RelativePath": "api/Parent/my-children",
     "HttpMethod": "GET",
     "IsController": true,
     "Order": 0,
     "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.ParentController",
+    "Method": "GetPaymentDetails",
+    "RelativePath": "api/Parent/payment-details/{feeId}",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "feeId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
     "ReturnTypes": []
   },
   {
@@ -844,6 +876,84 @@
         "Name": "model",
         "Type": "HouseofTutorAPI.Controllers.PaymentRequestDto",
         "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.ParentController",
+    "Method": "GetStudentFees",
+    "RelativePath": "api/Parent/student-fees/{studentId}",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "studentId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.ParentController",
+    "Method": "SubmitPayment",
+    "RelativePath": "api/Parent/submit-payment",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "FeeId",
+        "Type": "System.Int32",
+        "IsRequired": false
+      },
+      {
+        "Name": "Amount",
+        "Type": "System.Decimal",
+        "IsRequired": false
+      },
+      {
+        "Name": "TransactionReference",
+        "Type": "System.String",
+        "IsRequired": false
+      },
+      {
+        "Name": "ProofFile",
+        "Type": "Microsoft.AspNetCore.Http.IFormFile",
+        "IsRequired": false
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.ParentController",
+    "Method": "UpdateParentPayment",
+    "RelativePath": "api/Parent/update-payment/{paymentId}",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "paymentId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "Amount",
+        "Type": "System.Decimal",
+        "IsRequired": false
+      },
+      {
+        "Name": "TransactionReference",
+        "Type": "System.String",
+        "IsRequired": false
+      },
+      {
+        "Name": "PaymentProof",
+        "Type": "Microsoft.AspNetCore.Http.IFormFile",
+        "IsRequired": false
       }
     ],
     "ReturnTypes": []
@@ -1063,7 +1173,7 @@
     "Parameters": [
       {
         "Name": "dto",
-        "Type": "HouseofTutorAPI.Controllers.RescheduleRequestDto",
+        "Type": "HouseofTutorAPI.Controllers.TutorController\u002BRescheduleRequestDto",
         "IsRequired": true
       }
     ],
@@ -1095,7 +1205,7 @@
     "Parameters": [
       {
         "Name": "dto",
-        "Type": "HouseofTutorAPI.Controllers.RescheduleRequestDto",
+        "Type": "HouseofTutorAPI.Controllers.TutorController\u002BRescheduleRequestDto",
         "IsRequired": true
       }
     ],
@@ -1127,6 +1237,22 @@
     "Parameters": [
       {
         "Name": "contentId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.StudentController",
+    "Method": "DeleteStudentPayment",
+    "RelativePath": "api/Student/delete-payment/{paymentId}",
+    "HttpMethod": "DELETE",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "paymentId",
         "Type": "System.Int32",
         "IsRequired": true
       }
@@ -1351,6 +1477,22 @@
   },
   {
     "ContainingType": "HouseofTutorAPI.Controllers.StudentController",
+    "Method": "GetPaymentDetails",
+    "RelativePath": "api/Student/payment-details/{feeId}",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "feeId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.StudentController",
     "Method": "GetPreRescheduleRequests",
     "RelativePath": "api/Student/pre-reschedule-requests",
     "HttpMethod": "GET",
@@ -1529,16 +1671,31 @@
   },
   {
     "ContainingType": "HouseofTutorAPI.Controllers.StudentController",
-    "Method": "SendStudentPayment",
+    "Method": "StudentSendPayment",
     "RelativePath": "api/Student/student-send-payment",
     "HttpMethod": "POST",
     "IsController": true,
     "Order": 0,
     "Parameters": [
       {
-        "Name": "model",
-        "Type": "HouseofTutorAPI.Controllers.PaymentRequestDto",
-        "IsRequired": true
+        "Name": "FeeId",
+        "Type": "System.Int32",
+        "IsRequired": false
+      },
+      {
+        "Name": "Amount",
+        "Type": "System.Decimal",
+        "IsRequired": false
+      },
+      {
+        "Name": "TransactionReference",
+        "Type": "System.String",
+        "IsRequired": false
+      },
+      {
+        "Name": "ProofFile",
+        "Type": "Microsoft.AspNetCore.Http.IFormFile",
+        "IsRequired": false
       }
     ],
     "ReturnTypes": []
@@ -1578,6 +1735,37 @@
       },
       {
         "Name": "file",
+        "Type": "Microsoft.AspNetCore.Http.IFormFile",
+        "IsRequired": false
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.StudentController",
+    "Method": "UpdateStudentPayment",
+    "RelativePath": "api/Student/update-payment/{paymentId}",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "paymentId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "Amount",
+        "Type": "System.Decimal",
+        "IsRequired": false
+      },
+      {
+        "Name": "TransactionReference",
+        "Type": "System.String",
+        "IsRequired": false
+      },
+      {
+        "Name": "PaymentProof",
         "Type": "Microsoft.AspNetCore.Http.IFormFile",
         "IsRequired": false
       }
@@ -1652,7 +1840,7 @@
     "Parameters": [
       {
         "Name": "Courses",
-        "Type": "System.Collections.Generic.List\u00601[[HouseofTutorAPI.Controllers.TutorCourseItemDto, HouseofTutorAPI, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+        "Type": "System.Collections.Generic.List\u00601[[HouseofTutorAPI.Controllers.TutorController\u002BTutorCourseItemDto, HouseofTutorAPI, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
         "IsRequired": false
       }
     ],
@@ -1751,7 +1939,7 @@
     "Parameters": [
       {
         "Name": "request",
-        "Type": "HouseofTutorAPI.Controllers.CompleteCourseRequest",
+        "Type": "HouseofTutorAPI.Controllers.TutorController\u002BCompleteCourseRequest",
         "IsRequired": true
       }
     ],
@@ -1783,7 +1971,7 @@
     "Parameters": [
       {
         "Name": "dto",
-        "Type": "HouseofTutorAPI.Controllers.RescheduleRequestDto",
+        "Type": "HouseofTutorAPI.Controllers.TutorController\u002BRescheduleRequestDto",
         "IsRequired": true
       }
     ],
@@ -1799,10 +1987,20 @@
     "Parameters": [
       {
         "Name": "dto",
-        "Type": "HouseofTutorAPI.Controllers.RescheduleRequestDto",
+        "Type": "HouseofTutorAPI.Controllers.TutorController\u002BRescheduleRequestDto",
         "IsRequired": true
       }
     ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorController",
+    "Method": "DeletePaymentAccount",
+    "RelativePath": "api/Tutor/delete-payment-account",
+    "HttpMethod": "DELETE",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
     "ReturnTypes": []
   },
   {
@@ -1815,7 +2013,7 @@
     "Parameters": [
       {
         "Name": "dto",
-        "Type": "HouseofTutorAPI.Controllers.EditTutorProfileDTO",
+        "Type": "HouseofTutorAPI.Controllers.TutorController\u002BEditTutorProfileDTO",
         "IsRequired": true
       }
     ],
@@ -1841,7 +2039,7 @@
     "Parameters": [
       {
         "Name": "request",
-        "Type": "HouseofTutorAPI.Controllers.TutorFeedbackRequest",
+        "Type": "HouseofTutorAPI.Controllers.TutorController\u002BTutorFeedbackRequest",
         "IsRequired": true
       }
     ],
@@ -1873,7 +2071,7 @@
     "Parameters": [
       {
         "Name": "dto",
-        "Type": "HouseofTutorAPI.Controllers.ManualScheduleDto",
+        "Type": "HouseofTutorAPI.Controllers.TutorController\u002BManualScheduleDto",
         "IsRequired": true
       }
     ],
@@ -1889,7 +2087,7 @@
     "Parameters": [
       {
         "Name": "request",
-        "Type": "HouseofTutorAPI.Controllers.MarkCourseDoneRequest",
+        "Type": "HouseofTutorAPI.Controllers.TutorController\u002BMarkCourseDoneRequest",
         "IsRequired": true
       }
     ],
@@ -1919,6 +2117,16 @@
     "ContainingType": "HouseofTutorAPI.Controllers.TutorController",
     "Method": "GetTutorDashboard",
     "RelativePath": "api/Tutor/my-dashboard",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorController",
+    "Method": "GetMyPaymentAccount",
+    "RelativePath": "api/Tutor/my-payment-account",
     "HttpMethod": "GET",
     "IsController": true,
     "Order": 0,
@@ -1995,10 +2203,20 @@
     "Parameters": [
       {
         "Name": "model",
-        "Type": "HouseofTutorAPI.Controllers.PaymentStatusModel",
+        "Type": "HouseofTutorAPI.Controllers.TutorController\u002BPaymentStatusModel",
         "IsRequired": true
       }
     ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorController",
+    "Method": "GetPaymentSubmissions",
+    "RelativePath": "api/Tutor/payment-submissions",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
     "ReturnTypes": []
   },
   {
@@ -2053,7 +2271,39 @@
     "Parameters": [
       {
         "Name": "dto",
-        "Type": "HouseofTutorAPI.Controllers.RescheduleRequestIdDto",
+        "Type": "HouseofTutorAPI.Controllers.TutorController\u002BRescheduleRequestIdDto",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorController",
+    "Method": "ReviewPayment",
+    "RelativePath": "api/Tutor/review-payment",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "model",
+        "Type": "HouseofTutorAPI.Controllers.TutorController\u002BReviewPaymentDTO",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorController",
+    "Method": "SavePaymentAccount",
+    "RelativePath": "api/Tutor/save-payment-account",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "model",
+        "Type": "HouseofTutorAPI.Controllers.TutorController\u002BSaveTutorPaymentAccountDTO",
         "IsRequired": true
       }
     ],
@@ -2069,7 +2319,7 @@
     "Parameters": [
       {
         "Name": "dto",
-        "Type": "HouseofTutorAPI.Controllers.SaveScheduleDto",
+        "Type": "HouseofTutorAPI.Controllers.TutorController\u002BSaveScheduleDto",
         "IsRequired": true
       }
     ],
@@ -2127,6 +2377,22 @@
       {
         "Name": "courseId",
         "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorController",
+    "Method": "UpdatePaymentAccount",
+    "RelativePath": "api/Tutor/update-payment-account",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.TutorController\u002BUpdatePaymentAccountDTO",
         "IsRequired": true
       }
     ],

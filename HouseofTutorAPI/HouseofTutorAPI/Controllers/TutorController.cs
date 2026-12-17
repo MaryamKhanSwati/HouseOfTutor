@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using System.Threading.Channels;
 using static System.Runtime.InteropServices.JavaScript.JSType;
@@ -5880,236 +5881,667 @@ namespace HouseofTutorAPI.Controllers
             return true;
         }
 
+        [Authorize]
+        [HttpPost("save-payment-account")]
+        public async Task<IActionResult> SavePaymentAccount([FromBody] SaveTutorPaymentAccountDTO model)
+        {
+            if (model == null ||
+                string.IsNullOrWhiteSpace(model.BankName) ||
+                string.IsNullOrWhiteSpace(model.AccountHolderName) ||
+                string.IsNullOrWhiteSpace(model.AccountNumber))
+            {
+                return BadRequest(new { message = "All bank account fields are required." });
+            }
+
+            string accountType = model.AccountType.Trim();
+
+            if (accountType != "Bank" && accountType != "MobileWallet")
+                return BadRequest(new { message = "Account type must be Bank or MobileWallet." });
+
+            if (!int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out int userId))
+                return Unauthorized(new { message = "Invalid login." });
+
+            var tutor = await db.Tutors.FirstOrDefaultAsync(t => t.UserId == userId);
+
+            if (tutor == null)
+                return NotFound(new { message = "Tutor profile not found." });
+
+            var account = await db.TutorPaymentAccounts
+                .FirstOrDefaultAsync(a => a.TutorId == tutor.TutorId && a.IsActive);
+
+            if (account == null)
+            {
+                account = new TutorPaymentAccount
+                {
+                    TutorId = tutor.TutorId,
+                    CreatedAt = DateTime.UtcNow,
+                    IsActive = true
+                };
+
+                db.TutorPaymentAccounts.Add(account);
+            }
+
+            account.BankName = model.BankName.Trim();
+            account.AccountHolderName = model.AccountHolderName.Trim();
+            account.AccountNumber = model.AccountNumber.Trim();
+            account.AccountType = accountType;
+            account.UpdatedAt = DateTime.UtcNow;
+            account.IsActive = true;
+
+            await db.SaveChangesAsync();
+
+            return Ok(new
+            {
+                message = "Payment account saved successfully.",
+                accountId = account.AccountId,
+                bankName = account.BankName,
+                accountHolderName = account.AccountHolderName,
+                accountNumber = account.AccountNumber,
+                accountType = account.AccountType,
+                isActive = account.IsActive
+            });
+        }
+
+
+        [Authorize]
+        [HttpGet("my-payment-account")]
+        public async Task<IActionResult> GetMyPaymentAccount()
+        {
+            if (!int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out int userId))
+                return Unauthorized(new { message = "Invalid login." });
+
+            var tutor = await db.Tutors.FirstOrDefaultAsync(t => t.UserId == userId);
+
+            if (tutor == null)
+                return NotFound(new { message = "Tutor profile not found." });
+
+            var account = await db.TutorPaymentAccounts
+                .Where(a => a.TutorId == tutor.TutorId && a.IsActive)
+                .Select(a => new
+                {
+                    a.AccountId,
+                    a.BankName,
+                    a.AccountHolderName,
+                    a.AccountNumber,
+                    a.AccountType,
+                    a.IsActive,
+                    a.CreatedAt,
+                    a.UpdatedAt
+                })
+                .FirstOrDefaultAsync();
+
+            if (account == null)
+                return NotFound(new { message = "You have not added a payment account yet." });
+
+            return Ok(account);
+        }
+
+
+        [Authorize]
+        [HttpGet("payment-submissions")]
+        public async Task<IActionResult> GetPaymentSubmissions()
+        {
+            if (!int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out int userId))
+                return Unauthorized(new { message = "Invalid login." });
+
+            var tutor = await db.Tutors.FirstOrDefaultAsync(t => t.UserId == userId);
+
+            if (tutor == null)
+                return NotFound(new { message = "Tutor profile not found." });
+
+            var payments = await (
+                from p in db.Payments
+                join fee in db.StudentCourseFees on p.FeeId equals fee.FeeId
+                join student in db.Students on fee.StudentId equals student.StudentId
+                join studentUser in db.Users on student.UserId equals studentUser.UserId
+                where fee.TutorId == tutor.TutorId
+                orderby p.PaymentDate descending
+                select new
+                {
+                    p.PaymentId,
+                    p.FeeId,
+                    p.Amount,
+                    p.PaymentType,
+                    p.PaymentDate,
+                    p.PaymentStatus,
+                    p.TransactionReference,
+                    p.PaymentProofPath,
+                    p.RejectionReason,
+                    p.ReviewedAt,
+                    p.PaidToBankName,
+                    p.PaidToAccountHolder,
+                    p.PaidToAccountNumber,
+                    studentId = student.StudentId,
+                    studentName = studentUser.FullName,
+                    fee.TotalFee
+                }
+            ).ToListAsync();
+
+            return Ok(new
+            {
+                totalPayments = payments.Count,
+                payments
+            });
+        }
+
+
+        [Authorize]
+        [HttpPut("review-payment")]
+        public async Task<IActionResult> ReviewPayment([FromBody] ReviewPaymentDTO model)
+        {
+            if (model == null || model.PaymentId <= 0)
+                return BadRequest(new { message = "Valid payment ID is required." });
+
+            if (!int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out int userId))
+                return Unauthorized(new { message = "Invalid login." });
+
+            string status = model.Status?.Trim() ?? "";
+
+            if (status != "Accepted" && status != "Rejected")
+                return BadRequest(new { message = "Status must be Accepted or Rejected." });
+
+            if (status == "Rejected" && string.IsNullOrWhiteSpace(model.RejectionReason))
+                return BadRequest(new { message = "A rejection reason is required." });
+
+            var tutor = await db.Tutors.FirstOrDefaultAsync(t => t.UserId == userId);
+
+            if (tutor == null)
+                return NotFound(new { message = "Tutor profile not found." });
+
+            await using var transaction = await db.Database.BeginTransactionAsync(
+                System.Data.IsolationLevel.Serializable);
+
+            try
+            {
+                var payment = await (
+                    from p in db.Payments
+                    join fee in db.StudentCourseFees on p.FeeId equals fee.FeeId
+                    where p.PaymentId == model.PaymentId
+                          && fee.TutorId == tutor.TutorId
+                    select new { Payment = p, Fee = fee }
+                ).FirstOrDefaultAsync();
+
+                if (payment == null)
+                {
+                    await transaction.RollbackAsync();
+                    return NotFound(new { message = "Payment not found for your account." });
+                }
+
+                var record = payment.Payment;
+                var feeRecord = payment.Fee;
+
+                if (record.PaymentStatus != "Pending")
+                {
+                    await transaction.RollbackAsync();
+
+                    return BadRequest(new
+                    {
+                        message = $"This payment has already been {record.PaymentStatus.ToLower()}."
+                    });
+                }
+
+                if (status == "Accepted")
+                {
+                    decimal acceptedAmount = await db.Payments
+                        .Where(p => p.FeeId == record.FeeId &&
+                                    p.PaymentStatus == "Accepted" &&
+                                    p.PaymentId != record.PaymentId)
+                        .SumAsync(p => (decimal?)p.Amount ?? 0m);
+
+                    decimal remaining = feeRecord.TotalFee - acceptedAmount;
+
+                    if ((record.Amount ?? 0m) > remaining)
+                    {
+                        await transaction.RollbackAsync();
+
+                        return BadRequest(new
+                        {
+                            message = "This payment would exceed the remaining fee.",
+                            totalFee = feeRecord.TotalFee,
+                            totalAccepted = acceptedAmount,
+                            remaining
+                        });
+                    }
+
+                    record.PaymentStatus = "Accepted";
+                    record.TutorStatus = "Received";
+                    record.RejectionReason = null;
+                }
+                else
+                {
+                    record.PaymentStatus = "Rejected";
+                    record.TutorStatus = "NotReceived";
+                    record.RejectionReason = model.RejectionReason!.Trim();
+                }
+
+                record.ReviewedByTutorId = tutor.TutorId;
+                record.ReviewedAt = DateTime.UtcNow;
+
+                await db.SaveChangesAsync();
+                await transaction.CommitAsync();
+
+                return Ok(new
+                {
+                    message = status == "Accepted"
+                        ? "Payment accepted successfully."
+                        : "Payment rejected successfully.",
+                    paymentId = record.PaymentId,
+                    status = record.PaymentStatus,
+                    rejectionReason = record.RejectionReason,
+                    reviewedAt = record.ReviewedAt
+                });
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+
+                return StatusCode(500, new
+                {
+                    message = "An error occurred while reviewing the payment.",
+                    error = ex.Message
+                });
+            }
+        }
+
+        [Authorize]
+        [HttpPut("update-payment-account")]
+        public async Task<IActionResult> UpdatePaymentAccount([FromBody] UpdatePaymentAccountDTO dto)
+        {
+            try
+            {
+                int userId = int.Parse(
+                    User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
+                var tutor = await db.Tutors
+                    .FirstOrDefaultAsync(x => x.UserId == userId);
+
+                if (tutor == null)
+                    return NotFound("Tutor not found.");
+
+                var account = await db.TutorPaymentAccounts
+                    .FirstOrDefaultAsync(x =>
+                        x.TutorId == tutor.TutorId &&
+                        x.IsActive);
+
+                if (account == null)
+                    return NotFound("Active payment account not found.");
+
+                if (dto.AccountType != "Bank" &&
+                    dto.AccountType != "MobileWallet")
+                {
+                    return BadRequest("AccountType must be Bank or MobileWallet.");
+                }
+
+                account.BankName = dto.BankName.Trim();
+                account.AccountHolderName = dto.AccountHolderName.Trim();
+                account.AccountNumber = dto.AccountNumber.Trim();
+                account.AccountType = dto.AccountType;
+                account.UpdatedAt = DateTime.UtcNow;
+
+                await db.SaveChangesAsync();
+
+                return Ok(new
+                {
+                    message = "Payment account updated successfully.",
+                    account
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    message = "Error updating payment account.",
+                    error = ex.Message
+                });
+            }
+        }
+
+
+        // =====================================================
+        // DELETE TUTOR BANK ACCOUNT (SOFT DELETE)
+        // DELETE: api/Tutor/delete-payment-account
+        // =====================================================
+
+        [Authorize]
+        [HttpDelete("delete-payment-account")]
+        public async Task<IActionResult> DeletePaymentAccount()
+        {
+            try
+            {
+                int userId = int.Parse(
+                    User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
+                var tutor = await db.Tutors
+                    .FirstOrDefaultAsync(x => x.UserId == userId);
+
+                if (tutor == null)
+                    return NotFound("Tutor not found.");
+
+                var account = await db.TutorPaymentAccounts
+                    .FirstOrDefaultAsync(x =>
+                        x.TutorId == tutor.TutorId &&
+                        x.IsActive);
+
+                if (account == null)
+                    return NotFound("Active payment account not found.");
+
+                // Soft delete: preserve historical payment records.
+                account.IsActive = false;
+                account.UpdatedAt = DateTime.UtcNow;
+
+                await db.SaveChangesAsync();
+
+                return Ok(new
+                {
+                    message = "Payment account deactivated successfully."
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    message = "Error deleting payment account.",
+                    error = ex.Message
+                });
+            }
+        }
+
+
+        //Dto stand for (Data Transfer Object)
+        public class SaveScheduleDto
+        {
+            public string? TeachType { get; set; }
+
+            public DateOnly? StartDate { get; set; }
+
+            public DateOnly? EndDate { get; set; }
+
+            public List<SlotDto> Slots { get; set; } = new();
+        }
+
+        public class SlotDto
+        {
+            public string Day { get; set; } = string.Empty;
+
+            public string Time { get; set; } = string.Empty;
+        }
+
+        //See student Request
+        public class TutorRequestDto
+        {
+            public int request_id { get; set; }
+            public string student_name { get; set; }
+            public string course_name { get; set; }
+            public string request_date { get; set; }
+            public string status { get; set; }
+        }
+
+        //Tutor today classes
+        public class TodayClassDto
+        {
+            public int request_id { get; set; }
+            public string student_name { get; set; }
+            public string course_name { get; set; }
+            public string time { get; set; }
+            public string date { get; set; }
+        }
+
+        //Tutor Add courses
+        public class TutorCourseGradeDto
+        {
+            public int CourseId { get; set; }
+            public string Grade { get; set; }   // A, B, C, D, F
+            public decimal HourlyRate { get; set; }
+            public string Institute { get; set; }
+        }
+
+        //to get all course
+        public class CourseDto
+        {
+            public int course_id { get; set; }
+            public string course_name { get; set; }
+        }
+
+        public class UpdatePaymentAccountDTO
+        {
+            [Required]
+            public string BankName { get; set; } = null!;
+
+            [Required]
+            public string AccountHolderName { get; set; } = null!;
+
+            [Required]
+            public string AccountNumber { get; set; } = null!;
+
+            [Required]
+            public string AccountType { get; set; } = "Bank";
+        }
+
+        public class UpdatePaymentDTO
+        {
+            [Required]
+            [Range(1, 100000000)]
+            public decimal Amount { get; set; }
+
+            public string? TransactionReference { get; set; }
+
+            // Optional: new proof upload
+            public IFormFile? PaymentProof { get; set; }
+        }
+        public class AddTutorCoursesDto
+        {
+            public List<TutorCourseItemDto> Courses { get; set; }
+                = new List<TutorCourseItemDto>();
+        }
+
+        public class TutorCourseItemDto
+        {
+            public int CourseId { get; set; }
+
+            public string Grade { get; set; }
+
+            public string Institute { get; set; }
+
+            public string PreviousTeacher { get; set; }
+
+            public string PreviousTeacherInstitute { get; set; }
+
+            public int? StudyYear { get; set; }
+
+            public decimal HourlyRate { get; set; }
+
+            // Required only for programming subjects.
+            public string? ProgrammingLanguage { get; set; }
+
+            // Required only when Admin enables the lab component.
+            public bool? LabCompleted { get; set; }
+
+            public IFormFile? TranscriptFile { get; set; }
+        }
+
+        public class TutorClassDto
+        {
+            public int request_id { get; set; }
+            public string student_name { get; set; }
+            public string course_name { get; set; }
+            public string day { get; set; }
+            public string time { get; set; }
+            public string date { get; set; }
+        }
+
+        //For Tutor Dashboard
+        public class TutorDashboardDto
+        {
+            public int TotalClasses { get; set; }
+            public List<TutorStudentClassDto> Students { get; set; } = new();
+        }
+
+        public class TutorStudentClassDto
+        {
+            public int StudentId { get; set; }
+            public string StudentName { get; set; } = "";
+            public int TotalClasses { get; set; }
+            public List<ClassDetailDto> Classes { get; set; } = new();
+        }
+
+        public class ClassDetailDto
+        {
+            public int RequestId { get; set; }
+            public DateOnly? ClassDate { get; set; }
+            public string? Time { get; set; }
+            public string? RequestType { get; set; }
+            public string? Status { get; set; }
+        }
+
+        // Course Mark as Done DTO
+        public class MarkCourseDoneRequest
+        {
+            public int StudentId { get; set; }
+            public int CourseId { get; set; }
+            public string? Grade { get; set; }
+        }
+
+        //Get Student studying the course from the logined tutor
+        public class TutorStudentCourseDto
+        {
+            public int StudentId { get; set; }
+
+            public string StudentName { get; set; }
+
+            public int CourseId { get; set; }
+
+            public string CourseName { get; set; }
+
+            public bool IsCompleted { get; set; }
+
+            public DateTime? CompletedDate { get; set; }
+
+            public bool FeedbackGiven { get; set; }
+        }
+
+        //Complete Course
+        public class CompleteCourseRequest
+        {
+            public int CourseId { get; set; }
+        }
+
+        //Give Feedback
+        public class TutorFeedbackRequest
+        {
+            public int StudentId { get; set; }
+
+            public int CourseId { get; set; }
+
+            public int Rating { get; set; }
+
+            public string Comment { get; set; }
+        }
+
+        public class PaymentStatusModel
+        {
+            public int PaymentId { get; set; }
+            public string Status { get; set; } // Received / NotReceived
+        }
+
+        public class RescheduleRequestDto
+        {
+            public int ParentRequestId { get; set; }
+
+            public DateTime NewClassDate { get; set; }
+
+            public string Day { get; set; }
+
+            public string Time { get; set; }
+        }
+
+        // DTO for POST /Tutor/reschedule (auto re-schedule)
+        public class RescheduleRequestIdDto
+        {
+            public int RequestId { get; set; }
+        }
+
+        // DTO for POST /Tutor/manual-schedule (manual re-schedule fallback)
+        public class ManualScheduleDto
+        {
+            public int RequestId { get; set; }
+
+            public string? Day { get; set; }
+
+            public string? Time { get; set; }
+
+            public DateTime? ClassDate { get; set; }
+
+            public string? RequestType { get; set; }
+        }
+
+        public class AvailableSlotDto
+        {
+            public string Day { get; set; }
+
+            public string Time { get; set; }
+
+            public DateTime ClassDate { get; set; }
+        }
+
+        public class EditTutorProfileDTO
+        {
+            public string FullName { get; set; }
+
+            public string Phone { get; set; }
+
+            public string Cnic { get; set; }
+
+            public int? Experience { get; set; }
+
+            public string? Qualification { get; set; }
+
+            public int? Radius { get; set; }
+        }
+
+        public class UploadTranscriptRequest
+        {
+            public IFormFile File { get; set; }
+        }
+        public class SaveTutorPaymentAccountDTO
+        {
+            [Required]
+            public string BankName { get; set; } = "";
+
+            [Required]
+            public string AccountHolderName { get; set; } = "";
+
+            [Required]
+            public string AccountNumber { get; set; } = "";
+
+            [Required]
+            public string AccountType { get; set; } = "Bank";
+        }
+
+        public class SubmitPaymentDTO
+        {
+            [Required]
+            public int FeeId { get; set; }
+
+            [Range(typeof(decimal), "0.01", "999999999")]
+            public decimal Amount { get; set; }
+
+            [Required]
+            public string TransactionReference { get; set; } = "";
+
+            public IFormFile? ProofFile { get; set; }
+        }
+
+        public class ReviewPaymentDTO
+        {
+            [Required]
+            public int PaymentId { get; set; }
+
+            // Accepted or Rejected
+            [Required]
+            public string Status { get; set; } = "";
+
+            public string? RejectionReason { get; set; }
+        }
+
     }
-
-    //Dto stand for (Data Transfer Object)
-    public class SaveScheduleDto
-    {
-        public string? TeachType { get; set; }
-
-        public DateOnly? StartDate { get; set; }
-
-        public DateOnly? EndDate { get; set; }
-
-        public List<SlotDto> Slots { get; set; } = new();
-    }
-
-    public class SlotDto
-    {
-        public string Day { get; set; } = string.Empty;
-
-        public string Time { get; set; } = string.Empty;
-    }
-
-    //See student Request
-    public class TutorRequestDto
-    {
-        public int request_id { get; set; }
-        public string student_name { get; set; }
-        public string course_name { get; set; }
-        public string request_date { get; set; }
-        public string status { get; set; }
-    }
-
-    //Tutor today classes
-    public class TodayClassDto
-    {
-        public int request_id { get; set; }
-        public string student_name { get; set; }
-        public string course_name { get; set; }
-        public string time { get; set; }
-        public string date { get; set; }
-    }
-
-    //Tutor Add courses
-    public class TutorCourseGradeDto
-    {
-        public int CourseId { get; set; }
-        public string Grade { get; set; }   // A, B, C, D, F
-        public decimal HourlyRate { get; set; }
-        public string Institute { get; set; }
-    }
-
-    //to get all course
-    public class CourseDto
-    {
-        public int course_id { get; set; }
-        public string course_name { get; set; }
-    }
-
-    public class AddTutorCoursesDto
-    {
-        public List<TutorCourseItemDto> Courses { get; set; }
-            = new List<TutorCourseItemDto>();
-    }
-
-    public class TutorCourseItemDto
-    {
-        public int CourseId { get; set; }
-
-        public string Grade { get; set; }
-
-        public string Institute { get; set; }
-
-        public string PreviousTeacher { get; set; }
-
-        public string PreviousTeacherInstitute { get; set; }
-
-        public int? StudyYear { get; set; }
-
-        public decimal HourlyRate { get; set; }
-
-        // Required only for programming subjects.
-        public string? ProgrammingLanguage { get; set; }
-
-        // Required only when Admin enables the lab component.
-        public bool? LabCompleted { get; set; }
-
-        public IFormFile? TranscriptFile { get; set; }
-    }
-
-    public class TutorClassDto
-    {
-        public int request_id { get; set; }
-        public string student_name { get; set; }
-        public string course_name { get; set; }
-        public string day { get; set; }
-        public string time { get; set; }
-        public string date { get; set; }
-    }
-
-    //For Tutor Dashboard
-    public class TutorDashboardDto
-    {
-        public int TotalClasses { get; set; }
-        public List<TutorStudentClassDto> Students { get; set; } = new();
-    }
-
-    public class TutorStudentClassDto
-    {
-        public int StudentId { get; set; }
-        public string StudentName { get; set; } = "";
-        public int TotalClasses { get; set; }
-        public List<ClassDetailDto> Classes { get; set; } = new();
-    }
-
-    public class ClassDetailDto
-    {
-        public int RequestId { get; set; }
-        public DateOnly? ClassDate { get; set; }
-        public string? Time { get; set; }
-        public string? RequestType { get; set; }
-        public string? Status { get; set; }
-    }
-
-    // Course Mark as Done DTO
-    public class MarkCourseDoneRequest
-    {
-        public int StudentId { get; set; }
-        public int CourseId { get; set; }
-        public string? Grade { get; set; }
-    }
-
-    //Get Student studying the course from the logined tutor
-    public class TutorStudentCourseDto
-    {
-        public int StudentId { get; set; }
-
-        public string StudentName { get; set; }
-
-        public int CourseId { get; set; }
-
-        public string CourseName { get; set; }
-
-        public bool IsCompleted { get; set; }
-
-        public DateTime? CompletedDate { get; set; }
-
-        public bool FeedbackGiven { get; set; }
-    }
-
-    //Complete Course
-    public class CompleteCourseRequest
-    {
-        public int CourseId { get; set; }
-    }
-
-    //Give Feedback
-    public class TutorFeedbackRequest
-    {
-        public int StudentId { get; set; }
-
-        public int CourseId { get; set; }
-
-        public int Rating { get; set; }
-
-        public string Comment { get; set; }
-    }
-
-    public class PaymentStatusModel
-    {
-        public int PaymentId { get; set; }
-        public string Status { get; set; } // Received / NotReceived
-    }
-
-    public class RescheduleRequestDto
-    {
-        public int ParentRequestId { get; set; }
-
-        public DateTime NewClassDate { get; set; }
-
-        public string Day { get; set; }
-
-        public string Time { get; set; }
-    }
-
-    // DTO for POST /Tutor/reschedule (auto re-schedule)
-    public class RescheduleRequestIdDto
-    {
-        public int RequestId { get; set; }
-    }
-
-    // DTO for POST /Tutor/manual-schedule (manual re-schedule fallback)
-    public class ManualScheduleDto
-    {
-        public int RequestId { get; set; }
-
-        public string? Day { get; set; }
-
-        public string? Time { get; set; }
-
-        public DateTime? ClassDate { get; set; }
-
-        public string? RequestType { get; set; }
-    }
-
-    public class AvailableSlotDto
-    {
-        public string Day { get; set; }
-
-        public string Time { get; set; }
-
-        public DateTime ClassDate { get; set; }
-    }
-
-    public class EditTutorProfileDTO
-    {
-        public string FullName { get; set; }
-
-        public string Phone { get; set; }
-
-        public string Cnic { get; set; }
-
-        public int? Experience { get; set; }
-
-        public string? Qualification { get; set; }
-
-        public int? Radius { get; set; }
-    }
-
-    public class UploadTranscriptRequest
-    {
-        public IFormFile File { get; set; }
-    }
-
 }
