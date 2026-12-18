@@ -7,7 +7,7 @@ public partial class Course
 {
     public int CourseId { get; set; }
 
-    public string CourseTitle { get; set; } = null!;
+    public string? CourseTitle { get; set; }
 
     public decimal? AdminSetMinHourlyRate { get; set; }
 
@@ -24,7 +24,6 @@ public partial class Course
     public bool IsProgramming { get; set; }
 
     public string? ProgrammingLanguage { get; set; }
-
     public virtual ICollection<CourseCode> CourseCodes { get; set; } = new List<CourseCode>();
 
     public virtual ICollection<Feedback> Feedbacks { get; set; } = new List<Feedback>();

@@ -153,7 +153,9 @@ public sealed class ComplaintController : ControllerBase
     /// <summary>Creates a complaint against a party with an existing or historical class relationship.</summary>
     [HttpPost]
     [Authorize(Roles = "Student,Tutor")]
-    public async Task<IActionResult> SubmitComplaint([FromBody] CreateComplaintRequest request,CancellationToken cancellationToken)
+    public async Task<IActionResult> SubmitComplaint(
+        [FromBody] CreateComplaintRequest request,
+        CancellationToken cancellationToken)
     {
         var user = await GetCurrentUserAsync(cancellationToken);
         if (user is null)
@@ -326,7 +328,9 @@ public sealed class ComplaintController : ControllerBase
 
     [HttpGet("admin")]
     [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> GetAllComplaints([FromQuery] string? status,CancellationToken cancellationToken)
+    public async Task<IActionResult> GetAllComplaints(
+        [FromQuery] string? status,
+        CancellationToken cancellationToken)
     {
         var query = BuildSummaryQuery(includePrivateDetails: true);
         if (!string.IsNullOrWhiteSpace(status))
@@ -360,7 +364,10 @@ public sealed class ComplaintController : ControllerBase
 
     [HttpPut("admin/{id:int}/review")]
     [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> ReviewComplaint(int id,[FromBody] ReviewComplaintRequest request,CancellationToken cancellationToken)
+    public async Task<IActionResult> ReviewComplaint(
+        int id,
+        [FromBody] ReviewComplaintRequest request,
+        CancellationToken cancellationToken)
     {
         var adminId = GetUserId();
         if (adminId is null)

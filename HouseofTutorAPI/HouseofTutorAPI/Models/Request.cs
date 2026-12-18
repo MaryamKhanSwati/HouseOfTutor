@@ -14,7 +14,8 @@ public partial class Request
     public int? CourseId { get; set; }
 
     public DateTime? RequestDate { get; set; }
-
+    // Original class date before rescheduling
+    public DateOnly? OriginalClassDate { get; set; }
     public string? Status { get; set; }
 
     public string? Time { get; set; }
@@ -41,13 +42,9 @@ public partial class Request
 
     public int? StudyGroupId { get; set; }
 
-    public DateOnly? OriginalClassDate { get; set; }
-
     public virtual Course? Course { get; set; }
 
     public virtual RequestGroup? RequestGroup { get; set; }
-
-    public virtual ICollection<RequestSlot> RequestSlots { get; set; } = new List<RequestSlot>();
 
     public virtual Student? Student { get; set; }
 

@@ -14,19 +14,34 @@ public partial class HouseofTutorDbContext : DbContext
         : base(options)
     {
     }
+    public virtual DbSet<AccountRestoreRequest> AccountRestoreRequests { get; set; } = null!;
+
+    public virtual DbSet<ClassReminder> ClassReminders { get; set; } = null!;
+
+    public virtual DbSet<Complaint> Complaints { get; set; }
+
+    public virtual DbSet<ComplaintStatusHistory> ComplaintStatusHistories { get; set; }
 
     public virtual DbSet<Course> Courses { get; set; }
+
     public virtual DbSet<CourseCode> CourseCodes { get; set; }
-    public virtual DbSet<TutorPaymentAccount> TutorPaymentAccounts { get; set; }
-    public virtual DbSet<ParentStudent> ParentStudents { get; set; }
-    public virtual DbSet<CoursePlanSession> CoursePlanSessions { get; set; }
+
     public virtual DbSet<CourseLeaveSettlement> CourseLeaveSettlements { get; set; }
-    public virtual DbSet<Complaint> Complaints { get; set; }
-    public virtual DbSet<ComplaintStatusHistory> ComplaintStatusHistories { get; set; }
+
+    public virtual DbSet<CoursePlanSession> CoursePlanSessions { get; set; }
+
     public virtual DbSet<Feedback> Feedbacks { get; set; }
+
     public virtual DbSet<LtRoom> LtRooms { get; set; }
+
     public virtual DbSet<LtRoomBooking> LtRoomBookings { get; set; }
+
     public virtual DbSet<LtRoomSchedule> LtRoomSchedules { get; set; }
+
+    public virtual DbSet<Notification> Notifications { get; set; }
+
+    public virtual DbSet<ParentStudent> ParentStudents { get; set; }
+
     public virtual DbSet<Payment> Payments { get; set; }
 
     public virtual DbSet<ProgrammingLanguage> ProgrammingLanguages { get; set; }
@@ -36,6 +51,8 @@ public partial class HouseofTutorDbContext : DbContext
     public virtual DbSet<RequestCoursePlan> RequestCoursePlans { get; set; }
 
     public virtual DbSet<RequestGroup> RequestGroups { get; set; }
+
+    public DbSet<RequestSlot> RequestSlots { get; set; }
 
     public virtual DbSet<Schedule> Schedules { get; set; }
 
@@ -63,18 +80,15 @@ public partial class HouseofTutorDbContext : DbContext
 
     public virtual DbSet<TutorCourseEvidence> TutorCourseEvidences { get; set; }
 
+    public virtual DbSet<TutorCourseProgrammingLanguage> TutorCourseProgrammingLanguages { get; set; }
+
     public virtual DbSet<TutorCourseRate> TutorCourseRates { get; set; }
+
+    public virtual DbSet<TutorPaymentAccount> TutorPaymentAccounts { get; set; }
 
     public virtual DbSet<TutorPreviousTeacher> TutorPreviousTeachers { get; set; }
 
-    public virtual DbSet<TutorCourseProgrammingLanguage> TutorCourseProgrammingLanguages { get; set; }
-
-    public virtual DbSet<AccountRestoreRequest> AccountRestoreRequests { get; set; } = null!;
-    public DbSet<RequestSlot> RequestSlots { get; set; }
-
     public virtual DbSet<User> Users { get; set; }
-
-    public virtual DbSet<ClassReminder> ClassReminders { get; set; } = null!;
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) { }
 

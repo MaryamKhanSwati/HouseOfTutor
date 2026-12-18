@@ -8,7 +8,6 @@ using System.ComponentModel.DataAnnotations;
 using System.IdentityModel.Tokens.Jwt;
 using System.Linq;
 using System.Security.Claims;
-using static HouseofTutorAPI.Controllers.TutorController;
 using static System.Runtime.InteropServices.JavaScript.JSType;
 
 
@@ -22,15 +21,18 @@ namespace HouseofTutorAPI.Controllers
         private readonly HouseofTutorDbContext db;
         private readonly IWebHostEnvironment _environment;
         private readonly CourseLeaveService _courseLeaveService;
+        private readonly NotificationService _notificationService;
 
         public StudentController(
             HouseofTutorDbContext _db,
             IWebHostEnvironment environment,
-            CourseLeaveService courseLeaveService)
+            CourseLeaveService courseLeaveService,
+            NotificationService notificationService)
         {
             db = _db;
             _environment = environment;
             _courseLeaveService = courseLeaveService;
+            _notificationService = notificationService;
         }
 
         //Save Schedule like Tutor(Multiple)
@@ -771,7 +773,7 @@ namespace HouseofTutorAPI.Controllers
                         where
                             tc.CourseId == courseId &&
                             t.TeachingMode == "Visiting" &&
-                            t.Status == "Approved" &&
+                            t.Status == "Approved" || t.Status == "Active" &&
                             t.Latitude != null &&
                             t.Longitude != null
 
@@ -2778,6 +2780,9 @@ namespace HouseofTutorAPI.Controllers
 
                 await transaction.CommitAsync();
 
+                foreach (var dispatched in requests.Where(r => r.Status == "Pending"))
+                    await _notificationService.TryNotifyNewTutorRequestAsync(dispatched.RequestId);
+
                 // =========================================
                 // STEP 18: RESPONSE
                 // =========================================
@@ -2957,7 +2962,9 @@ namespace HouseofTutorAPI.Controllers
         /// </summary>
         [Authorize(Roles = "Student")]
         [HttpPost("leave-course")]
-        public async Task<IActionResult> LeaveCourse([FromBody] LeaveCourseRequest? request,CancellationToken cancellationToken)
+        public async Task<IActionResult> LeaveCourse(
+            [FromBody] LeaveCourseRequest? request,
+            CancellationToken cancellationToken)
         {
             if (request is null || request.RequestGroupId <= 0)
                 return BadRequest(new { success = false, message = "request_group_id is required." });
@@ -4000,6 +4007,7 @@ namespace HouseofTutorAPI.Controllers
             oldRequest.Status = "Rescheduled";
 
             await db.SaveChangesAsync();
+            await _notificationService.TryNotifyClassRescheduledAsync(newRequest.RequestId);
 
             return Ok(new
             {
@@ -4019,6 +4027,7 @@ namespace HouseofTutorAPI.Controllers
             request.Status = "Accepted";
 
             await db.SaveChangesAsync();
+            await _notificationService.TryNotifyClassRescheduledAsync(request.RequestId);
 
             return Ok(new
             {
@@ -5593,6 +5602,8 @@ namespace HouseofTutorAPI.Controllers
             }
         }
 
+
+
         // =========================================================
         // STUDENT SEND PAYMENT
         // Only students with FeeResponsibility = ByMe
@@ -5600,595 +5611,152 @@ namespace HouseofTutorAPI.Controllers
 
         [Authorize]
         [HttpPost("student-send-payment")]
-        [Consumes("multipart/form-data")]
-        public async Task<IActionResult> StudentSendPayment([FromForm] SubmitPaymentDTO model)
+        public async Task<IActionResult> SendStudentPayment(PaymentRequestDto model)
         {
-            if (model == null || model.FeeId <= 0 || model.Amount <= 0)
-                return BadRequest(new { message = "Please provide a valid fee and amount." });
-
-            if (string.IsNullOrWhiteSpace(model.TransactionReference))
-                return BadRequest(new { message = "Transaction reference is required." });
-
-            if (!int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out int userId))
-                return Unauthorized(new { message = "Invalid login." });
-
-            var student = await db.Students.FirstOrDefaultAsync(s => s.UserId == userId);
-
-            if (student == null)
-                return NotFound(new { message = "Student profile not found." });
-
-            var fee = await db.StudentCourseFees.FirstOrDefaultAsync(f =>
-                f.FeeId == model.FeeId &&
-                f.StudentId == student.StudentId &&
-                f.FeeResponsibility == "ByMe");
-
-            if (fee == null)
-                return NotFound(new { message = "This fee is not assigned to you for payment." });
-
-            var account = await db.TutorPaymentAccounts.FirstOrDefaultAsync(a =>
-                a.TutorId == fee.TutorId && a.IsActive);
-
-            if (account == null)
-                return BadRequest(new { message = "The tutor has not added a payment account." });
-
-            if (model.ProofFile == null || model.ProofFile.Length == 0)
-                return BadRequest(new { message = "Payment proof file is required." });
-
-            if (model.ProofFile.Length > 5 * 1024 * 1024)
-                return BadRequest(new { message = "Proof file cannot exceed 5 MB." });
-
-            var allowedExtensions = new HashSet<string>(
-                StringComparer.OrdinalIgnoreCase)
-    {
-        ".jpg", ".jpeg", ".png", ".pdf"
-    };
-
-            string extension = Path.GetExtension(model.ProofFile.FileName);
-
-            if (!allowedExtensions.Contains(extension))
-                return BadRequest(new { message = "Only JPG, JPEG, PNG and PDF files are allowed." });
-
-            await using var transaction = await db.Database.BeginTransactionAsync(
-                System.Data.IsolationLevel.Serializable);
-
-            string? savedFilePath = null;
-
             try
             {
-                // Count Accepted and Pending payments as reserved amounts.
-                decimal reservedAmount = await db.Payments
-                    .Where(p => p.FeeId == fee.FeeId &&
-                        (p.PaymentStatus == "Accepted" || p.PaymentStatus == "Pending"))
-                    .SumAsync(p => (decimal?)p.Amount ?? 0m);
+                // =====================================================
+                // 1. GET LOGGED-IN USER ID FROM JWT
+                // =====================================================
 
-                decimal remaining = fee.TotalFee - reservedAmount;
+                var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+                if (string.IsNullOrEmpty(userIdClaim))
+                {
+                    return Unauthorized("User ID not found.");
+                }
+
+                int userId = int.Parse(userIdClaim);
+
+
+                // =====================================================
+                // 2. GET LOGGED-IN STUDENT
+                // Only FeeResponsibility = ByMe
+                // =====================================================
+
+                var student = db.Students
+                    .FirstOrDefault(s =>
+                        s.UserId == userId &&
+                        s.FeeResponsibility == "ByMe");
+
+                if (student == null)
+                {
+                    return Unauthorized(
+                        "Student not found or Fee Responsibility is not ByMe."
+                    );
+                }
+
+
+                // =====================================================
+                // 3. GET STUDENT'S FEE
+                // IMPORTANT:
+                // Fee must belong to logged-in student
+                // =====================================================
+
+                var fee = db.StudentCourseFees
+                    .FirstOrDefault(x =>
+                        x.FeeId == model.FeeId &&
+                        x.StudentId == student.StudentId);
+
+                if (fee == null)
+                {
+                    return NotFound("Fee not found for this student.");
+                }
+
+
+                // =====================================================
+                // 4. GET ALREADY RECEIVED PAYMENT
+                // =====================================================
+
+                var received = db.Payments
+                    .Where(x =>
+                        x.FeeId == model.FeeId &&
+                        x.TutorStatus == "Received")
+                    .Sum(x => (decimal?)x.Amount) ?? 0;
+
+
+                // =====================================================
+                // 5. CALCULATE REMAINING
+                // =====================================================
+
+                var remaining = fee.TotalFee - received;
+
+
+                // =====================================================
+                // 6. CHECK PAYMENT AMOUNT
+                // =====================================================
+
+                if (model.Amount <= 0)
+                {
+                    return BadRequest("Invalid Amount.");
+                }
 
                 if (model.Amount > remaining)
                 {
-                    await transaction.RollbackAsync();
-
-                    return BadRequest(new
-                    {
-                        message = "Payment amount exceeds the remaining available fee.",
-                        totalFee = fee.TotalFee,
-                        alreadyAcceptedAndPending = reservedAmount,
-                        remainingFee = Math.Max(0, remaining)
-                    });
+                    return BadRequest(
+                        "Amount exceeds remaining balance."
+                    );
                 }
 
-                string webRoot = _environment.WebRootPath;
 
-                if (string.IsNullOrWhiteSpace(webRoot))
-                    webRoot = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
-
-                string folder = Path.Combine(webRoot, "uploads", "payment-proofs");
-                Directory.CreateDirectory(folder);
-
-                string fileName = $"{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
-                string fullPath = Path.Combine(folder, fileName);
-
-                await using (var stream = new FileStream(
-                    fullPath, FileMode.Create, FileAccess.Write, FileShare.None))
-                {
-                    await model.ProofFile.CopyToAsync(stream);
-                }
-
-                savedFilePath = $"/uploads/payment-proofs/{fileName}";
+                // =====================================================
+                // 7. CREATE PAYMENT
+                // =====================================================
 
                 var payment = new Payment
                 {
-                    FeeId = fee.FeeId,
+                    FeeId = model.FeeId,
+
                     Amount = model.Amount,
-                    PaymentType = model.Amount >= remaining ? "Full" : "Partial",
+
+                    PaymentType = model.Amount == remaining
+                        ? "Full"
+                        : "Partial",
+
                     PaymentDate = DateTime.Now,
+
+                    // Student sends payment
                     ParentStatus = "Sent",
-                    TutorStatus = "Pending",
 
-                    SubmittedByUserId = userId,
-                    TransactionReference = model.TransactionReference.Trim(),
-                    PaymentProofPath = savedFilePath,
-                    PaymentStatus = "Pending",
-
-                    AccountId = account.AccountId,
-                    PaidToBankName = account.BankName,
-                    PaidToAccountHolder = account.AccountHolderName,
-                    PaidToAccountNumber = account.AccountNumber
+                    // Tutor has not received it yet
+                    TutorStatus = "Pending"
                 };
 
+
+                // =====================================================
+                // 8. SAVE PAYMENT
+                // =====================================================
+
                 db.Payments.Add(payment);
+
                 await db.SaveChangesAsync();
-                await transaction.CommitAsync();
+                await _notificationService.TryNotifyPaymentRecordedAsync(payment.PaymentId);
+
+
+                // =====================================================
+                // 9. SUCCESS RESPONSE
+                // =====================================================
 
                 return Ok(new
                 {
-                    message = "Payment submitted successfully. Waiting for tutor approval.",
-                    paymentId = payment.PaymentId,
-                    feeId = payment.FeeId,
-                    amount = payment.Amount,
-                    paymentStatus = payment.PaymentStatus,
-                    transactionReference = payment.TransactionReference,
-                    paymentProofPath = payment.PaymentProofPath,
-                    remainingFeeAfterSubmission = Math.Max(0, remaining - model.Amount)
-                });
-            }
-            catch (Exception ex)
-            {
-                await transaction.RollbackAsync();
+                    Message = "Payment Sent Successfully.",
 
-                if (savedFilePath != null)
-                {
-                    string fullPath = Path.Combine(
-                        _environment.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot"),
-                        savedFilePath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+                    FeeId = model.FeeId,
 
-                    if (System.IO.File.Exists(fullPath))
-                        System.IO.File.Delete(fullPath);
-                }
+                    Amount = model.Amount,
 
-                return StatusCode(500, new
-                {
-                    message = "An error occurred while submitting payment.",
-                    error = ex.Message
-                });
-            }
-        }
-
-
-        [Authorize]
-        [HttpGet("payment-details/{feeId}")]
-        public async Task<IActionResult> GetPaymentDetails(int feeId)
-        {
-            if (!int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out int userId))
-                return Unauthorized(new { message = "Invalid login." });
-
-            var student = await db.Students.FirstOrDefaultAsync(s => s.UserId == userId);
-
-            if (student == null)
-                return NotFound(new { message = "Student profile not found." });
-
-            var fee = await db.StudentCourseFees
-                .FirstOrDefaultAsync(f =>
-                    f.FeeId == feeId &&
-                    f.StudentId == student.StudentId &&
-                    f.FeeResponsibility == "ByMe");
-
-            if (fee == null)
-                return NotFound(new { message = "Your payable fee was not found." });
-
-            var account = await db.TutorPaymentAccounts
-                .Where(a => a.TutorId == fee.TutorId && a.IsActive)
-                .Select(a => new
-                {
-                    a.AccountId,
-                    a.BankName,
-                    a.AccountHolderName,
-                    a.AccountNumber,
-                    a.AccountType
-                })
-                .FirstOrDefaultAsync();
-
-            if (account == null)
-                return NotFound(new { message = "The tutor has not added a payment account." });
-
-            decimal accepted = await db.Payments
-                .Where(p => p.FeeId == feeId && p.PaymentStatus == "Accepted")
-                .SumAsync(p => (decimal?)p.Amount ?? 0m);
-
-            decimal pending = await db.Payments
-                .Where(p => p.FeeId == feeId && p.PaymentStatus == "Pending")
-                .SumAsync(p => (decimal?)p.Amount ?? 0m);
-
-            return Ok(new
-            {
-                feeId = fee.FeeId,
-                totalFee = fee.TotalFee,
-                totalAccepted = accepted,
-                totalPending = pending,
-                remainingFee = Math.Max(0, fee.TotalFee - accepted - pending),
-                tutorAccount = account
-            });
-        }
-
-        private async Task<string?> SavePaymentProof(IFormFile? file)
-        {
-            if (file == null || file.Length == 0)
-                return null;
-
-            if (file.Length > 5 * 1024 * 1024)
-                throw new Exception("Payment proof must be 5 MB or smaller.");
-
-            string extension = Path.GetExtension(file.FileName).ToLowerInvariant();
-
-            string[] allowedExtensions =
-            {
-        ".pdf", ".jpg", ".jpeg", ".png"
-    };
-
-            if (!allowedExtensions.Contains(extension))
-                throw new Exception("Only PDF, JPG, JPEG and PNG files are allowed.");
-
-            string folder = Path.Combine(
-                _environment.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot"),
-                "uploads",
-                "payment-proofs");
-
-            Directory.CreateDirectory(folder);
-
-            string fileName = $"{Guid.NewGuid()}{extension}";
-            string fullPath = Path.Combine(folder, fileName);
-
-            await using (var stream = new FileStream(fullPath, FileMode.Create))
-            {
-                await file.CopyToAsync(stream);
-            }
-
-            return $"/uploads/payment-proofs/{fileName}";
-        }
-
-        private void DeletePaymentProofFile(string? relativePath)
-        {
-            if (string.IsNullOrWhiteSpace(relativePath))
-                return;
-
-            string fileName = Path.GetFileName(relativePath);
-
-            string folder = Path.Combine(
-                _environment.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot"),
-                "uploads",
-                "payment-proofs");
-
-            string fullPath = Path.Combine(folder, fileName);
-
-            if (System.IO.File.Exists(fullPath))
-                System.IO.File.Delete(fullPath);
-        }
-        // =====================================================
-        // UPDATE STUDENT PAYMENT
-        // PUT: api/Student/update-payment/{paymentId}
-        // Content-Type: multipart/form-data
-        // =====================================================
-
-        [Authorize]
-        [HttpPut("update-payment/{paymentId}")]
-        [Consumes("multipart/form-data")]
-        public async Task<IActionResult> UpdateStudentPayment(int paymentId,[FromForm] UpdatePaymentDTO dto)
-        {
-            string? newProofPath = null;
-            string? oldProofPath = null;
-
-            try
-            {
-                int userId = int.Parse(
-                    User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-
-                var student = await db.Students
-                    .FirstOrDefaultAsync(x => x.UserId == userId);
-
-                if (student == null)
-                    return NotFound("Student not found.");
-
-                await using var transaction =
-                    await db.Database.BeginTransactionAsync(
-                        System.Data.IsolationLevel.Serializable);
-
-                var payment = await db.Payments
-                    .Include(x => x.Fee)
-                    .FirstOrDefaultAsync(x => x.PaymentId == paymentId);
-
-                if (payment == null || payment.Fee == null)
-                    return NotFound("Payment not found.");
-
-                if (payment.Fee.StudentId != student.StudentId ||
-                    payment.SubmittedByUserId != userId)
-                {
-                    return Forbid();
-                }
-
-                if (payment.Fee.FeeResponsibility != "ByMe")
-                    return BadRequest("This fee is not assigned to student.");
-
-                if (payment.PaymentStatus != "Pending")
-                    return BadRequest("Only pending payments can be updated.");
-
-                if (dto.Amount <= 0)
-                    return BadRequest("Amount must be greater than zero.");
-
-                // Accepted + other Pending payments reserve fee amount.
-                decimal reservedAmount = await db.Payments
-                    .Where(x =>
-                        x.FeeId == payment.FeeId &&
-                        x.PaymentId != payment.PaymentId &&
-                        (x.PaymentStatus == "Accepted" ||
-                         x.PaymentStatus == "Pending"))
-                    .SumAsync(x => (decimal?)x.Amount ?? 0m);
-
-                decimal availableAmount =
-                    payment.Fee.TotalFee - reservedAmount;
-
-                if (dto.Amount > availableAmount)
-                {
-                    return BadRequest(new
-                    {
-                        message = "Payment amount exceeds the remaining available fee.",
-                        remainingAmount = availableAmount
-                    });
-                }
-
-                oldProofPath = payment.PaymentProofPath;
-
-                if (dto.PaymentProof != null)
-                {
-                    newProofPath = await SavePaymentProof(dto.PaymentProof);
-                    payment.PaymentProofPath = newProofPath;
-                }
-
-                payment.Amount = dto.Amount;
-                payment.PaymentType =
-                    dto.Amount >= availableAmount ? "Full" : "Partial";
-
-                payment.TransactionReference =
-                    string.IsNullOrWhiteSpace(dto.TransactionReference)
-                        ? null
-                        : dto.TransactionReference.Trim();
-
-                await db.SaveChangesAsync();
-                await transaction.CommitAsync();
-
-                // Delete old proof only after successful database update.
-                if (newProofPath != null)
-                    DeletePaymentProofFile(oldProofPath);
-
-                return Ok(new
-                {
-                    message = "Payment updated successfully.",
-                    paymentId = payment.PaymentId,
-                    amount = payment.Amount,
-                    paymentType = payment.PaymentType,
-                    paymentStatus = payment.PaymentStatus,
-                    paymentProofPath = payment.PaymentProofPath
-                });
-            }
-            catch (Exception ex)
-            {
-                if (newProofPath != null)
-                    DeletePaymentProofFile(newProofPath);
-
-                return StatusCode(500, new
-                {
-                    message = "Error updating payment.",
-                    error = ex.Message
-                });
-            }
-        }
-
-
-        // =====================================================
-        // DELETE STUDENT PAYMENT
-        // DELETE: api/Student/delete-payment/{paymentId}
-        // =====================================================
-
-        [Authorize]
-        [HttpDelete("delete-payment/{paymentId}")]
-        public async Task<IActionResult> DeleteStudentPayment(int paymentId)
-        {
-            try
-            {
-                int userId = int.Parse(
-                    User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-
-                var student = await db.Students
-                    .FirstOrDefaultAsync(x => x.UserId == userId);
-
-                if (student == null)
-                    return NotFound("Student not found.");
-
-                var payment = await db.Payments
-                    .Include(x => x.Fee)
-                    .FirstOrDefaultAsync(x => x.PaymentId == paymentId);
-
-                if (payment == null || payment.Fee == null)
-                    return NotFound("Payment not found.");
-
-                if (payment.Fee.StudentId != student.StudentId ||
-                    payment.SubmittedByUserId != userId)
-                {
-                    return Forbid();
-                }
-
-                if (payment.Fee.FeeResponsibility != "ByMe")
-                    return BadRequest("This fee is not assigned to student.");
-
-                if (payment.PaymentStatus != "Pending")
-                    return BadRequest("Only pending payments can be deleted.");
-
-                string? proofPath = payment.PaymentProofPath;
-
-                db.Payments.Remove(payment);
-                await db.SaveChangesAsync();
-
-                DeletePaymentProofFile(proofPath);
-
-                return Ok(new
-                {
-                    message = "Pending payment deleted successfully."
+                    PaymentType = payment.PaymentType
                 });
             }
             catch (Exception ex)
             {
                 return StatusCode(500, new
                 {
-                    message = "Error deleting payment.",
+                    message = "An error occurred while sending payment.",
                     error = ex.Message
                 });
             }
         }
-        //[Authorize]
-        //[HttpPost("student-send-payment")]
-        //public IActionResult SendStudentPayment(PaymentRequestDto model)
-        //{
-        //    try
-        //    {
-        //        // =====================================================
-        //        // 1. GET LOGGED-IN USER ID FROM JWT
-        //        // =====================================================
-
-        //        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-
-        //        if (string.IsNullOrEmpty(userIdClaim))
-        //        {
-        //            return Unauthorized("User ID not found.");
-        //        }
-
-        //        int userId = int.Parse(userIdClaim);
-
-
-        //        // =====================================================
-        //        // 2. GET LOGGED-IN STUDENT
-        //        // Only FeeResponsibility = ByMe
-        //        // =====================================================
-
-        //        var student = db.Students
-        //            .FirstOrDefault(s =>
-        //                s.UserId == userId &&
-        //                s.FeeResponsibility == "ByMe");
-
-        //        if (student == null)
-        //        {
-        //            return Unauthorized(
-        //                "Student not found or Fee Responsibility is not ByMe."
-        //            );
-        //        }
-
-
-        //        // =====================================================
-        //        // 3. GET STUDENT'S FEE
-        //        // IMPORTANT:
-        //        // Fee must belong to logged-in student
-        //        // =====================================================
-
-        //        var fee = db.StudentCourseFees
-        //            .FirstOrDefault(x =>
-        //                x.FeeId == model.FeeId &&
-        //                x.StudentId == student.StudentId);
-
-        //        if (fee == null)
-        //        {
-        //            return NotFound("Fee not found for this student.");
-        //        }
-
-
-        //        // =====================================================
-        //        // 4. GET ALREADY RECEIVED PAYMENT
-        //        // =====================================================
-
-        //        var received = db.Payments
-        //            .Where(x =>
-        //                x.FeeId == model.FeeId &&
-        //                x.TutorStatus == "Received")
-        //            .Sum(x => (decimal?)x.Amount) ?? 0;
-
-
-        //        // =====================================================
-        //        // 5. CALCULATE REMAINING
-        //        // =====================================================
-
-        //        var remaining = fee.TotalFee - received;
-
-
-        //        // =====================================================
-        //        // 6. CHECK PAYMENT AMOUNT
-        //        // =====================================================
-
-        //        if (model.Amount <= 0)
-        //        {
-        //            return BadRequest("Invalid Amount.");
-        //        }
-
-        //        if (model.Amount > remaining)
-        //        {
-        //            return BadRequest(
-        //                "Amount exceeds remaining balance."
-        //            );
-        //        }
-
-
-        //        // =====================================================
-        //        // 7. CREATE PAYMENT
-        //        // =====================================================
-
-        //        var payment = new Payment
-        //        {
-        //            FeeId = model.FeeId,
-
-        //            Amount = model.Amount,
-
-        //            PaymentType = model.Amount == remaining
-        //                ? "Full"
-        //                : "Partial",
-
-        //            PaymentDate = DateTime.Now,
-
-        //            // Student sends payment
-        //            ParentStatus = "Sent",
-
-        //            // Tutor has not received it yet
-        //            TutorStatus = "Pending"
-        //        };
-
-
-        //        // =====================================================
-        //        // 8. SAVE PAYMENT
-        //        // =====================================================
-
-        //        db.Payments.Add(payment);
-
-        //        db.SaveChanges();
-
-
-        //        // =====================================================
-        //        // 9. SUCCESS RESPONSE
-        //        // =====================================================
-
-        //        return Ok(new
-        //        {
-        //            Message = "Payment Sent Successfully.",
-
-        //            FeeId = model.FeeId,
-
-        //            Amount = model.Amount,
-
-        //            PaymentType = payment.PaymentType
-        //        });
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        return StatusCode(500, new
-        //        {
-        //            message = "An error occurred while sending payment.",
-        //            error = ex.Message
-        //        });
-        //    }
-        //}
 
         // ============================================================
         // SEARCH ALL STUDENTS / SEARCH STUDENTS BY NAME
@@ -8255,6 +7823,7 @@ namespace HouseofTutorAPI.Controllers
             }
         }
 
+
         // ============================================================
         // 3. NORMALIZE TIME
         // Handles spaces, capitalization and dash differences.
@@ -8563,7 +8132,6 @@ namespace HouseofTutorAPI.Controllers
                 uniqueFileName;
         }
 
-
     }
 
     //Dto stand for (Data Transfer Object)
@@ -8638,6 +8206,7 @@ namespace HouseofTutorAPI.Controllers
         public DateTime? request_date { get; set; }
         public string time { get; set; }
     }
+
 
     public class CreateRequestDto
     {

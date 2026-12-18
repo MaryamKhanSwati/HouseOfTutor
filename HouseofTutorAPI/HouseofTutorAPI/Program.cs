@@ -85,6 +85,8 @@ builder.Services.AddCors(options =>
 // SERVICES
 builder.Services.AddHttpClient<GeoService>();
 builder.Services.AddScoped<CourseLeaveService>();
+builder.Services.AddScoped<NotificationService>();
+builder.Services.AddHostedService<UpcomingClassNotificationService>();
 builder.Services.AddHostedService<TutorRequestQueueService>();
 builder.Services.AddHostedService<ClassReminderService>();
 
