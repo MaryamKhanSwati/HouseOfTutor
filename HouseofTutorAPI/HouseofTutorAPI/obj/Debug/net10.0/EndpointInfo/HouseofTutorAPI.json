@@ -1151,6 +1151,139 @@
         }
       }
     },
+    "/api/Notification/my-notifications": {
+      "get": {
+        "tags": [
+          "Notification"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationListDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationListDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationListDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/Notification/unread-count": {
+      "get": {
+        "tags": [
+          "Notification"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadCountDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadCountDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadCountDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/Notification/{notificationId}": {
+      "get": {
+        "tags": [
+          "Notification"
+        ],
+        "parameters": [
+          {
+            "name": "notificationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/Notification/mark-read/{notificationId}": {
+      "put": {
+        "tags": [
+          "Notification"
+        ],
+        "parameters": [
+          {
+            "name": "notificationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Notification/mark-all-read": {
+      "put": {
+        "tags": [
+          "Notification"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Parent/my-children": {
       "get": {
         "tags": [
@@ -2407,151 +2540,23 @@
         ],
         "requestBody": {
           "content": {
-            "multipart/form-data": {
+            "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "FeeId": {
-                    "type": "integer",
-                    "format": "int32"
-                  },
-                  "Amount": {
-                    "type": "number",
-                    "format": "double"
-                  },
-                  "TransactionReference": {
-                    "type": "string"
-                  },
-                  "ProofFile": {
-                    "type": "string",
-                    "format": "binary"
-                  }
-                }
-              },
-              "encoding": {
-                "FeeId": {
-                  "style": "form"
-                },
-                "Amount": {
-                  "style": "form"
-                },
-                "TransactionReference": {
-                  "style": "form"
-                },
-                "ProofFile": {
-                  "style": "form"
-                }
+                "$ref": "#/components/schemas/PaymentRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentRequestDto"
               }
             }
           }
         },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/Student/payment-details/{feeId}": {
-      "get": {
-        "tags": [
-          "Student"
-        ],
-        "parameters": [
-          {
-            "name": "feeId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/Student/update-payment/{paymentId}": {
-      "put": {
-        "tags": [
-          "Student"
-        ],
-        "parameters": [
-          {
-            "name": "paymentId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "required": [
-                  "Amount"
-                ],
-                "type": "object",
-                "properties": {
-                  "Amount": {
-                    "maximum": 100000000,
-                    "minimum": 1,
-                    "type": "number",
-                    "format": "double"
-                  },
-                  "TransactionReference": {
-                    "type": "string"
-                  },
-                  "PaymentProof": {
-                    "type": "string",
-                    "format": "binary"
-                  }
-                }
-              },
-              "encoding": {
-                "Amount": {
-                  "style": "form"
-                },
-                "TransactionReference": {
-                  "style": "form"
-                },
-                "PaymentProof": {
-                  "style": "form"
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/Student/delete-payment/{paymentId}": {
-      "delete": {
-        "tags": [
-          "Student"
-        ],
-        "parameters": [
-          {
-            "name": "paymentId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -3700,135 +3705,6 @@
           }
         }
       }
-    },
-    "/api/Tutor/save-payment-account": {
-      "post": {
-        "tags": [
-          "Tutor"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SaveTutorPaymentAccountDTO"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SaveTutorPaymentAccountDTO"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/SaveTutorPaymentAccountDTO"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/Tutor/my-payment-account": {
-      "get": {
-        "tags": [
-          "Tutor"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/Tutor/payment-submissions": {
-      "get": {
-        "tags": [
-          "Tutor"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/Tutor/review-payment": {
-      "put": {
-        "tags": [
-          "Tutor"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReviewPaymentDTO"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReviewPaymentDTO"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReviewPaymentDTO"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/Tutor/update-payment-account": {
-      "put": {
-        "tags": [
-          "Tutor"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdatePaymentAccountDTO"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdatePaymentAccountDTO"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdatePaymentAccountDTO"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/Tutor/delete-payment-account": {
-      "delete": {
-        "tags": [
-          "Tutor"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
     }
   },
   "components": {
@@ -4319,6 +4195,81 @@
         },
         "additionalProperties": false
       },
+      "NotificationDto": {
+        "type": "object",
+        "properties": {
+          "notificationId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "notificationType": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "relatedRequestId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "relatedPaymentId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "relatedClassId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "isRead": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "readAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "actionRoute": {
+            "type": "string",
+            "nullable": true
+          },
+          "actionId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "NotificationListDto": {
+        "type": "object",
+        "properties": {
+          "notifications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationDto"
+            },
+            "nullable": true
+          },
+          "unreadCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "PaymentRequestDto": {
         "type": "object",
         "properties": {
@@ -4513,28 +4464,6 @@
         },
         "additionalProperties": false
       },
-      "ReviewPaymentDTO": {
-        "required": [
-          "paymentId",
-          "status"
-        ],
-        "type": "object",
-        "properties": {
-          "paymentId": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "status": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "rejectionReason": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
       "ReviewRestoreRequestDto": {
         "type": "object",
         "properties": {
@@ -4571,34 +4500,6 @@
               "$ref": "#/components/schemas/SlotDto"
             },
             "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "SaveTutorPaymentAccountDTO": {
-        "required": [
-          "accountHolderName",
-          "accountNumber",
-          "accountType",
-          "bankName"
-        ],
-        "type": "object",
-        "properties": {
-          "bankName": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "accountHolderName": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "accountNumber": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "accountType": {
-            "minLength": 1,
-            "type": "string"
           }
         },
         "additionalProperties": false
@@ -4818,6 +4719,16 @@
         },
         "additionalProperties": false
       },
+      "UnreadCountDto": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateLTRoomRequest": {
         "type": "object",
         "properties": {
@@ -4881,34 +4792,6 @@
           "longitude": {
             "type": "number",
             "format": "double"
-          }
-        },
-        "additionalProperties": false
-      },
-      "UpdatePaymentAccountDTO": {
-        "required": [
-          "accountHolderName",
-          "accountNumber",
-          "accountType",
-          "bankName"
-        ],
-        "type": "object",
-        "properties": {
-          "bankName": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "accountHolderName": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "accountNumber": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "accountType": {
-            "minLength": 1,
-            "type": "string"
           }
         },
         "additionalProperties": false
@@ -4997,6 +4880,9 @@
     },
     {
       "name": "Complaint"
+    },
+    {
+      "name": "Notification"
     },
     {
       "name": "Parent"

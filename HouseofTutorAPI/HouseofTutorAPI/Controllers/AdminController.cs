@@ -13,9 +13,9 @@ namespace HouseofTutorAPI.Controllers
     [Authorize(Roles = "Admin")]
     public class AdminController : ControllerBase
     {
-        private readonly HouseofTutorDbContext db;
+        private readonly HouseofTutorContext db;
 
-        public AdminController(HouseofTutorDbContext _db)
+        public AdminController(HouseofTutorContext _db)
         {
             db = _db;
         }

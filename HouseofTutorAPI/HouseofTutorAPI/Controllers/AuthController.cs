@@ -21,11 +21,11 @@ namespace HouseofTutorAPI.Controllers
     [ApiController]
     public class AuthController : ControllerBase
     {
-        private readonly HouseofTutorDbContext db;
+        private readonly HouseofTutorContext db;
         private readonly GeoService _geoService;
         private readonly IConfiguration _configuration;
 
-        public AuthController(HouseofTutorDbContext _db, IConfiguration configuration, GeoService geoService)
+        public AuthController(HouseofTutorContext _db, IConfiguration configuration, GeoService geoService)
         {
             db = _db;
             _configuration = configuration;

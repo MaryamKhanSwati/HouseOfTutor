@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 
 namespace HouseofTutorAPI.Models;
 
@@ -10,7 +11,7 @@ public partial class AccountRestoreRequest
 
     public string? RequestMessage { get; set; }
 
-    public string RequestStatus { get; set; } = "Pending";
+    public string RequestStatus { get; set; } = "Pending"!;
 
     public DateTime RequestedAt { get; set; }
 
@@ -20,7 +21,8 @@ public partial class AccountRestoreRequest
 
     public string? AdminRemarks { get; set; }
 
-    public virtual User User { get; set; } = null!;
-
     public virtual User? ReviewedByUser { get; set; }
+
+    public virtual User User { get; set; } = null!;
 }
+

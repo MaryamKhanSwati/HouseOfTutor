@@ -21,7 +21,7 @@ public sealed class UpcomingClassNotificationService : BackgroundService
             try
             {
                 using var scope = _scopeFactory.CreateScope();
-                var db = scope.ServiceProvider.GetRequiredService<HouseofTutorDbContext>();
+                var db = scope.ServiceProvider.GetRequiredService<HouseofTutorContext>();
                 var notifications = scope.ServiceProvider.GetRequiredService<NotificationService>();
                 var now = DateTime.Now;
                 // Only accepted, concrete class/request rows with both participants are eligible.

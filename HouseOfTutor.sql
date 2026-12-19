@@ -1,0 +1,997 @@
+
+
+-- STEP 1: CREATE DATABASE
+CREATE DATABASE HouseofTutorDb;
+GO
+
+-- STEP 2: SELECT DATABASE
+USE HouseofTutorDb;
+GO
+
+/* ==========================================================
+   STEP 3: INDEPENDENT TABLES
+   These tables do not depend on other project tables.
+   ========================================================== */
+
+-- 1. Users: stores login and common account information.
+CREATE TABLE Users
+(
+    user_id INT IDENTITY(1,1) PRIMARY KEY,
+    full_name VARCHAR(100),
+    email VARCHAR(100) UNIQUE,
+    phone VARCHAR(20),
+    cnic VARCHAR(20),
+    password VARCHAR(100),
+    role VARCHAR(20) CHECK (role IN ('Student','Tutor','Admin','Parent')),
+    account_status VARCHAR(20) NOT NULL DEFAULT 'Active'
+        CHECK (account_status IN ('Pending','Active','Blocked','Rejected')),
+    account_status_changed_at DATETIME2(0) NOT NULL DEFAULT SYSUTCDATETIME()
+);
+GO
+
+-- 2. Programming_Language: stores programming language names.
+CREATE TABLE Programming_Language
+(
+    language_id INT IDENTITY(1,1) PRIMARY KEY,
+    language_name VARCHAR(100) NOT NULL UNIQUE,
+    status BIT NOT NULL DEFAULT 1
+);
+GO
+
+-- 3. Course: stores courses and their standard fee/plan details.
+CREATE TABLE Course
+(
+    course_id INT IDENTITY(1,1) PRIMARY KEY,
+    course_title VARCHAR(100) NOT NULL,
+    admin_set_min_hourly_rate DECIMAL(10,2),
+    admin_set_max_hourly_rate DECIMAL(10,2),
+    has_lab_component BIT NOT NULL DEFAULT 0,
+    standard_duration_weeks INT NOT NULL,
+    standard_classes_per_week INT NOT NULL,
+    total_standard_classes AS (standard_duration_weeks * standard_classes_per_week),
+    is_programming BIT NOT NULL DEFAULT 0,
+    programming_language VARCHAR(100),
+    CHECK (standard_duration_weeks > 0),
+    CHECK (standard_classes_per_week > 0),
+    CHECK (admin_set_min_hourly_rate IS NULL OR admin_set_max_hourly_rate IS NULL
+           OR admin_set_min_hourly_rate <= admin_set_max_hourly_rate)
+);
+GO
+
+-- 4. LT_Room: stores learning/teaching rooms.
+CREATE TABLE LT_Room
+(
+    lt_room_id INT IDENTITY(1,1) PRIMARY KEY,
+    room_name VARCHAR(50) NOT NULL UNIQUE,
+    capacity INT NOT NULL DEFAULT 3,
+    status VARCHAR(20) NOT NULL DEFAULT 'Active'
+        CHECK (status IN ('Active','Inactive')),
+    created_date DATETIME DEFAULT GETDATE()
+);
+GO
+
+/* ==========================================================
+   STEP 4: TABLES THAT DEPEND ON USERS OR COURSE
+   ========================================================== */
+
+-- 5. Tutor: each tutor account is linked with a Users record.
+CREATE TABLE Tutor
+(
+    tutor_id INT IDENTITY(1,1) PRIMARY KEY,
+    user_id INT,
+    qualification VARCHAR(100),
+    experience INT,
+    location VARCHAR(MAX),
+    radius INT,
+    status VARCHAR(20),
+    Latitude FLOAT,
+    Longitude FLOAT,
+    teaching_mode VARCHAR(20),
+    FOREIGN KEY (user_id) REFERENCES Users(user_id)
+);
+GO
+
+-- 6. Student: each student account is linked with a Users record.
+CREATE TABLE Student
+(
+    student_id INT IDENTITY(1,1) PRIMARY KEY,
+    user_id INT,
+    status VARCHAR(20),
+    location VARCHAR(MAX),
+    Latitude FLOAT,
+    Longitude FLOAT,
+    Father_Cnic VARCHAR(20),
+    fee_responsibility VARCHAR(20),
+    FOREIGN KEY (user_id) REFERENCES Users(user_id)
+);
+GO
+
+-- 7. Course_Code: course codes offered by institutes.
+CREATE TABLE Course_Code
+(
+    course_code_id INT IDENTITY(1,1) PRIMARY KEY,
+    course_id INT NOT NULL,
+    institute VARCHAR(150) NOT NULL,
+    course_code VARCHAR(50) NOT NULL,
+    program VARCHAR(100),
+    description VARCHAR(500),
+    FOREIGN KEY (course_id) REFERENCES Course(course_id),
+    UNIQUE (institute, course_code, program)
+);
+GO
+
+-- 8. Account_Restore_Request: blocked users can request account restoration.
+CREATE TABLE Account_Restore_Request
+(
+    restore_request_id INT IDENTITY(1,1) PRIMARY KEY,
+    user_id INT NOT NULL,
+    request_message NVARCHAR(1000),
+    request_status VARCHAR(20) NOT NULL DEFAULT 'Pending'
+        CHECK (request_status IN ('Pending','Approved','Rejected')),
+    requested_at DATETIME2(0) NOT NULL DEFAULT SYSUTCDATETIME(),
+    reviewed_by_user_id INT,
+    reviewed_at DATETIME2(0),
+    admin_remarks NVARCHAR(1000),
+    FOREIGN KEY (user_id) REFERENCES Users(user_id),
+    FOREIGN KEY (reviewed_by_user_id) REFERENCES Users(user_id)
+);
+GO
+
+-- 9. Parent_Student: connects a parent account with a student.
+CREATE TABLE Parent_Student
+(
+    parent_student_id INT IDENTITY(1,1) PRIMARY KEY,
+    parent_user_id INT NOT NULL,
+    student_id INT NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'Active'
+        CHECK (status IN ('Active','Inactive')),
+    created_at DATETIME2(0) NOT NULL DEFAULT SYSUTCDATETIME(),
+    FOREIGN KEY (parent_user_id) REFERENCES Users(user_id),
+    FOREIGN KEY (student_id) REFERENCES Student(student_id),
+    UNIQUE (parent_user_id, student_id)
+);
+GO
+
+/* ==========================================================
+   STEP 5: SCHEDULES AND COURSE ENROLLMENT TABLES
+   ========================================================== */
+
+-- 10. Schedule: tutor's available days and times.
+CREATE TABLE Schedule
+(
+    schedule_id INT IDENTITY(1,1) PRIMARY KEY,
+    tutor_id INT,
+    day VARCHAR(20),
+    time VARCHAR(100),
+    start_date DATE,
+    end_date DATE,
+    Type VARCHAR(50),
+    FOREIGN KEY (tutor_id) REFERENCES Tutor(tutor_id)
+);
+GO
+
+-- 11. Student_Schedule: student's available days and times.
+CREATE TABLE Student_Schedule
+(
+    schedule_id INT IDENTITY(1,1) PRIMARY KEY,
+    student_id INT,
+    day VARCHAR(20),
+    time VARCHAR(100),
+    start_date DATE,
+    end_date DATE,
+    Type VARCHAR(50),
+    FOREIGN KEY (student_id) REFERENCES Student(student_id)
+);
+GO
+
+-- 12. Tutor_Course: courses taught by tutors and grade verification.
+CREATE TABLE Tutor_Course
+(
+    tutor_id INT,
+    course_id INT,
+    grade VARCHAR(10),
+    is_completed BIT NOT NULL DEFAULT 0,
+    completed_date DATETIME,
+    institute VARCHAR(150),
+    lab_completed BIT,
+    grade_verification_status VARCHAR(20) NOT NULL DEFAULT 'Pending'
+        CHECK (grade_verification_status IN ('Pending','Verified','Rejected')),
+    verified_by INT,
+    verified_date DATETIME,
+    verification_remarks VARCHAR(500),
+    PRIMARY KEY (tutor_id, course_id),
+    FOREIGN KEY (tutor_id) REFERENCES Tutor(tutor_id),
+    FOREIGN KEY (course_id) REFERENCES Course(course_id),
+    FOREIGN KEY (verified_by) REFERENCES Users(user_id)
+);
+GO
+
+-- 13. Student_Course: courses selected by students.
+CREATE TABLE Student_Course
+(
+    student_id INT,
+    course_id INT,
+    grade VARCHAR(10),
+    preferred_language_id INT,
+    selected_plan_type VARCHAR(20),
+    selected_duration_weeks INT,
+    selected_classes_per_week INT,
+    selected_total_classes INT,
+    PRIMARY KEY (student_id, course_id),
+    FOREIGN KEY (student_id) REFERENCES Student(student_id),
+    FOREIGN KEY (course_id) REFERENCES Course(course_id),
+    FOREIGN KEY (preferred_language_id) REFERENCES Programming_Language(language_id)
+);
+GO
+
+-- 14. Student_Course_Content: files uploaded by students for a course.
+CREATE TABLE Student_Course_Content
+(
+    content_id INT IDENTITY(1,1) PRIMARY KEY,
+    student_id INT NOT NULL,
+    course_id INT NOT NULL,
+    title VARCHAR(150) NOT NULL,
+    file_name VARCHAR(255),
+    file_path VARCHAR(500),
+    description VARCHAR(500),
+    uploaded_date DATETIME DEFAULT GETDATE(),
+    FOREIGN KEY (student_id) REFERENCES Student(student_id),
+    FOREIGN KEY (course_id) REFERENCES Course(course_id)
+);
+GO
+
+-- 15. Tutor_Previous_Teacher: previous teachers/instructors of a tutor.
+CREATE TABLE Tutor_Previous_Teacher
+(
+    previous_teacher_id INT IDENTITY(1,1) PRIMARY KEY,
+    tutor_id INT NOT NULL,
+    teacher_name VARCHAR(150) NOT NULL,
+    institute VARCHAR(150) NOT NULL,
+    course_id INT,
+    study_year INT,
+    description VARCHAR(500),
+    created_date DATETIME DEFAULT GETDATE(),
+    FOREIGN KEY (tutor_id) REFERENCES Tutor(tutor_id),
+    FOREIGN KEY (course_id) REFERENCES Course(course_id)
+);
+GO
+
+-- 16. Tutor_Course_Evidence: transcript/certificate files for tutor courses.
+CREATE TABLE Tutor_Course_Evidence
+(
+    evidence_id INT IDENTITY(1,1) PRIMARY KEY,
+    tutor_id INT NOT NULL,
+    course_id INT NOT NULL,
+    evidence_type VARCHAR(30) NOT NULL
+        CHECK (evidence_type IN ('Transcript','Certificate','Other')),
+    file_name VARCHAR(255) NOT NULL,
+    file_path VARCHAR(500) NOT NULL,
+    uploaded_date DATETIME DEFAULT GETDATE(),
+    verification_status VARCHAR(20) NOT NULL DEFAULT 'Pending'
+        CHECK (verification_status IN ('Pending','Verified','Rejected')),
+    verified_by INT,
+    verified_date DATETIME,
+    remarks VARCHAR(500),
+    FOREIGN KEY (tutor_id, course_id) REFERENCES Tutor_Course(tutor_id, course_id),
+    FOREIGN KEY (verified_by) REFERENCES Users(user_id)
+);
+GO
+
+-- 17. Tutor_Course_Programming_Language: languages a tutor can teach for a course.
+CREATE TABLE Tutor_Course_Programming_Language
+(
+    tutor_id INT,
+    course_id INT,
+    language_id INT,
+    PRIMARY KEY (tutor_id, course_id, language_id),
+    FOREIGN KEY (tutor_id, course_id) REFERENCES Tutor_Course(tutor_id, course_id),
+    FOREIGN KEY (language_id) REFERENCES Programming_Language(language_id)
+);
+GO
+
+/* ==========================================================
+   STEP 6: FEEDBACK AND PAYMENT TABLES
+   ========================================================== */
+
+-- 18. Feedback: ratings and comments between students and tutors.
+CREATE TABLE Feedback
+(
+    feedback_id INT IDENTITY(1,1) PRIMARY KEY,
+    student_id INT,
+    tutor_id INT,
+    course_id INT,
+    rating INT CHECK (rating BETWEEN 1 AND 5),
+    comment VARCHAR(255),
+    feedback_date DATETIME DEFAULT GETDATE(),
+    feedback_by NVARCHAR(20),
+    FOREIGN KEY (student_id) REFERENCES Student(student_id),
+    FOREIGN KEY (tutor_id) REFERENCES Tutor(tutor_id),
+    FOREIGN KEY (course_id) REFERENCES Course(course_id)
+);
+GO
+
+-- 19. Tutor_Course_Rate: tutor's hourly fee for a course.
+CREATE TABLE Tutor_Course_Rate
+(
+    rate_id INT IDENTITY(1,1) PRIMARY KEY,
+    tutor_id INT NOT NULL,
+    course_id INT NOT NULL,
+    hourly_rate DECIMAL(10,2) NOT NULL,
+    admin_set_min_hourly_rate DECIMAL(10,2),
+    admin_set_max_hourly_rate DECIMAL(10,2),
+    FOREIGN KEY (tutor_id) REFERENCES Tutor(tutor_id),
+    FOREIGN KEY (course_id) REFERENCES Course(course_id)
+);
+GO
+
+-- 20. Student_Course_Fee: total fee agreed for a student/tutor/course.
+CREATE TABLE Student_Course_Fee
+(
+    fee_id INT IDENTITY(1,1) PRIMARY KEY,
+    student_id INT NOT NULL,
+    tutor_id INT NOT NULL,
+    course_id INT NOT NULL,
+    total_fee DECIMAL(10,2) NOT NULL,
+    created_date DATETIME DEFAULT GETDATE(),
+    fee_responsibility VARCHAR(20) NOT NULL DEFAULT 'Parent',
+    FOREIGN KEY (student_id) REFERENCES Student(student_id),
+    FOREIGN KEY (tutor_id) REFERENCES Tutor(tutor_id),
+    FOREIGN KEY (course_id) REFERENCES Course(course_id),
+    UNIQUE (student_id, tutor_id, course_id)
+);
+GO
+
+-- 21. Tutor_Payment_Account: bank/mobile wallet details of a tutor.
+CREATE TABLE Tutor_Payment_Account
+(
+    account_id INT IDENTITY(1,1) PRIMARY KEY,
+    tutor_id INT NOT NULL,
+    bank_name VARCHAR(100) NOT NULL,
+    account_holder_name VARCHAR(150) NOT NULL,
+    account_number VARCHAR(50) NOT NULL,
+    account_type VARCHAR(20) NOT NULL DEFAULT 'Bank'
+        CHECK (account_type IN ('Bank','MobileWallet')),
+    is_active BIT NOT NULL DEFAULT 1,
+    created_at DATETIME2(0) NOT NULL DEFAULT SYSUTCDATETIME(),
+    updated_at DATETIME2(0),
+    FOREIGN KEY (tutor_id) REFERENCES Tutor(tutor_id)
+);
+GO
+
+-- 22. Payment: payment submitted by parent/student and reviewed by tutor.
+CREATE TABLE Payment
+(
+    payment_id INT IDENTITY(1,1) PRIMARY KEY,
+    fee_id INT,
+    amount DECIMAL(10,2),
+    payment_type VARCHAR(20),
+    payment_date DATETIME DEFAULT GETDATE(),
+    parent_status VARCHAR(20),
+    tutor_status VARCHAR(20),
+    remarks VARCHAR(200),
+    submitted_by_user_id INT,
+    transaction_reference VARCHAR(100),
+    payment_proof_path VARCHAR(500),
+    payment_status VARCHAR(20) NOT NULL DEFAULT 'Pending'
+        CHECK (payment_status IN ('Pending','Accepted','Rejected')),
+    rejection_reason NVARCHAR(500),
+    reviewed_at DATETIME2(0),
+    reviewed_by_tutor_id INT,
+    account_id INT,
+    paid_to_bank_name VARCHAR(100),
+    paid_to_account_holder VARCHAR(150),
+    paid_to_account_number VARCHAR(50),
+    FOREIGN KEY (fee_id) REFERENCES Student_Course_Fee(fee_id),
+    FOREIGN KEY (submitted_by_user_id) REFERENCES Users(user_id),
+    FOREIGN KEY (reviewed_by_tutor_id) REFERENCES Tutor(tutor_id),
+    FOREIGN KEY (account_id) REFERENCES Tutor_Payment_Account(account_id)
+);
+GO
+
+/* ==========================================================
+   STEP 7: REQUEST AND COURSE PLAN TABLES
+   ========================================================== */
+
+-- 23. Request_Group: groups all tutor requests for one student/course search.
+CREATE TABLE Request_Group
+(
+    request_group_id INT IDENTITY(1,1) PRIMARY KEY,
+    student_id INT NOT NULL,
+    course_id INT NOT NULL,
+    created_date DATETIME DEFAULT GETDATE(),
+    status VARCHAR(30) NOT NULL,
+    current_request_id INT,
+    FOREIGN KEY (student_id) REFERENCES Student(student_id),
+    FOREIGN KEY (course_id) REFERENCES Course(course_id)
+);
+GO
+
+-- 24. Study_Group: a group of students learning together.
+CREATE TABLE Study_Group
+(
+    study_group_id INT IDENTITY(1,1) PRIMARY KEY,
+    group_name VARCHAR(100) NOT NULL,
+    created_by_student_id INT NOT NULL,
+    course_id INT NOT NULL,
+    tutor_id INT,
+    max_students INT NOT NULL DEFAULT 10 CHECK (max_students <= 10),
+    status VARCHAR(20) NOT NULL DEFAULT 'Open'
+        CHECK (status IN ('Open','Full','Active','Completed','Cancelled')),
+    created_date DATETIME DEFAULT GETDATE(),
+    FOREIGN KEY (created_by_student_id) REFERENCES Student(student_id),
+    FOREIGN KEY (course_id) REFERENCES Course(course_id),
+    FOREIGN KEY (tutor_id) REFERENCES Tutor(tutor_id)
+);
+GO
+
+-- 25. Request: normal, reschedule and preschedule requests.
+CREATE TABLE Request
+(
+    request_id INT IDENTITY(1,1) PRIMARY KEY,
+    student_id INT,
+    tutor_id INT,
+    course_id INT,
+    request_date DATETIME DEFAULT GETDATE(),
+    Status VARCHAR(50),
+    Time VARCHAR(100),
+    class_date DATE,
+    day VARCHAR(20),
+    request_type VARCHAR(50),
+    parent_request_id INT,
+    learning_mode VARCHAR(20),
+    learning_duration INT,
+    learning_duration_unit VARCHAR(20),
+    request_group_id INT,
+    tutor_sequence INT,
+    response_deadline DATETIME,
+    study_group_id INT,
+    original_class_date DATE,
+    FOREIGN KEY (student_id) REFERENCES Student(student_id),
+    FOREIGN KEY (tutor_id) REFERENCES Tutor(tutor_id),
+    FOREIGN KEY (course_id) REFERENCES Course(course_id),
+    FOREIGN KEY (request_group_id) REFERENCES Request_Group(request_group_id),
+    FOREIGN KEY (study_group_id) REFERENCES Study_Group(study_group_id)
+);
+GO
+
+-- 26. Request_Slot: requested day/time slots.
+CREATE TABLE Request_Slot
+(
+    request_slot_id INT IDENTITY(1,1) PRIMARY KEY,
+    request_id INT NOT NULL,
+    day VARCHAR(20) NOT NULL,
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    created_date DATETIME DEFAULT GETDATE(),
+    FOREIGN KEY (request_id) REFERENCES Request(request_id),
+    CHECK (start_time < end_time)
+);
+GO
+
+-- 27. Request_Course_Plan: normal/accelerated course plan.
+CREATE TABLE Request_Course_Plan
+(
+    plan_id INT IDENTITY(1,1) PRIMARY KEY,
+    request_group_id INT NOT NULL UNIQUE,
+    original_duration_weeks INT NOT NULL,
+    original_classes_per_week INT NOT NULL,
+    requested_duration_weeks INT NOT NULL,
+    requested_classes_per_week INT NOT NULL,
+    total_classes INT NOT NULL,
+    plan_type VARCHAR(20) NOT NULL CHECK (plan_type IN ('Normal','Accelerated')),
+    start_date DATE,
+    target_end_date DATE,
+    status VARCHAR(20) NOT NULL DEFAULT 'Pending'
+        CHECK (status IN ('Pending','Approved','Rejected','Active','Completed','Left')),
+    created_date DATETIME DEFAULT GETDATE(),
+    tutor_remarks VARCHAR(500),
+    approved_date DATETIME,
+    approved_by_tutor_id INT,
+    class_duration_minutes INT,
+    FOREIGN KEY (request_group_id) REFERENCES Request_Group(request_group_id),
+    FOREIGN KEY (approved_by_tutor_id) REFERENCES Tutor(tutor_id),
+    CHECK (original_duration_weeks > 0),
+    CHECK (original_classes_per_week > 0),
+    CHECK (requested_duration_weeks > 0),
+    CHECK (requested_classes_per_week > 0),
+    CHECK (total_classes > 0)
+);
+GO
+
+-- 28. Course_Plan_Session: individual classes inside a course plan.
+CREATE TABLE Course_Plan_Session
+(
+    session_id INT IDENTITY(1,1) PRIMARY KEY,
+    plan_id INT NOT NULL,
+    class_number INT NOT NULL,
+    week_number INT NOT NULL,
+    class_date DATE NOT NULL,
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'Scheduled'
+        CHECK (status IN ('Scheduled','Completed','Cancelled','Missed')),
+    created_date DATETIME DEFAULT GETDATE(),
+    FOREIGN KEY (plan_id) REFERENCES Request_Course_Plan(plan_id),
+    CHECK (start_time < end_time),
+    UNIQUE (plan_id, class_number)
+);
+GO
+
+-- Request_Group.current_request_id points to Request, so add this relationship now.
+ALTER TABLE Request_Group
+ADD CONSTRAINT FK_RequestGroup_CurrentRequest
+FOREIGN KEY (current_request_id) REFERENCES Request(request_id);
+GO
+
+/* ==========================================================
+   STEP 8: STUDY GROUP, ROOM AND FRIEND TABLES
+   ========================================================== */
+
+-- 29. Student_Friend: student friendship requests.
+CREATE TABLE Student_Friend
+(
+    friendship_id INT IDENTITY(1,1) PRIMARY KEY,
+    student_id INT NOT NULL,
+    friend_student_id INT NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'Pending'
+        CHECK (status IN ('Pending','Accepted','Rejected','Blocked')),
+    requested_date DATETIME DEFAULT GETDATE(),
+    accepted_date DATETIME,
+    FOREIGN KEY (student_id) REFERENCES Student(student_id),
+    FOREIGN KEY (friend_student_id) REFERENCES Student(student_id),
+    CHECK (student_id <> friend_student_id)
+);
+GO
+
+-- 30. Study_Group_Member: students who joined a study group.
+CREATE TABLE Study_Group_Member
+(
+    group_member_id INT IDENTITY(1,1) PRIMARY KEY,
+    study_group_id INT NOT NULL,
+    student_id INT NOT NULL,
+    joined_date DATETIME DEFAULT GETDATE(),
+    status VARCHAR(20) NOT NULL DEFAULT 'Active'
+        CHECK (status IN ('Active','Left','Removed')),
+    FOREIGN KEY (study_group_id) REFERENCES Study_Group(study_group_id),
+    FOREIGN KEY (student_id) REFERENCES Student(student_id),
+    UNIQUE (study_group_id, student_id)
+);
+GO
+
+-- 31. Study_Group_Invitation: invitations to join study groups.
+CREATE TABLE Study_Group_Invitation
+(
+    invitation_id INT IDENTITY(1,1) PRIMARY KEY,
+    study_group_id INT NOT NULL,
+    invited_student_id INT NOT NULL,
+    invited_by_student_id INT NOT NULL,
+    invitation_date DATETIME DEFAULT GETDATE(),
+    status VARCHAR(20) NOT NULL DEFAULT 'Pending'
+        CHECK (status IN ('Pending','Accepted','Rejected')),
+    FOREIGN KEY (study_group_id) REFERENCES Study_Group(study_group_id),
+    FOREIGN KEY (invited_student_id) REFERENCES Student(student_id),
+    FOREIGN KEY (invited_by_student_id) REFERENCES Student(student_id)
+);
+GO
+
+-- 32. LT_Room_Schedule: available and unavailable room timings.
+CREATE TABLE LT_Room_Schedule
+(
+    lt_schedule_id INT IDENTITY(1,1) PRIMARY KEY,
+    lt_room_id INT NOT NULL,
+    day VARCHAR(20) NOT NULL,
+    time VARCHAR(100) NOT NULL,
+    start_date DATE,
+    end_date DATE,
+    status VARCHAR(20) NOT NULL DEFAULT 'Available'
+        CHECK (status IN ('Available','Unavailable')),
+    created_date DATETIME DEFAULT GETDATE(),
+    FOREIGN KEY (lt_room_id) REFERENCES LT_Room(lt_room_id)
+);
+GO
+
+-- 33. LT_Room_Booking: room bookings for tutors and study groups.
+CREATE TABLE LT_Room_Booking
+(
+    lt_booking_id INT IDENTITY(1,1) PRIMARY KEY,
+    lt_room_id INT NOT NULL,
+    tutor_id INT NOT NULL,
+    course_id INT NOT NULL,
+    study_group_id INT,
+    day VARCHAR(20) NOT NULL,
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    class_date DATE,
+    status VARCHAR(20) NOT NULL DEFAULT 'Booked'
+        CHECK (status IN ('Booked','Cancelled','Completed')),
+    created_date DATETIME DEFAULT GETDATE(),
+    FOREIGN KEY (lt_room_id) REFERENCES LT_Room(lt_room_id),
+    FOREIGN KEY (tutor_id) REFERENCES Tutor(tutor_id),
+    FOREIGN KEY (course_id) REFERENCES Course(course_id),
+    FOREIGN KEY (study_group_id) REFERENCES Study_Group(study_group_id),
+    CHECK (start_time < end_time)
+);
+GO
+
+/* ==========================================================
+   STEP 9: COURSE LEAVE AND SETTLEMENT
+   ========================================================== */
+
+-- 34. Course_Leave_Settlement: records fee calculation when a course is left.
+CREATE TABLE Course_Leave_Settlement
+(
+    settlement_id INT IDENTITY(1,1) PRIMARY KEY,
+    request_group_id INT NOT NULL UNIQUE,
+    fee_id INT NOT NULL,
+    student_id INT NOT NULL,
+    tutor_id INT NOT NULL,
+    course_id INT NOT NULL,
+    initiated_by_user_id INT NOT NULL,
+    initiated_by_role VARCHAR(20) NOT NULL CHECK (initiated_by_role IN ('Student','Tutor')),
+    completed_class_count INT NOT NULL,
+    completed_hours DECIMAL(10,2) NOT NULL,
+    hourly_rate DECIMAL(10,2) NOT NULL,
+    payable_amount DECIMAL(10,2) NOT NULL,
+    created_date DATETIME2(0) NOT NULL,
+    FOREIGN KEY (request_group_id) REFERENCES Request_Group(request_group_id),
+    FOREIGN KEY (fee_id) REFERENCES Student_Course_Fee(fee_id),
+    FOREIGN KEY (student_id) REFERENCES Student(student_id),
+    FOREIGN KEY (tutor_id) REFERENCES Tutor(tutor_id),
+    FOREIGN KEY (course_id) REFERENCES Course(course_id),
+    FOREIGN KEY (initiated_by_user_id) REFERENCES Users(user_id),
+    CHECK (completed_class_count >= 0),
+    CHECK (completed_hours >= 0),
+    CHECK (hourly_rate >= 0),
+    CHECK (payable_amount >= 0)
+);
+GO
+
+/* ==========================================================
+   STEP 10: COMPLAINT TABLES
+   ========================================================== */
+
+-- 35. Complaint: complaints submitted by students or tutors.
+CREATE TABLE Complaint
+(
+    complaint_id INT IDENTITY(1,1) PRIMARY KEY,
+    complainant_user_id INT NOT NULL,
+    accused_user_id INT NOT NULL,
+    related_request_id INT,
+    complaint_reason VARCHAR(80) NOT NULL,
+    other_reason NVARCHAR(200),
+    complaint_description NVARCHAR(4000) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'Pending'
+        CHECK (status IN ('Pending','UnderReview','Resolved','Rejected')),
+    admin_response NVARCHAR(4000),
+    reviewed_by_user_id INT,
+    created_at DATETIME2(0) NOT NULL DEFAULT SYSUTCDATETIME(),
+    updated_at DATETIME2(0) NOT NULL DEFAULT SYSUTCDATETIME(),
+    resolved_at DATETIME2(0),
+    FOREIGN KEY (complainant_user_id) REFERENCES Users(user_id),
+    FOREIGN KEY (accused_user_id) REFERENCES Users(user_id),
+    FOREIGN KEY (related_request_id) REFERENCES Request(request_id),
+    FOREIGN KEY (reviewed_by_user_id) REFERENCES Users(user_id),
+    CHECK (complainant_user_id <> accused_user_id),
+    CHECK (complaint_reason IN
+    ('Misbehavior / Misconduct','Unprofessional Behavior','Payment Issues',
+     'Attendance Issues','Harassment / Inappropriate Behavior',
+     'Violation of Terms and Conditions','Communication Issues','Other'))
+);
+GO
+
+-- 36. Complaint_Status_History: keeps old and new complaint status.
+CREATE TABLE Complaint_Status_History
+(
+    complaint_status_history_id INT IDENTITY(1,1) PRIMARY KEY,
+    complaint_id INT NOT NULL,
+    previous_status VARCHAR(20),
+    new_status VARCHAR(20) NOT NULL,
+    admin_response NVARCHAR(4000),
+    changed_by_user_id INT NOT NULL,
+    changed_by_role VARCHAR(20) NOT NULL
+        CHECK (changed_by_role IN ('Student','Tutor','Admin')),
+    created_at DATETIME2(0) NOT NULL DEFAULT SYSUTCDATETIME(),
+    FOREIGN KEY (complaint_id) REFERENCES Complaint(complaint_id),
+    FOREIGN KEY (changed_by_user_id) REFERENCES Users(user_id)
+);
+GO
+
+/* ==========================================================
+   STEP 11: NOTIFICATION AND REMINDER TABLES
+   ========================================================== */
+
+-- 37. Notification: in-app notifications for users.
+CREATE TABLE Notification
+(
+    notification_id BIGINT IDENTITY(1,1) PRIMARY KEY,
+    user_id INT NOT NULL,
+    notification_type VARCHAR(40) NOT NULL,
+    title NVARCHAR(160) NOT NULL,
+    message NVARCHAR(1000) NOT NULL,
+    related_request_id INT,
+    related_payment_id INT,
+    related_class_id INT,
+    is_read BIT NOT NULL DEFAULT 0,
+    created_at DATETIME2(0) NOT NULL DEFAULT SYSUTCDATETIME(),
+    read_at DATETIME2(0),
+    dedupe_key VARCHAR(200) NOT NULL,
+    action_route VARCHAR(80),
+    action_id INT,
+    FOREIGN KEY (user_id) REFERENCES Users(user_id),
+    FOREIGN KEY (related_request_id) REFERENCES Request(request_id),
+    FOREIGN KEY (related_payment_id) REFERENCES Payment(payment_id),
+    FOREIGN KEY (related_class_id) REFERENCES Request(request_id),
+    CHECK (notification_type IN
+    ('NewTutorRequest','RequestAccepted','RequestRejected','UpcomingClassReminder',
+     'ClassRescheduled','PaymentRecorded','PaymentConfirmed')),
+    CHECK ((is_read = 0 AND read_at IS NULL) OR (is_read = 1 AND read_at IS NOT NULL)),
+    UNIQUE (user_id, dedupe_key)
+);
+GO
+
+-- 38. Class_Reminder: reminder status for a confirmed class and its recipients.
+CREATE TABLE Class_Reminder
+(
+    reminder_id INT IDENTITY(1,1) PRIMARY KEY,
+    request_id INT NOT NULL,
+    recipient_role VARCHAR(20) NOT NULL,
+    tutor_id INT,
+    student_id INT,
+    sent_count INT NOT NULL DEFAULT 0,
+    last_sent_at DATETIME,
+    is_accepted BIT NOT NULL DEFAULT 0,
+    accepted_at DATETIME,
+    created_date DATETIME NOT NULL DEFAULT GETDATE(),
+    FOREIGN KEY (request_id) REFERENCES Request(request_id),
+    FOREIGN KEY (tutor_id) REFERENCES Tutor(tutor_id),
+    FOREIGN KEY (student_id) REFERENCES Student(student_id),
+    UNIQUE (request_id, recipient_role)
+);
+GO
+
+/* ============================================================================
+   House of Tutor - Payment Management System UPDATE Script
+   ----------------------------------------------------------------------------
+   READ FIRST:
+   The core payment database objects were ALREADY created (verified in
+   HouseOfTutor.sql):
+
+     1. dbo.Tutor_Payment_Account   (Tutor Account table)      - section "1. TUTOR PAYMENT ACCOUNT"
+     2. dbo.Parent_Student                                    - section "2. PARENT-STUDENT RELATIONSHIP"
+     3. dbo.Payment ALTER TABLE additions                     - sections "3. PAYMENT TABLE ADDITIONS"
+        (submitted_by_user_id, transaction_reference, payment_proof_path,
+         payment_status, rejection_reason, reviewed_at,
+         reviewed_by_tutor_id, account_id, paid_to_bank_name,
+         paid_to_account_holder, paid_to_account_number)
+     4. Payment FKs / CK_Payment_PaymentStatus / indexes      - section "4. PAYMENT FOREIGN KEYS"
+     5. dbo.Notification table (+ related_payment_id FK)      - HouseOfTutor.sql ~line 850
+
+   THIS SCRIPT ONLY ADDS THE REMAINING CHANGES REQUIRED BY THE UPDATED
+   PAYMENT WORKFLOW. It is fully idempotent - run it as many times as you
+   want. Nothing here drops or rewrites existing payment data.
+
+   REQUIRED FOR:
+   - 'PaymentRejected' in-app notification type (existing CHECK constraint
+     on Notification.notification_type does not include it yet).
+   - Lookup index for payment history filtered by submitter.
+   - Default-safe verification columns already exist; verified below.
+   ========================================================================== */
+
+
+/* ============================================================================
+   1. NOTIFICATION: allow the 'PaymentRejected' notification type
+   ----------------------------------------------------------------------------
+   Existing allowed types:
+     'NewTutorRequest','RequestAccepted','RequestRejected',
+     'UpcomingClassReminder','ClassRescheduled',
+     'PaymentRecorded','PaymentConfirmed'
+
+   The updated payment workflow reuses:
+     PaymentRecorded  -> payment submitted   (Tutor notified)
+     PaymentConfirmed -> payment accepted    (Student/Parent notified)
+     PaymentRejected  -> payment rejected    (Student/Parent notified)  [NEW]
+   ========================================================================== */
+
+IF EXISTS
+(
+    SELECT 1
+    FROM sys.check_constraints
+    WHERE name = N'CK_Notification_Type'
+      AND parent_object_id = OBJECT_ID(N'dbo.Notification')
+)
+BEGIN
+    ALTER TABLE dbo.Notification DROP CONSTRAINT CK_Notification_Type;
+END;
+GO
+
+IF NOT EXISTS
+(
+    SELECT 1
+    FROM sys.check_constraints
+    WHERE name = N'CK_Notification_Type'
+      AND parent_object_id = OBJECT_ID(N'dbo.Notification')
+)
+BEGIN
+    ALTER TABLE dbo.Notification
+    ADD CONSTRAINT CK_Notification_Type CHECK (notification_type IN
+        ('NewTutorRequest','RequestAccepted','RequestRejected','UpcomingClassReminder','ClassRescheduled','PaymentRecorded','PaymentConfirmed','PaymentRejected'));
+END;
+GO
+
+
+/* ============================================================================
+   2. PAYMENT: extra index for "who submitted" lookups (payment history)
+   ========================================================================== */
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Payment_SubmittedBy')
+    CREATE INDEX IX_Payment_SubmittedBy
+    ON dbo.Payment(submitted_by_user_id)
+    INCLUDE (fee_id, amount, payment_status, payment_date);
+GO
+
+/* Optional but recommended: fast outstanding-balance lookups per fee
+   (only accepted payments reduce the balance). */
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Payment_Fee_Accepted')
+    CREATE INDEX IX_Payment_Fee_Accepted
+    ON dbo.Payment(fee_id, payment_status)
+    INCLUDE (amount, tutor_status);
+GO
+
+
+/* ============================================================================
+   3. VERIFICATION OF EXISTING OBJECTS (informational only - no changes)
+   ----------------------------------------------------------------------------
+   Run these SELECTs to confirm your database already contains everything
+   the backend expects. All should return rows.
+   ========================================================================== */
+
+-- Should return the 11 added Payment columns:
+SELECT COL_NAME(OBJECT_ID('dbo.Payment'), c.column_id) AS payment_column
+FROM sys.columns c
+WHERE c.object_id = OBJECT_ID('dbo.Payment')
+  AND c.name IN ('submitted_by_user_id','transaction_reference','payment_proof_path',
+                 'payment_status','rejection_reason','reviewed_at','reviewed_by_tutor_id',
+                 'account_id','paid_to_bank_name','paid_to_account_holder','paid_to_account_number')
+ORDER BY 1;
+
+-- Should return 1 row (Tutor Account table):
+SELECT OBJECT_ID('dbo.Tutor_Payment_Account') AS tutor_account_table;
+
+-- Should return 1 row (Parent_Student table):
+SELECT OBJECT_ID('dbo.Parent_Student') AS parent_student_table;
+
+-- payment_status must default to 'Pending' and only allow Pending/Accepted/Rejected:
+SELECT name, definition
+FROM sys.check_constraints
+WHERE parent_object_id = OBJECT_ID('dbo.Payment')
+  AND name = 'CK_Payment_PaymentStatus';
+
+
+/* ============================================================================
+   4. PAYMENT STATUS REFERENCE (used by backend + frontend)
+   ----------------------------------------------------------------------------
+   payment_status (new verification workflow):
+     'Pending'   -> submitted by Student/Parent, awaiting tutor verification
+     'Accepted'  -> tutor verified the transaction; reduces outstanding balance
+     'Rejected'  -> tutor rejected; has rejection_reason; does NOT reduce balance
+
+   tutor_status (legacy column, kept in sync for backward compatibility):
+     'Pending'     <-> payment_status 'Pending'
+     'Received'    <-> payment_status 'Accepted'
+     'NotReceived' <-> payment_status 'Rejected'
+
+   parent_status:
+     'Sent'  -> payment submitted by Student/Parent
+     'Paid'  -> payment accepted by Tutor
+
+   BALANCE RULE (implemented in all backend queries):
+     outstanding = Student_Course_Fee.total_fee
+                   - SUM(Payment.amount WHERE payment_status = 'Accepted'
+                                           OR tutor_status = 'Received')
+   Legacy rows created before this update have tutor_status = 'Received'
+   with payment_status = 'Pending'; the OR keeps them counted correctly.
+   Partial payments are supported: payment_type = 'Partial' | 'Full'.
+   ========================================================================== */
+
+PRINT 'Payment system database updates applied.';
+GO
+
+/* ==========================================================
+   STEP 12: BASIC SAMPLE DATA
+   These are only a few sample rows to demonstrate INSERT.
+   Add the remaining real project data through your application.
+   ========================================================== */
+
+-- Add an admin user.
+INSERT INTO Users (full_name, email, phone, cnic, password, role)
+VALUES ('System Admin', 'admin@gmail.com', '03000000000',
+        '0000000000000', 'Admin@123', 'Admin');
+GO
+
+-- Add programming languages.
+INSERT INTO Programming_Language (language_name)
+VALUES ('C'), ('C++'), ('Java'), ('Python'), ('C#'), ('JavaScript'),
+       ('PHP'), ('Dart'), ('Kotlin'), ('Swift'), ('SQL');
+GO
+
+
+/* ==========================================================
+   STEP 13: BASIC SQL COMMAND EXAMPLES
+   Run these examples separately when you need them.
+   Do not run UPDATE or DELETE examples without checking IDs.
+   ========================================================== */
+
+-- SELECT: display all records.
+SELECT * FROM Users;
+SELECT * FROM Student;
+SELECT * FROM Tutor;
+SELECT * FROM Course;
+
+-- WHERE: display records that match a condition.
+SELECT * FROM Users WHERE role = 'Student';
+SELECT * FROM Course WHERE course_id = 1;
+
+-- ORDER BY: show records in ascending or descending order.
+SELECT * FROM Course ORDER BY course_title ASC;
+SELECT * FROM Course ORDER BY course_id DESC;
+
+-- INSERT: add one new record.
+-- Example: create a student login account.
+-- INSERT INTO Users (full_name, email, phone, role)
+-- VALUES ('Ali Khan', 'ali@example.com', '03001234567', 'Student');
+
+-- UPDATE: change an existing record.
+-- Always use WHERE so that only the required row is changed.
+-- UPDATE Course SET standard_duration_weeks = 12 WHERE course_id = 1;
+
+-- DELETE: remove a record.
+-- Always check related foreign keys before deleting.
+-- DELETE FROM Course WHERE course_id = 3;
+
+-- COUNT: count records.
+SELECT COUNT(*) AS total_users FROM Users;
+SELECT COUNT(*) AS total_courses FROM Course;
+
+-- GROUP BY: count tutors according to teaching mode.
+SELECT teaching_mode, COUNT(*) AS total_tutors
+FROM Tutor
+GROUP BY teaching_mode;
+
+-- JOIN: show tutor name with tutor details.
+SELECT Users.full_name, Tutor.qualification, Tutor.experience
+FROM Users
+INNER JOIN Tutor ON Users.user_id = Tutor.user_id;
+
+-- JOIN: show student name and course title.
+SELECT Users.full_name, Course.course_title
+FROM Student
+INNER JOIN Users ON Student.user_id = Users.user_id
+INNER JOIN Student_Course ON Student.student_id = Student_Course.student_id
+INNER JOIN Course ON Student_Course.course_id = Course.course_id;
+
+-- Check the number of tables in this database.
+SELECT name AS table_name
+FROM sys.tables
+ORDER BY name;
+GO
+
+/*
+==============================================================
+END OF HOUSE OF TUTOR DATABASE SCRIPT
+==============================================================
+
+SOURCE-BASED NOTES:
+1. The original GitHub file contains a large generated seed-data
+   section (20 sample records for many tables). This beginner
+   version uses a few simple INSERT examples instead of the
+   advanced generated-data commands.
+2. The original file also contains test SELECT, UPDATE and DELETE
+   statements. Those are shown here as basic examples, with
+   destructive examples commented out.
+3. Password is kept as a column because it exists in the source
+   schema. In a real application, store password hashes, never
+   plain-text passwords.
+4. This script is intended for a fresh database. Do not execute
+   the CREATE TABLE statements on top of tables that already exist.
+==============================================================
+*/

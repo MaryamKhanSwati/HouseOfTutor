@@ -45,7 +45,7 @@ namespace HouseofTutorAPI.Services
                 _scopeFactory.CreateScope();
 
             var db = scope.ServiceProvider
-                .GetRequiredService<HouseofTutorDbContext>();
+                .GetRequiredService<HouseofTutorContext>();
             var notificationService = scope.ServiceProvider.GetRequiredService<NotificationService>();
 
             var now = DateTime.Now;

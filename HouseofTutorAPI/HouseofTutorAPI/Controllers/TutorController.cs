@@ -17,7 +17,7 @@ namespace HouseofTutorAPI.Controllers
     [Authorize]
     public class TutorController : ControllerBase
     {
-        private readonly HouseofTutorDbContext db;
+        private readonly HouseofTutorContext db;
 
         private readonly IWebHostEnvironment _environment;
         private readonly CourseLeaveService _courseLeaveService;
@@ -26,7 +26,7 @@ namespace HouseofTutorAPI.Controllers
         public object env { get; private set; }
 
         public TutorController(
-            HouseofTutorDbContext _db,
+            HouseofTutorContext _db,
             IWebHostEnvironment env,
             CourseLeaveService courseLeaveService,
             NotificationService notificationService)
@@ -5268,7 +5268,293 @@ namespace HouseofTutorAPI.Controllers
         }
 
         // =========================================================
+        // TUTOR BANK ACCOUNT DETAILS (CRUD)
+        // One active account per tutor (UX_TutorPaymentAccount_Active).
+        // Secured: always resolved from the logged-in tutor's JWT.
+        // =========================================================
+        [Authorize(Roles = "Tutor")]
+        [HttpGet("payment-account")]
+        public async Task<IActionResult> GetPaymentAccount()
+        {
+            try
+            {
+                int userId = int.Parse(
+                    User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
+                var tutor = await db.Tutors.AsNoTracking()
+                    .FirstOrDefaultAsync(x => x.UserId == userId);
+
+                if (tutor == null)
+                    return NotFound(new
+                    {
+                        success = false,
+                        message = "Tutor not found"
+                    });
+
+                var account = await db.TutorPaymentAccounts.AsNoTracking()
+                    .Where(a =>
+                        a.TutorId == tutor.TutorId &&
+                        a.IsActive)
+                    .Select(a => new
+                    {
+                        a.AccountId,
+                        a.BankName,
+                        a.AccountHolderName,
+                        a.AccountNumber,
+                        a.AccountType,
+                        a.CreatedAt,
+                        a.UpdatedAt
+                    })
+                    .FirstOrDefaultAsync();
+
+                return Ok(new
+                {
+                    success = true,
+                    account
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    success = false,
+                    message = "Error while loading bank account details.",
+                    error = ex.Message
+                });
+            }
+        }
+
+        [Authorize(Roles = "Tutor")]
+        [HttpPost("payment-account")]
+        public async Task<IActionResult> AddPaymentAccount(PaymentAccountDto model)
+        {
+            try
+            {
+                string? validation = ValidatePaymentAccountDto(model);
+
+                if (validation != null)
+                    return BadRequest(new
+                    {
+                        success = false,
+                        message = validation
+                    });
+
+                int userId = int.Parse(
+                    User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
+                var tutor = await db.Tutors
+                    .FirstOrDefaultAsync(x => x.UserId == userId);
+
+                if (tutor == null)
+                    return NotFound(new
+                    {
+                        success = false,
+                        message = "Tutor not found"
+                    });
+
+                // Unique filtered index allows only ONE active account per tutor.
+                if (await db.TutorPaymentAccounts.AnyAsync(a =>
+                        a.TutorId == tutor.TutorId && a.IsActive))
+                {
+                    return BadRequest(new
+                    {
+                        success = false,
+                        message = "You already have an active bank account. Update or delete it instead."
+                    });
+                }
+
+                var account = new TutorPaymentAccount
+                {
+                    TutorId = tutor.TutorId,
+                    BankName = model!.BankName!.Trim(),
+                    AccountHolderName = model.AccountHolderName!.Trim(),
+                    AccountNumber = model.AccountNumber!.Trim(),
+                    AccountType =
+                        string.IsNullOrWhiteSpace(model.AccountType)
+                            ? "Bank"
+                            : model.AccountType.Trim(),
+                    IsActive = true,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                db.TutorPaymentAccounts.Add(account);
+                await db.SaveChangesAsync();
+
+                return Ok(new
+                {
+                    success = true,
+                    message = "Bank account details saved successfully.",
+                    accountId = account.AccountId
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    success = false,
+                    message = "Error while saving bank account details.",
+                    error = ex.InnerException?.Message ?? ex.Message
+                });
+            }
+        }
+
+        [Authorize(Roles = "Tutor")]
+        [HttpPut("payment-account/{accountId}")]
+        public async Task<IActionResult> UpdatePaymentAccount(int accountId, PaymentAccountDto model)
+        {
+            try
+            {
+                string? validation = ValidatePaymentAccountDto(model);
+
+                if (validation != null)
+                    return BadRequest(new
+                    {
+                        success = false,
+                        message = validation
+                    });
+
+                int userId = int.Parse(
+                    User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
+                var tutor = await db.Tutors
+                    .FirstOrDefaultAsync(x => x.UserId == userId);
+
+                if (tutor == null)
+                    return NotFound(new
+                    {
+                        success = false,
+                        message = "Tutor not found"
+                    });
+
+                // Tutors can ONLY touch their own account details.
+                var account = await db.TutorPaymentAccounts
+                    .FirstOrDefaultAsync(a =>
+                        a.AccountId == accountId &&
+                        a.TutorId == tutor.TutorId &&
+                        a.IsActive);
+
+                if (account == null)
+                    return NotFound(new
+                    {
+                        success = false,
+                        message = "Bank account not found."
+                    });
+
+                account.BankName = model!.BankName!.Trim();
+                account.AccountHolderName = model.AccountHolderName!.Trim();
+                account.AccountNumber = model.AccountNumber!.Trim();
+                account.AccountType =
+                    string.IsNullOrWhiteSpace(model.AccountType)
+                        ? account.AccountType
+                        : model.AccountType.Trim();
+                account.UpdatedAt = DateTime.UtcNow;
+
+                await db.SaveChangesAsync();
+
+                return Ok(new
+                {
+                    success = true,
+                    message = "Bank account details updated successfully."
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    success = false,
+                    message = "Error while updating bank account details.",
+                    error = ex.InnerException?.Message ?? ex.Message
+                });
+            }
+        }
+
+        [Authorize(Roles = "Tutor")]
+        [HttpDelete("payment-account/{accountId}")]
+        public async Task<IActionResult> DeletePaymentAccount(int accountId)
+        {
+            try
+            {
+                int userId = int.Parse(
+                    User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
+                var tutor = await db.Tutors
+                    .FirstOrDefaultAsync(x => x.UserId == userId);
+
+                if (tutor == null)
+                    return NotFound(new
+                    {
+                        success = false,
+                        message = "Tutor not found"
+                    });
+
+                var account = await db.TutorPaymentAccounts
+                    .FirstOrDefaultAsync(a =>
+                        a.AccountId == accountId &&
+                        a.TutorId == tutor.TutorId &&
+                        a.IsActive);
+
+                if (account == null)
+                    return NotFound(new
+                    {
+                        success = false,
+                        message = "Bank account not found."
+                    });
+
+                // Soft delete: keeps Payment.account_id history intact and
+                // the filtered unique index frees the tutor to add a new one.
+                account.IsActive = false;
+                account.UpdatedAt = DateTime.UtcNow;
+
+                await db.SaveChangesAsync();
+
+                return Ok(new
+                {
+                    success = true,
+                    message = "Bank account details deleted successfully."
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    success = false,
+                    message = "Error while deleting bank account details.",
+                    error = ex.InnerException?.Message ?? ex.Message
+                });
+            }
+        }
+
+        private static string? ValidatePaymentAccountDto(PaymentAccountDto model)
+        {
+            if (model == null)
+                return "Bank account details are required.";
+
+            if (string.IsNullOrWhiteSpace(model.BankName) ||
+                model.BankName.Trim().Length > 100)
+                return "Bank name is required (max 100 characters).";
+
+            if (string.IsNullOrWhiteSpace(model.AccountHolderName) ||
+                model.AccountHolderName.Trim().Length > 150)
+                return "Account holder name is required (max 150 characters).";
+
+            if (string.IsNullOrWhiteSpace(model.AccountNumber) ||
+                model.AccountNumber.Trim().Length > 50)
+                return "Account number is required (max 50 characters).";
+
+            var accountType =
+                string.IsNullOrWhiteSpace(model.AccountType)
+                    ? "Bank"
+                    : model.AccountType.Trim();
+
+            if (accountType != "Bank" && accountType != "MobileWallet")
+                return "Account type must be Bank or MobileWallet.";
+
+            return null;
+        }
+
+        // =========================================================
         // TUTOR PAYMENT LIST
+        // Pending verification + reviewed history + collected total.
         // =========================================================
         [Authorize]
         [HttpGet("payment-list")]
@@ -5302,13 +5588,16 @@ namespace HouseofTutorAPI.Controllers
 
 
                 // =====================================================
-                // 3. GET PAYMENT LIST
+                // 3. LOAD ALL PAYMENTS OF THIS TUTOR'S FEES
                 //
-                // IMPORTANT:
-                // Received payments are NOT shown in the list.
+                // Accepted = payment_status 'Accepted' OR legacy
+                //            tutor_status 'Received'
+                // Rejected = payment_status 'Rejected' OR legacy
+                //            tutor_status 'NotReceived'
+                // Everything else stays Pending Tutor Verification.
                 // =====================================================
 
-                var payments = (
+                var rows = (
                     from payment in db.Payments
 
                     join fee in db.StudentCourseFees
@@ -5324,50 +5613,77 @@ namespace HouseofTutorAPI.Controllers
                         on fee.CourseId equals course.CourseId
 
                     where fee.TutorId == tutor.TutorId
-                          && payment.TutorStatus != "Received"
 
                     select new
                     {
                         payment.PaymentId,
+                        payment.FeeId,
                         Student = user.FullName,
                         Course = course.CourseTitle,
                         payment.Amount,
                         payment.PaymentType,
                         payment.ParentStatus,
                         payment.TutorStatus,
-                        payment.PaymentDate
+                        payment.PaymentDate,
+                        payment.PaymentStatus,
+                        payment.PaymentProofPath,
+                        payment.TransactionReference,
+                        payment.RejectionReason,
+                        payment.ReviewedAt,
+                        payment.ReviewedByTutorId,
+                        payment.SubmittedByUserId,
+                        payment.AccountId,
+                        payment.PaidToBankName,
+                        payment.PaidToAccountHolder,
+                        payment.PaidToAccountNumber
                     }
                 ).ToList();
 
 
+                var pendingRows = rows
+                    .Where(r =>
+                        !(r.PaymentStatus == "Accepted" || r.TutorStatus == "Received") &&
+                        !(r.PaymentStatus == "Rejected" || r.TutorStatus == "NotReceived"))
+                    .OrderBy(r => r.PaymentDate)
+                    .ToList();
+
+                var historyRows = rows
+                    .Where(r =>
+                        (r.PaymentStatus == "Accepted" || r.TutorStatus == "Received") ||
+                        (r.PaymentStatus == "Rejected" || r.TutorStatus == "NotReceived"))
+                    .OrderByDescending(r => r.PaymentDate)
+                    .ToList();
+
+
                 // =====================================================
-                // 4. CALCULATE TOTAL COLLECTED
+                // 4. TOTAL COLLECTED
                 //
-                // Only payments whose TutorStatus is "Received"
-                // are counted in TotalCollected.
+                // Only ACCEPTED payments count as received money.
+                // Rejected payments never reduce the balance.
                 // =====================================================
 
-                decimal totalCollected = (
-                    from payment in db.Payments
+                decimal totalCollected = rows
+                    .Where(r =>
+                        r.PaymentStatus == "Accepted" ||
+                        r.TutorStatus == "Received")
+                    .Sum(r => (decimal?)(r.Amount ?? 0)) ?? 0;
 
-                    join fee in db.StudentCourseFees
-                        on payment.FeeId equals fee.FeeId
-
-                    where fee.TutorId == tutor.TutorId
-                          && payment.TutorStatus == "Received"
-
-                    select (decimal?)payment.Amount
-                ).Sum() ?? 0;
+                decimal totalPendingAmount = pendingRows
+                    .Sum(r => (decimal?)(r.Amount ?? 0)) ?? 0;
 
 
                 // =====================================================
-                // 5. RETURN BOTH
+                // 5. RETURN BOTH LISTS
+                //    "payments" keeps its original meaning: pending.
                 // =====================================================
 
                 return Ok(new
                 {
-                    payments = payments,
-                    totalCollected = totalCollected
+                    payments = pendingRows,
+                    history = historyRows,
+                    totalCollected,
+                    totalPendingAmount,
+                    pendingCount = pendingRows.Count
                 });
             }
             catch (Exception ex)
@@ -5380,16 +5696,27 @@ namespace HouseofTutorAPI.Controllers
             }
         }
 
-        //Update Payment status Recieved or Not Recieved 
+        // =========================================================
+        // PAYMENT VERIFICATION (ACCEPT / REJECT)
+        //
+        // payment-verify -> payment_status 'Accepted',
+        //                   tutor_status 'Received'
+        // payment-reject -> payment_status 'Rejected',
+        //                   tutor_status 'NotReceived' + reason
+        // payment-status -> legacy route kept for backward
+        //                   compatibility; maps Received/NotReceived
+        //                   onto the SAME shared decision logic.
+        // =========================================================
         [Authorize]
         [HttpPut("payment-status")]
         public async Task<IActionResult> UpdatePaymentStatus(PaymentStatusModel model)
         {
-            var payment = db.Payments
-                .FirstOrDefault(x => x.PaymentId == model.PaymentId);
-
-            if (payment == null)
-                return NotFound();
+            if (model == null)
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Request body is required."
+                });
 
             if (model.Status != "Received" &&
                 model.Status != "NotReceived")
@@ -5397,16 +5724,209 @@ namespace HouseofTutorAPI.Controllers
                 return BadRequest("Invalid Status.");
             }
 
-            payment.TutorStatus = model.Status;
+            return await ApplyPaymentDecisionAsync(
+                model.PaymentId,
+                model.Status == "Received",
+                model.Status == "NotReceived" ? model.Reason : null);
+        }
 
-            await db.SaveChangesAsync();
-            if (model.Status == "Received")
-                await _notificationService.TryNotifyPaymentConfirmedAsync(payment.PaymentId);
+        [Authorize(Roles = "Tutor")]
+        [HttpPut("payment-verify/{paymentId}")]
+        public Task<IActionResult> VerifyPayment(int paymentId)
+            => ApplyPaymentDecisionAsync(paymentId, true, null);
 
-            return Ok(new
+        [Authorize(Roles = "Tutor")]
+        [HttpPut("payment-reject/{paymentId}")]
+        public async Task<IActionResult> RejectPayment(int paymentId, [FromBody] RejectPaymentDto model)
+        {
+            if (model == null || string.IsNullOrWhiteSpace(model.Reason))
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Rejection reason is required."
+                });
+
+            if (model.Reason.Trim().Length > 500)
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Rejection reason cannot exceed 500 characters."
+                });
+
+            return await ApplyPaymentDecisionAsync(
+                paymentId,
+                false,
+                model.Reason.Trim());
+        }
+
+        private async Task<IActionResult> ApplyPaymentDecisionAsync(
+            int paymentId,
+            bool accepted,
+            string? rejectionReason)
+        {
+            try
             {
-                Message = "Payment Status Updated."
-            });
+                // =====================================================
+                // 1. LOGGED-IN TUTOR FROM JWT
+                // =====================================================
+
+                int userId = int.Parse(
+                    User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
+                var tutor = await db.Tutors
+                    .FirstOrDefaultAsync(x => x.UserId == userId);
+
+                if (tutor == null)
+                    return NotFound(new
+                    {
+                        success = false,
+                        message = "Tutor not found"
+                    });
+
+
+                // =====================================================
+                // 2. AUTHORIZATION: only payments of THIS tutor's
+                //    courses can be verified
+                // =====================================================
+
+                var payment = await db.Payments
+                    .Include(p => p.Fee)
+                    .FirstOrDefaultAsync(p =>
+                        p.PaymentId == paymentId);
+
+                if (payment == null ||
+                    payment.Fee == null ||
+                    payment.Fee.TutorId != tutor.TutorId)
+                {
+                    return NotFound(new
+                    {
+                        success = false,
+                        message = "Payment not found for your courses."
+                    });
+                }
+
+
+                // =====================================================
+                // 3. PROPER WORKFLOW: a tutor can never verify a
+                //    payment they submitted themselves
+                // =====================================================
+
+                if (payment.SubmittedByUserId == tutor.UserId)
+                {
+                    return BadRequest(new
+                    {
+                        success = false,
+                        message = "You cannot verify a payment you submitted yourself."
+                    });
+                }
+
+
+                bool alreadyAccepted =
+                    payment.PaymentStatus == "Accepted" ||
+                    payment.TutorStatus == "Received";
+
+                bool alreadyRejected =
+                    payment.PaymentStatus == "Rejected" ||
+                    payment.TutorStatus == "NotReceived";
+
+
+                // =====================================================
+                // 4. IDEMPOTENCY: never accept/reject twice
+                //    (prevents duplicate balance updates)
+                // =====================================================
+
+                if (accepted && alreadyAccepted)
+                    return Ok(new
+                    {
+                        success = true,
+                        alreadyProcessed = true,
+                        paymentId = payment.PaymentId,
+                        status = "Accepted",
+                        message = "Payment was already accepted."
+                    });
+
+                if (!accepted && alreadyRejected)
+                    return Ok(new
+                    {
+                        success = true,
+                        alreadyProcessed = true,
+                        paymentId = payment.PaymentId,
+                        status = "Rejected",
+                        message = "Payment was already rejected."
+                    });
+
+                if (accepted && alreadyRejected)
+                    return BadRequest(new
+                    {
+                        success = false,
+                        message = "This payment was rejected. Ask the student/parent to submit corrected payment proof."
+                    });
+
+                if (!accepted && alreadyAccepted)
+                    return BadRequest(new
+                    {
+                        success = false,
+                        message = "This payment was already accepted and cannot be rejected."
+                    });
+
+
+                // =====================================================
+                // 5. UPDATE INSIDE A DATABASE TRANSACTION
+                // =====================================================
+
+                await using var transaction =
+                    await db.Database.BeginTransactionAsync();
+
+                if (accepted)
+                {
+                    payment.PaymentStatus = "Accepted";
+                    payment.TutorStatus = "Received";
+                    payment.ParentStatus = "Paid";
+                    payment.RejectionReason = null;
+                }
+                else
+                {
+                    payment.PaymentStatus = "Rejected";
+                    payment.TutorStatus = "NotReceived";
+                    payment.RejectionReason = rejectionReason;
+                }
+
+                payment.ReviewedAt = DateTime.UtcNow;
+                payment.ReviewedByTutorId = tutor.TutorId;
+
+                await db.SaveChangesAsync();
+                await transaction.CommitAsync();
+
+
+                // =====================================================
+                // 6. IN-APP NOTIFICATIONS (existing service, in-app only)
+                // =====================================================
+
+                if (accepted)
+                    await _notificationService.TryNotifyPaymentConfirmedAsync(payment.PaymentId);
+                else
+                    await _notificationService.TryNotifyPaymentRejectedAsync(payment.PaymentId, rejectionReason);
+
+
+                return Ok(new
+                {
+                    success = true,
+                    paymentId = payment.PaymentId,
+                    status = payment.PaymentStatus,
+                    message = accepted
+                        ? "Payment accepted. Outstanding balance updated."
+                        : "Payment rejected. The student/parent has been notified."
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    success = false,
+                    message = "Unable to update payment verification.",
+                    error = ex.InnerException?.Message ?? ex.Message
+                });
+            }
         }
 
         [Authorize]
@@ -6059,6 +6579,22 @@ namespace HouseofTutorAPI.Controllers
     {
         public int PaymentId { get; set; }
         public string Status { get; set; } // Received / NotReceived
+        public string? Reason { get; set; } // optional rejection reason (legacy route)
+    }
+
+    // POST /Tutor/payment-reject/{paymentId}
+    public class RejectPaymentDto
+    {
+        public string? Reason { get; set; }
+    }
+
+    // POST/PUT /Tutor/payment-account
+    public class PaymentAccountDto
+    {
+        public string? BankName { get; set; }
+        public string? AccountHolderName { get; set; }
+        public string? AccountNumber { get; set; }
+        public string? AccountType { get; set; } // Bank / MobileWallet
     }
 
     public class RescheduleRequestDto

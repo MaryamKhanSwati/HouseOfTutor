@@ -36,9 +36,9 @@ public sealed class ComplaintController : ControllerBase
         "Other"
     };
 
-    private readonly HouseofTutorDbContext _db;
+    private readonly HouseofTutorContext _db;
 
-    public ComplaintController(HouseofTutorDbContext db)
+    public ComplaintController(HouseofTutorContext db)
     {
         _db = db;
     }

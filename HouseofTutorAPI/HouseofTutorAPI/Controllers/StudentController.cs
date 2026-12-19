@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.ComponentModel.DataAnnotations;
 using System.IdentityModel.Tokens.Jwt;
+using System.Net.Http.Json;
 using System.Linq;
 using System.Security.Claims;
 using static System.Runtime.InteropServices.JavaScript.JSType;
@@ -18,13 +19,13 @@ namespace HouseofTutorAPI.Controllers
     [Authorize]
     public class StudentController : ControllerBase
     {
-        private readonly HouseofTutorDbContext db;
+        private readonly HouseofTutorContext db;
         private readonly IWebHostEnvironment _environment;
         private readonly CourseLeaveService _courseLeaveService;
         private readonly NotificationService _notificationService;
 
         public StudentController(
-            HouseofTutorDbContext _db,
+            HouseofTutorContext _db,
             IWebHostEnvironment environment,
             CourseLeaveService courseLeaveService,
             NotificationService notificationService)
@@ -597,6 +598,262 @@ namespace HouseofTutorAPI.Controllers
                 classes_per_week = plan.ClassesPerWeek,
                 total_classes = 16
             });
+        }
+
+
+        // =====================================================
+        // TOP 5 TUTOR RECOMMENDATIONS
+        // =====================================================
+        // This is a read-only recommendation endpoint. It deliberately does
+        // not change Student_Course or create a second enrollment mechanism.
+        // Tutor selection continues through the existing create-request flow.
+        [Authorize]
+        [HttpGet("top-tutors")]
+        public async Task<IActionResult> GetTopTutors([FromQuery] int courseId)
+        {
+            try
+            {
+                if (courseId <= 0)
+                {
+                    return BadRequest(new { message = "A valid course is required." });
+                }
+
+                var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)
+                                  ?? User.FindFirst("sub");
+
+                if (!int.TryParse(userIdClaim?.Value, out int userId))
+                {
+                    return Unauthorized(new { message = "Invalid token." });
+                }
+
+                var student = await db.Students
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.UserId == userId);
+
+                if (student == null)
+                {
+                    return NotFound(new { message = "Student not found." });
+                }
+
+                var course = await db.Courses
+                    .AsNoTracking()
+                    .Where(c => c.CourseId == courseId)
+                    .Select(c => new { c.CourseId, c.CourseTitle })
+                    .FirstOrDefaultAsync();
+
+                if (course == null)
+                {
+                    return NotFound(new { message = "Course not found." });
+                }
+
+                var enrollment = await db.StudentCourses
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(sc =>
+                        sc.StudentId == student.StudentId &&
+                        sc.CourseId == courseId);
+
+                // A Tutor_Course row is the existing record that says a tutor
+                // teaches the selected course. Approved is the current admin
+                // status; Active is retained for existing/seeded records.
+                // Rejected course verification is not eligible. Pending stays
+                // visible for compatibility with the existing tutor search.
+                var eligibleTutors = await
+                (
+                    from tc in db.TutorCourses.AsNoTracking()
+                    join t in db.Tutors.AsNoTracking()
+                        on tc.TutorId equals t.TutorId
+                    join u in db.Users.AsNoTracking()
+                        on t.UserId equals u.UserId
+                    where
+                        tc.CourseId == courseId &&
+                        (t.Status == "Approved" || t.Status == "Active") &&
+                        (t.TeachingMode == "Visiting" ||
+                         t.TeachingMode == "Non-Visiting") &&
+                        u.AccountStatus == "Active" &&
+                        tc.GradeVerificationStatus != "Rejected"
+                    select new
+                    {
+                        TutorId = t.TutorId,
+                        TutorName = u.FullName,
+                        Qualification = t.Qualification,
+                        Experience = t.Experience,
+                        TeachingMode = t.TeachingMode,
+                        Location = t.Location,
+                        Institute = tc.Institute,
+                        Grade = tc.Grade,
+                        LabCompleted = tc.LabCompleted,
+                        VerificationStatus = tc.GradeVerificationStatus
+                    }
+                ).ToListAsync();
+
+                var eligibleTutorIds = eligibleTutors
+                    .Select(x => x.TutorId)
+                    .ToList();
+
+                // Use actual student feedback for this course only. This matches
+                // the rating scope used by the existing tutor search endpoints.
+                // Null ratings and feedback not marked as Student are excluded.
+                var ratings = await db.Feedbacks
+                    .AsNoTracking()
+                    .Where(f =>
+                        f.CourseId == courseId &&
+                        f.FeedbackBy == "Student" &&
+                        f.StudentId != null &&
+                        f.TutorId != null &&
+                        f.Rating != null &&
+                        eligibleTutorIds.Contains(f.TutorId.GetValueOrDefault()))
+                    .GroupBy(f => f.TutorId.GetValueOrDefault())
+                    .Select(g => new
+                    {
+                        TutorId = g.Key,
+                        AverageRating = g.Average(x => x.Rating),
+                        TotalFeedback = g.Count()
+                    })
+                    .ToListAsync();
+
+                var ratingsLookup = ratings.ToDictionary(x => x.TutorId);
+
+                // Do not round before ordering: the unrounded database average
+                // determines rank. Ties use feedback count and then stable
+                // name/id ordering so the result is deterministic.
+                var rankedTutors = eligibleTutors
+                    .Select(x =>
+                    {
+                        ratingsLookup.TryGetValue(x.TutorId, out var rating);
+
+                        return new
+                        {
+                            x.TutorId,
+                            x.TutorName,
+                            x.Qualification,
+                            x.Experience,
+                            x.TeachingMode,
+                            x.Location,
+                            x.Institute,
+                            x.Grade,
+                            x.LabCompleted,
+                            x.VerificationStatus,
+                            AverageRating = rating == null
+                                ? 0d
+                                : rating.AverageRating ?? 0d,
+                            TotalFeedback = rating?.TotalFeedback ?? 0
+                        };
+                    })
+                    .OrderByDescending(x => x.AverageRating)
+                    .ThenByDescending(x => x.TotalFeedback)
+                    .ThenBy(x => x.TutorName ?? string.Empty)
+                    .ThenBy(x => x.TutorId)
+                    .Take(5)
+                    .ToList();
+
+                var topTutorIds = rankedTutors
+                    .Select(x => x.TutorId)
+                    .ToList();
+
+                // Load profile-only relations for just the five returned tutors,
+                // rather than adding a second profile controller or service.
+                var previousTeachers = await db.TutorPreviousTeachers
+                    .AsNoTracking()
+                    .Where(x =>
+                        topTutorIds.Contains(x.TutorId) &&
+                        (x.CourseId == courseId || x.CourseId == null))
+                    .Select(x => new
+                    {
+                        TutorId = x.TutorId,
+                        PreviousTeacherId = x.PreviousTeacherId,
+                        TeacherName = x.TeacherName,
+                        Institute = x.Institute,
+                        CourseId = x.CourseId,
+                        StudyYear = x.StudyYear,
+                        Description = x.Description
+                    })
+                    .ToListAsync();
+
+                var programmingLanguages = await
+                (
+                    from tpl in db.TutorCourseProgrammingLanguages.AsNoTracking()
+                    join pl in db.ProgrammingLanguages.AsNoTracking()
+                        on tpl.LanguageId equals pl.LanguageId
+                    where
+                        topTutorIds.Contains(tpl.TutorId) &&
+                        tpl.CourseId == courseId &&
+                        pl.Status == true
+                    select new
+                    {
+                        TutorId = tpl.TutorId,
+                        LanguageId = pl.LanguageId,
+                        LanguageName = pl.LanguageName
+                    }
+                ).ToListAsync();
+
+                return Ok(new
+                {
+                    success = true,
+                    course_id = course.CourseId,
+                    course_name = course.CourseTitle,
+                    is_enrolled = enrollment != null,
+                    rating_scope = "selected_course",
+                    total_eligible_tutors = eligibleTutors.Count,
+                    rated_eligible_tutors = ratings.Count,
+                    total_returned = rankedTutors.Count,
+                    tutors = rankedTutors.Select((x, index) => new
+                    {
+                        rank = index + 1,
+                        tutor_id = x.TutorId,
+                        tutor_name = x.TutorName,
+
+                        // The current Users table has no profile-picture
+                        // column. The React Native screen uses its bundled
+                        // avatar fallback when this value is null; no schema
+                        // or duplicate profile table is introduced here.
+                        profile_picture_url = (string?)null,
+                        average_rating = Math.Round(x.AverageRating, 2),
+                        total_feedback = x.TotalFeedback,
+                        // Keep the existing tutor-search field name as an
+                        // alias so other screens can consume this response.
+                        total_reviews = x.TotalFeedback,
+                        institute = x.Institute,
+                        qualification = x.Qualification,
+                        experience = x.Experience,
+                        teaching_mode = x.TeachingMode,
+                        location = x.Location,
+                        grade = x.Grade,
+                        lab_completed = x.LabCompleted,
+                        course_verification_status = x.VerificationStatus,
+                        previous_teachers = previousTeachers
+                            .Where(p => p.TutorId == x.TutorId)
+                            .Select(p => new
+                            {
+                                previous_teacher_id = p.PreviousTeacherId,
+                                teacher_name = p.TeacherName,
+                                institute = p.Institute,
+                                course_id = p.CourseId,
+                                study_year = p.StudyYear,
+                                description = p.Description
+                            })
+                            .ToList(),
+                        programming_languages = programmingLanguages
+                            .Where(p => p.TutorId == x.TutorId)
+                            .Select(p => new
+                            {
+                                language_id = p.LanguageId,
+                                language_name = p.LanguageName
+                            })
+                            .ToList()
+                    }).ToList()
+                });
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("TOP TUTORS ERROR: " + ex.ToString());
+
+                return StatusCode(500, new
+                {
+                    success = false,
+                    message = "Unable to load top tutor recommendations.",
+                    error = ex.Message
+                });
+            }
         }
 
         [Authorize]
@@ -5384,6 +5641,7 @@ namespace HouseofTutorAPI.Controllers
                     {
                         fee.FeeId,
                         fee.CourseId,
+                        fee.TutorId,
 
                         Course = course.CourseTitle,
 
@@ -5391,10 +5649,13 @@ namespace HouseofTutorAPI.Controllers
 
                         TotalFee = fee.TotalFee,
 
+                        // Only ACCEPTED payments reduce the balance.
+                        // Legacy rows keep tutor_status = 'Received'.
                         Paid = db.Payments
                             .Where(p =>
                                 p.FeeId == fee.FeeId &&
-                                p.TutorStatus == "Received")
+                                (p.PaymentStatus == "Accepted" ||
+                                 p.TutorStatus == "Received"))
                             .Sum(p => (decimal?)p.Amount) ?? 0
                     }
                 ).ToList();
@@ -5402,18 +5663,99 @@ namespace HouseofTutorAPI.Controllers
 
                 // =====================================================
                 // 4. COURSE-WISE FEE
+                //    + Tutor bank account details (where to transfer)
+                //    + Payment history / verification status
+                //
+                // NOTE: Tutor.user_id has NO unique constraint, so one
+                // user can own more than one Tutor row. The account is
+                // resolved for the exact tutor_id FIRST, then for any
+                // Tutor row owned by the SAME user (same person).
                 // =====================================================
+
+                var feeTutorIds = fees
+                    .Select(x => x.TutorId)
+                    .Distinct()
+                    .ToList();
+
+                var tutorUserMap = db.Tutors
+                    .AsNoTracking()
+                    .Where(t => feeTutorIds.Contains(t.TutorId))
+                    .ToDictionary(
+                        t => t.TutorId,
+                        t => t.UserId);
+
+                var activeTutorAccounts = (
+                    from a in db.TutorPaymentAccounts
+
+                    join t in db.Tutors
+                        on a.TutorId equals t.TutorId
+
+                    where a.IsActive
+
+                    select new
+                    {
+                        a.AccountId,
+                        a.BankName,
+                        a.AccountHolderName,
+                        a.AccountNumber,
+                        a.AccountType,
+                        a.TutorId,
+                        UserId = t.UserId
+                    }
+                ).ToList();
 
                 var courseFees = fees.Select(f => new
                 {
                     f.FeeId,
                     f.CourseId,
+                    f.TutorId,
                     f.Course,
                     f.Tutor,
                     f.TotalFee,
                     f.Paid,
 
-                    Remaining = f.TotalFee - f.Paid
+                    Remaining = f.TotalFee - f.Paid,
+
+                    // Active bank account of the tutor for this course
+                    // (exact tutor row first, same-user fallback next)
+                    TutorAccount = activeTutorAccounts
+                        .Where(a =>
+                            a.TutorId == f.TutorId ||
+                            (tutorUserMap.ContainsKey(f.TutorId) &&
+                             tutorUserMap[f.TutorId] != null &&
+                             a.UserId == tutorUserMap[f.TutorId]))
+                        .OrderByDescending(a =>
+                            a.TutorId == f.TutorId)
+                        .Select(a => new
+                        {
+                            a.AccountId,
+                            a.BankName,
+                            a.AccountHolderName,
+                            a.AccountNumber,
+                            a.AccountType
+                        })
+                        .FirstOrDefault(),
+
+                    // All payment submissions for this fee
+                    // (Pending / Accepted / Rejected + screenshot + reason)
+                    Payments = db.Payments
+                        .Where(p => p.FeeId == f.FeeId)
+                        .OrderByDescending(p => p.PaymentDate)
+                        .Select(p => new
+                        {
+                            p.PaymentId,
+                            p.Amount,
+                            p.PaymentType,
+                            p.PaymentDate,
+                            p.PaymentStatus,
+                            p.TutorStatus,
+                            p.ParentStatus,
+                            p.PaymentProofPath,
+                            p.TransactionReference,
+                            p.RejectionReason,
+                            p.ReviewedAt
+                        })
+                        .ToList()
                 }).ToList();
 
 
@@ -5607,19 +5949,115 @@ namespace HouseofTutorAPI.Controllers
         // =========================================================
         // STUDENT SEND PAYMENT
         // Only students with FeeResponsibility = ByMe
+        //
+        // The SAME existing route accepts TWO content types:
+        //   1. application/json   -> legacy { feeId, amount }
+        //   2. multipart/form-data -> feeId + amount + screenshot
+        //      (+ optional transactionReference)
+        //
+        // Rules enforced:
+        //   - amount > 0
+        //   - amount <= outstanding (ACCEPTED payments only)
+        //   - no duplicate submission while a payment is pending
+        //   - initial payment_status = 'Pending'
+        //     (Pending Tutor Verification)
         // =========================================================
+
+        // =====================================================
+        // PING - tiny anonymous connectivity check.
+        // The app calls GET /api/Student/ping when a payment
+        // upload fails with "Network Error" to tell apart
+        // "backend not reachable" from "upload failed".
+        // Open http://<pc-ip>:5000/api/Student/ping in the
+        // phone browser to test the network independently.
+        // =====================================================
+        [AllowAnonymous]
+        [HttpGet("ping")]
+        public IActionResult Ping()
+        {
+            return Ok(new
+            {
+                message = "pong",
+                serverTime = DateTime.Now,
+                machine = Environment.MachineName
+            });
+        }
+
 
         [Authorize]
         [HttpPost("student-send-payment")]
-        public async Task<IActionResult> SendStudentPayment(PaymentRequestDto model)
+        public async Task<IActionResult> SendStudentPayment()
         {
             try
             {
+                // NOTE: MVC cannot bind an HttpRequest action
+                // parameter - HttpRequest is abstract, so
+                // ComplexObjectModelBinder fails with
+                // "Could not create an instance of type
+                // Microsoft.AspNetCore.Http.HttpRequest".
+                // Take the request from the current context.
+                var request = HttpContext.Request;
+
                 // =====================================================
-                // 1. GET LOGGED-IN USER ID FROM JWT
+                // 1. PARSE REQUEST (JSON or multipart/form-data)
                 // =====================================================
 
-                var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                int feeId = 0;
+                decimal amount = 0;
+                string? transactionReference = null;
+                IFormFile? screenshot = null;
+
+                if (request.HasFormContentType)
+                {
+                    var form = await request.ReadFormAsync();
+
+                    int.TryParse(
+                        form["feeId"].FirstOrDefault(),
+                        out feeId);
+
+                    decimal.TryParse(
+                        form["amount"].FirstOrDefault(),
+                        System.Globalization.NumberStyles.Number,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out amount);
+
+                    transactionReference =
+                        form["transactionReference"].FirstOrDefault();
+
+                    screenshot =
+                        form.Files.GetFile("screenshot") ??
+                        form.Files.FirstOrDefault();
+                }
+                else
+                {
+                    PaymentRequestDto? model;
+
+                    try
+                    {
+                        model = await request.ReadFromJsonAsync<PaymentRequestDto>();
+                    }
+                    catch (System.Text.Json.JsonException)
+                    {
+                        model = null;
+                    }
+
+                    if (model == null)
+                        return BadRequest(new
+                        {
+                            message = "Request body is required."
+                        });
+
+                    feeId = model.FeeId;
+                    amount = model.Amount;
+                }
+
+
+                // =====================================================
+                // 2. JWT -> LOGGED-IN USER -> STUDENT (ByMe)
+                // =====================================================
+
+                var userIdClaim =
+                    User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
 
                 if (string.IsNullOrEmpty(userIdClaim))
                 {
@@ -5627,12 +6065,6 @@ namespace HouseofTutorAPI.Controllers
                 }
 
                 int userId = int.Parse(userIdClaim);
-
-
-                // =====================================================
-                // 2. GET LOGGED-IN STUDENT
-                // Only FeeResponsibility = ByMe
-                // =====================================================
 
                 var student = db.Students
                     .FirstOrDefault(s =>
@@ -5648,14 +6080,12 @@ namespace HouseofTutorAPI.Controllers
 
 
                 // =====================================================
-                // 3. GET STUDENT'S FEE
-                // IMPORTANT:
-                // Fee must belong to logged-in student
+                // 3. AUTHORIZATION: fee must belong to this student
                 // =====================================================
 
                 var fee = db.StudentCourseFees
                     .FirstOrDefault(x =>
-                        x.FeeId == model.FeeId &&
+                        x.FeeId == feeId &&
                         x.StudentId == student.StudentId);
 
                 if (fee == null)
@@ -5665,33 +6095,30 @@ namespace HouseofTutorAPI.Controllers
 
 
                 // =====================================================
-                // 4. GET ALREADY RECEIVED PAYMENT
+                // 4. VALIDATE AMOUNT (> 0)
                 // =====================================================
 
-                var received = db.Payments
-                    .Where(x =>
-                        x.FeeId == model.FeeId &&
-                        x.TutorStatus == "Received")
-                    .Sum(x => (decimal?)x.Amount) ?? 0;
-
-
-                // =====================================================
-                // 5. CALCULATE REMAINING
-                // =====================================================
-
-                var remaining = fee.TotalFee - received;
-
-
-                // =====================================================
-                // 6. CHECK PAYMENT AMOUNT
-                // =====================================================
-
-                if (model.Amount <= 0)
+                if (amount <= 0)
                 {
                     return BadRequest("Invalid Amount.");
                 }
 
-                if (model.Amount > remaining)
+
+                // =====================================================
+                // 5. OUTSTANDING = total fee - ACCEPTED payments only
+                //    (rejected / pending payments do not reduce it)
+                // =====================================================
+
+                var received = db.Payments
+                    .Where(x =>
+                        x.FeeId == feeId &&
+                        (x.PaymentStatus == "Accepted" ||
+                         x.TutorStatus == "Received"))
+                    .Sum(x => (decimal?)x.Amount) ?? 0;
+
+                var remaining = fee.TotalFee - received;
+
+                if (amount > remaining)
                 {
                     return BadRequest(
                         "Amount exceeds remaining balance."
@@ -5700,52 +6127,180 @@ namespace HouseofTutorAPI.Controllers
 
 
                 // =====================================================
-                // 7. CREATE PAYMENT
+                // 6. DUPLICATE PREVENTION
+                //    Only one submission may await verification per fee.
+                //    (Rejected payments never block a resubmission.)
+                // =====================================================
+
+                if (db.Payments.Any(x =>
+                        x.FeeId == feeId &&
+                        x.PaymentStatus == "Pending" &&
+                        x.TutorStatus == "Pending"))
+                {
+                    return Conflict(new
+                    {
+                        message = "A payment for this course is already awaiting tutor verification. Please wait until the tutor accepts or rejects it."
+                    });
+                }
+
+
+                // =====================================================
+                // 7. SCREENSHOT PROOF (required on the new
+                //    multipart flow; legacy JSON stays compatible)
+                // =====================================================
+
+                string? proofPath = null;
+
+                if (request.HasFormContentType)
+                {
+                    if (screenshot == null || screenshot.Length == 0)
+                    {
+                        return BadRequest(
+                            "Payment screenshot is required."
+                        );
+                    }
+
+                    proofPath = await SavePaymentProofAsync(
+                        screenshot, feeId, userId);
+
+                    if (proofPath == null)
+                    {
+                        return BadRequest(
+                            "Invalid screenshot. Allowed types: .jpg, .jpeg, .png, .webp."
+                        );
+                    }
+                }
+
+
+                // =====================================================
+                // 8. SNAPSHOT OF TUTOR'S BANK ACCOUNT
+                //    (so history shows where the money was sent even
+                //     if the tutor changes accounts later)
+                // =====================================================
+
+                var tutorAccount = db.TutorPaymentAccounts
+                    .FirstOrDefault(a =>
+                        a.TutorId == fee.TutorId &&
+                        a.IsActive);
+
+                // Same-user fallback: Tutor.user_id has no UNIQUE
+                // constraint, so the course tutor and the account can
+                // sit on two different Tutor rows of the SAME user.
+                if (tutorAccount == null)
+                {
+                    var feeTutorUserId = await db.Tutors
+                        .AsNoTracking()
+                        .Where(t => t.TutorId == fee.TutorId)
+                        .Select(t => t.UserId)
+                        .FirstOrDefaultAsync();
+
+                    if (feeTutorUserId != null)
+                    {
+                        tutorAccount = await (
+                            from a in db.TutorPaymentAccounts
+
+                            join t in db.Tutors
+                                on a.TutorId equals t.TutorId
+
+                            where a.IsActive &&
+                                  t.UserId == feeTutorUserId
+
+                            select a
+                        ).FirstOrDefaultAsync();
+                    }
+                }
+
+
+                // =====================================================
+                // 9. CREATE PAYMENT - initial status Pending Tutor
+                //    Verification
                 // =====================================================
 
                 var payment = new Payment
                 {
-                    FeeId = model.FeeId,
+                    FeeId = feeId,
 
-                    Amount = model.Amount,
+                    Amount = amount,
 
-                    PaymentType = model.Amount == remaining
+                    PaymentType = amount == remaining
                         ? "Full"
                         : "Partial",
 
                     PaymentDate = DateTime.Now,
 
-                    // Student sends payment
+                    // Student sent the payment proof
                     ParentStatus = "Sent",
 
-                    // Tutor has not received it yet
-                    TutorStatus = "Pending"
+                    // Tutor has not verified it yet
+                    TutorStatus = "Pending",
+
+                    // Pending Tutor Verification
+                    PaymentStatus = "Pending",
+
+                    SubmittedByUserId = userId,
+
+                    TransactionReference =
+                        string.IsNullOrWhiteSpace(transactionReference)
+                            ? null
+                            : transactionReference.Trim(),
+
+                    PaymentProofPath = proofPath,
+
+                    AccountId = tutorAccount?.AccountId,
+
+                    PaidToBankName = tutorAccount?.BankName,
+
+                    PaidToAccountHolder =
+                        tutorAccount?.AccountHolderName,
+
+                    PaidToAccountNumber =
+                        tutorAccount?.AccountNumber
                 };
 
 
                 // =====================================================
-                // 8. SAVE PAYMENT
+                // 10. SAVE INSIDE A TRANSACTION
                 // =====================================================
 
-                db.Payments.Add(payment);
+                await using (var transaction =
+                    await db.Database.BeginTransactionAsync())
+                {
+                    db.Payments.Add(payment);
 
-                await db.SaveChangesAsync();
-                await _notificationService.TryNotifyPaymentRecordedAsync(payment.PaymentId);
+                    await db.SaveChangesAsync();
+
+                    await transaction.CommitAsync();
+                }
 
 
                 // =====================================================
-                // 9. SUCCESS RESPONSE
+                // 11. IN-APP NOTIFICATION: tutor is notified that a
+                //     payment submission is awaiting verification
+                // =====================================================
+
+                await _notificationService
+                    .TryNotifyPaymentRecordedAsync(payment.PaymentId);
+
+
+                // =====================================================
+                // 12. SUCCESS RESPONSE
                 // =====================================================
 
                 return Ok(new
                 {
-                    Message = "Payment Sent Successfully.",
+                    Message = "Payment submitted for tutor verification.",
 
-                    FeeId = model.FeeId,
+                    PaymentId = payment.PaymentId,
 
-                    Amount = model.Amount,
+                    FeeId = feeId,
 
-                    PaymentType = payment.PaymentType
+                    Amount = amount,
+
+                    PaymentType = payment.PaymentType,
+
+                    PaymentStatus = payment.PaymentStatus,
+
+                    RemainingAfterPayment = remaining - amount
                 });
             }
             catch (Exception ex)
@@ -5753,6 +6308,215 @@ namespace HouseofTutorAPI.Controllers
                 return StatusCode(500, new
                 {
                     message = "An error occurred while sending payment.",
+                    error = ex.Message
+                });
+            }
+        }
+
+
+        // =========================================================
+        // SAVE PAYMENT SCREENSHOT PROOF (wwwroot/PaymentProofs)
+        // Served as a static file: {origin}/PaymentProofs/xxx.jpg
+        // =========================================================
+        private async Task<string?> SavePaymentProofAsync(
+            IFormFile file,
+            int feeId,
+            int userId)
+        {
+            if (file == null || file.Length == 0)
+            {
+                return null;
+            }
+
+            var allowedExtensions =
+                new HashSet<string>(
+                    StringComparer.OrdinalIgnoreCase)
+                {
+                    ".jpg",
+                    ".jpeg",
+                    ".png",
+                    ".webp"
+                };
+
+            string extension =
+                Path.GetExtension(file.FileName ?? string.Empty);
+
+            // Some devices only send a MIME type - map it back.
+            if (string.IsNullOrWhiteSpace(extension) &&
+                !string.IsNullOrWhiteSpace(file.ContentType))
+            {
+                extension = file.ContentType switch
+                {
+                    "image/jpeg" => ".jpg",
+                    "image/png" => ".png",
+                    "image/webp" => ".webp",
+                    _ => string.Empty
+                };
+            }
+
+            if (string.IsNullOrWhiteSpace(extension) ||
+                !allowedExtensions.Contains(extension))
+            {
+                return null;
+            }
+
+            string webRootPath = _environment.WebRootPath;
+
+            if (string.IsNullOrWhiteSpace(webRootPath))
+            {
+                webRootPath =
+                    Path.Combine(
+                        Directory.GetCurrentDirectory(),
+                        "wwwroot"
+                    );
+            }
+
+            string folder =
+                Path.Combine(webRootPath, "PaymentProofs");
+
+            if (!Directory.Exists(folder))
+            {
+                Directory.CreateDirectory(folder);
+            }
+
+            string uniqueFileName =
+                $"Payment_Fee_{feeId}" +
+                $"_User_{userId}" +
+                $"_{DateTime.UtcNow:yyyyMMddHHmmssfff}" +
+                extension.ToLowerInvariant();
+
+            string fullFilePath =
+                Path.Combine(folder, uniqueFileName);
+
+            await using (
+                var stream = new FileStream(
+                    fullFilePath,
+                    FileMode.Create,
+                    FileAccess.Write,
+                    FileShare.None)
+            )
+            {
+                await file.CopyToAsync(stream);
+            }
+
+            return "/PaymentProofs/" + uniqueFileName;
+        }
+
+
+        // =========================================================
+        // STUDENT PAYMENT HISTORY + VERIFICATION STATUS
+        // =========================================================
+        [Authorize]
+        [HttpGet("student-payment-history")]
+        public IActionResult GetStudentPaymentHistory()
+        {
+            try
+            {
+                // =====================================================
+                // 1. JWT -> STUDENT (ByMe)
+                // =====================================================
+
+                var userIdClaim =
+                    User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+                if (string.IsNullOrEmpty(userIdClaim))
+                {
+                    return Unauthorized("User ID not found.");
+                }
+
+                int userId = int.Parse(userIdClaim);
+
+                var student = db.Students
+                    .FirstOrDefault(s =>
+                        s.UserId == userId &&
+                        s.FeeResponsibility == "ByMe");
+
+                if (student == null)
+                {
+                    return Unauthorized(
+                        "Student not found or Fee Responsibility is not ByMe."
+                    );
+                }
+
+
+                // =====================================================
+                // 2. ALL PAYMENTS OF THIS STUDENT'S FEES
+                // =====================================================
+
+                var payments = (
+                    from payment in db.Payments
+
+                    join fee in db.StudentCourseFees
+                        on payment.FeeId equals fee.FeeId
+
+                    join course in db.Courses
+                        on fee.CourseId equals course.CourseId
+
+                    join tutor in db.Tutors
+                        on fee.TutorId equals tutor.TutorId
+
+                    join tutorUser in db.Users
+                        on tutor.UserId equals tutorUser.UserId
+
+                    where fee.StudentId == student.StudentId
+
+                    orderby payment.PaymentDate descending
+
+                    select new
+                    {
+                        payment.PaymentId,
+                        payment.FeeId,
+                        Course = course.CourseTitle,
+                        Tutor = tutorUser.FullName,
+                        payment.Amount,
+                        payment.PaymentType,
+                        payment.PaymentDate,
+                        payment.PaymentStatus,
+                        payment.TutorStatus,
+                        payment.ParentStatus,
+                        payment.PaymentProofPath,
+                        payment.TransactionReference,
+                        payment.RejectionReason,
+                        payment.ReviewedAt
+                    }
+                ).ToList();
+
+
+                // =====================================================
+                // 3. TOTALS (accepted payments only)
+                // =====================================================
+
+                var feeIds = db.StudentCourseFees
+                    .Where(f => f.StudentId == student.StudentId)
+                    .Select(f => f.FeeId)
+                    .ToList();
+
+                decimal totalFee = db.StudentCourseFees
+                    .Where(f => f.StudentId == student.StudentId)
+                    .Sum(f => (decimal?)f.TotalFee) ?? 0;
+
+                decimal totalPaid = db.Payments
+                    .Where(p =>
+                        p.FeeId != null &&
+                        feeIds.Contains(p.FeeId.Value) &&
+                        (p.PaymentStatus == "Accepted" ||
+                         p.TutorStatus == "Received"))
+                    .Sum(p => (decimal?)p.Amount) ?? 0;
+
+
+                return Ok(new
+                {
+                    payments,
+                    totalFee,
+                    totalPaid,
+                    totalRemaining = totalFee - totalPaid
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    message = "An error occurred while loading payment history.",
                     error = ex.Message
                 });
             }

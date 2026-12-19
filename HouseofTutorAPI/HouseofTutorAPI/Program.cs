@@ -54,7 +54,7 @@ builder.WebHost.ConfigureKestrel(options =>
     options.Limits.MinResponseDataRate = null;
 });
 
-builder.WebHost.UseUrls("http://0.0.0.0:5058");
+builder.WebHost.UseUrls("http://0.0.0.0:5000");
 // CONTROLLERS
 builder.Services.AddControllers();
 
@@ -63,7 +63,7 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 // DATABASE
-builder.Services.AddDbContext<HouseofTutorDbContext>(options =>
+builder.Services.AddDbContext<HouseofTutorContext>(options =>
 {
     options.UseSqlServer(
         builder.Configuration.GetConnectionString("dbcs")

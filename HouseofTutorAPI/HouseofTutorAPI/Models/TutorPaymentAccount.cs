@@ -1,5 +1,4 @@
-﻿
-namespace HouseofTutorAPI.Models;
+﻿namespace HouseofTutorAPI.Models;
 
 public partial class TutorPaymentAccount
 {

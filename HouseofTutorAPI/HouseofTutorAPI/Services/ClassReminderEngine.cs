@@ -53,7 +53,7 @@ namespace HouseofTutorAPI.Services
         // Returns how many reminders were (re)sent.
         // ============================================================
         public static async Task<int> EnsureDueRemindersAsync(
-            HouseofTutorDbContext db,
+            HouseofTutorContext db,
             DateTime now,
             ILogger? logger = null,
             CancellationToken cancellationToken = default)

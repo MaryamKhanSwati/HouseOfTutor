@@ -55,7 +55,7 @@ namespace HouseofTutorAPI.Services
                     using var scope = _scopeFactory.CreateScope();
 
                     var db = scope.ServiceProvider
-                        .GetRequiredService<HouseofTutorDbContext>();
+                        .GetRequiredService<HouseofTutorContext>();
 
                     await ClassReminderEngine.EnsureDueRemindersAsync(
                         db,

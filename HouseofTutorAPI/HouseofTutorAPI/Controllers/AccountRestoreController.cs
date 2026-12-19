@@ -10,9 +10,9 @@ namespace HouseofTutorAPI.Controllers;
 [Route("api/[controller]")]
 public sealed class AccountRestoreController : ControllerBase
 {
-    private readonly HouseofTutorDbContext _db;
+    private readonly HouseofTutorContext _db;
 
-    public AccountRestoreController(HouseofTutorDbContext db)
+    public AccountRestoreController(HouseofTutorContext db)
     {
         _db = db;
     }

@@ -7,11 +7,11 @@ namespace HouseofTutorAPI.Services;
 
 public sealed class CourseLeaveService
 {
-    private readonly HouseofTutorDbContext _db;
+    private readonly HouseofTutorContext _db;
     private readonly ILogger<CourseLeaveService> _logger;
 
     public CourseLeaveService(
-        HouseofTutorDbContext db,
+        HouseofTutorContext db,
         ILogger<CourseLeaveService> logger)
     {
         _db = db;

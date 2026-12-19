@@ -61,3 +61,4 @@ public partial class ClassReminder
     [ForeignKey(nameof(RequestId))]
     public virtual Request? Request { get; set; }
 }
+

@@ -18,7 +18,7 @@ public sealed class AccountStatusMiddleware
         _next = next;
     }
 
-    public async Task InvokeAsync(HttpContext context, HouseofTutorDbContext db)
+    public async Task InvokeAsync(HttpContext context, HouseofTutorContext db)
     {
         // A previous blocked/rejected token must not prevent a user from
         // logging in again or create a new account on this device.

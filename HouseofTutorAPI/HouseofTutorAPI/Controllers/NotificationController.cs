@@ -11,8 +11,8 @@ namespace HouseofTutorAPI.Controllers;
 [Authorize]
 public sealed class NotificationController : ControllerBase
 {
-    private readonly HouseofTutorDbContext _db;
-    public NotificationController(HouseofTutorDbContext db) => _db = db;
+    private readonly HouseofTutorContext _db;
+    public NotificationController(HouseofTutorContext db) => _db = db;
 
     private bool TryUserId(out int userId) => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
 
