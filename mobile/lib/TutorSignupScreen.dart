@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -12,8 +11,7 @@ class TutorSignupScreen extends StatefulWidget {
   const TutorSignupScreen({super.key});
 
   @override
-  State<TutorSignupScreen> createState() =>
-      _TutorSignupScreenState();
+  State<TutorSignupScreen> createState() => _TutorSignupScreenState();
 }
 
 class _TutorSignupScreenState extends State<TutorSignupScreen> {
@@ -21,30 +19,15 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
   // CONTROLLERS
   // =====================================================
 
-  final TextEditingController _nameController =
-      TextEditingController();
-
-  final TextEditingController _cnicController =
-      TextEditingController();
-
-  final TextEditingController _phoneController =
-      TextEditingController();
-
-  final TextEditingController _emailController =
-      TextEditingController();
-
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _cnicController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
   final TextEditingController _qualificationController =
       TextEditingController();
-
-  final TextEditingController _radiusController =
-      TextEditingController();
-
-  final TextEditingController _experienceController =
-      TextEditingController();
-
-  final TextEditingController _passwordController =
-      TextEditingController();
-
+  final TextEditingController _radiusController = TextEditingController();
+  final TextEditingController _experienceController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _confirmPasswordController =
       TextEditingController();
 
@@ -53,9 +36,7 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
   // =====================================================
 
   bool isLoading = false;
-
   bool _obscurePassword = true;
-
   bool _obscureConfirmPassword = true;
 
   String? _teachingMode;
@@ -100,6 +81,42 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
   }
 
   // =====================================================
+  // READ REAL ERROR FROM SERVER
+  // Handles both:
+  //  - ASP.NET validation: { "errors": { "radius": ["..."] } }
+  //  - Controller errors:  { "message": "..." }
+  // =====================================================
+
+  String? _extractServerError(String body) {
+    try {
+      final decoded = jsonDecode(body);
+
+      if (decoded is Map) {
+        final errors = decoded['errors'];
+
+        if (errors is Map && errors.isNotEmpty) {
+          final messages = errors.values
+              .expand((e) => e is List ? e : [e])
+              .map((e) => e.toString())
+              .toList();
+
+          if (messages.isNotEmpty) {
+            return messages.join('\n');
+          }
+        }
+
+        final message = decoded['message'];
+
+        if (message is String && message.trim().isNotEmpty) {
+          return message;
+        }
+      }
+    } catch (_) {}
+
+    return null;
+  }
+
+  // =====================================================
   // PASSWORD VALIDATION
   // =====================================================
 
@@ -133,41 +150,24 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
 
   bool _validateForm() {
     final name = _nameController.text.trim();
-
     final email = _emailController.text.trim();
-
     final cnic = _cnicController.text.trim();
-
     final phone = _phoneController.text.trim();
-
-    final qualification =
-        _qualificationController.text.trim();
-
-    final experienceRaw =
-        _experienceController.text.trim();
-
-    final radiusRaw =
-        _radiusController.text.trim();
+    final qualification = _qualificationController.text.trim();
+    final experienceRaw = _experienceController.text.trim();
+    final radiusRaw = _radiusController.text.trim();
 
     // Do not trim passwords.
     final password = _passwordController.text;
+    final confirmPassword = _confirmPasswordController.text;
 
-    final confirmPassword =
-        _confirmPasswordController.text;
-
-    // =====================================================
     // NAME
-    // =====================================================
-
     if (name.isEmpty) {
       _showMessage('Please enter your full name.');
       return false;
     }
 
-    // =====================================================
     // CNIC
-    // =====================================================
-
     if (cnic.isEmpty) {
       _showMessage('Please enter your CNIC.');
       return false;
@@ -178,60 +178,41 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
       return false;
     }
 
-    // =====================================================
     // PHONE
-    // =====================================================
-
     if (phone.isEmpty) {
       _showMessage('Please enter your phone number.');
       return false;
     }
 
     if (!RegExp(r'^[0-9]{11}$').hasMatch(phone)) {
-      _showMessage(
-        'Phone number must contain exactly 11 digits.',
-      );
+      _showMessage('Phone number must contain exactly 11 digits.');
       return false;
     }
 
-    // =====================================================
     // EMAIL
-    // =====================================================
-
     if (email.isEmpty) {
       _showMessage('Please enter your email.');
       return false;
     }
 
-    if (!RegExp(
-      r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-    ).hasMatch(email)) {
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
       _showMessage('Please enter a valid email address.');
       return false;
     }
 
-    // =====================================================
     // QUALIFICATION
-    // =====================================================
-
     if (qualification.isEmpty) {
       _showMessage('Please enter your qualification.');
       return false;
     }
 
-    // =====================================================
     // TEACHING MODE
-    // =====================================================
-
     if (_teachingMode == null) {
       _showMessage('Please select Teaching Mode.');
       return false;
     }
 
-    // =====================================================
     // EXPERIENCE
-    // =====================================================
-
     if (experienceRaw.isEmpty) {
       _showMessage('Please enter your experience.');
       return false;
@@ -240,39 +221,27 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
     final experience = int.tryParse(experienceRaw);
 
     if (experience == null || experience < 0) {
-      _showMessage(
-        'Please enter valid years of experience.',
-      );
+      _showMessage('Please enter valid years of experience.');
       return false;
     }
 
-    // =====================================================
-    // RADIUS
-    // Only Visiting tutor requires radius.
-    // =====================================================
-
+    // RADIUS (only Visiting tutors)
+    // Backend DTO uses int?, so radius must be a whole number.
     if (_teachingMode == 'Visiting') {
       if (radiusRaw.isEmpty) {
         _showMessage('Please enter your teaching radius.');
         return false;
       }
 
-      final radius = double.tryParse(radiusRaw);
+      final radius = int.tryParse(radiusRaw);
 
-      if (radius == null ||
-          !radius.isFinite ||
-          radius <= 0) {
-        _showMessage(
-          'Radius must be greater than 0.',
-        );
+      if (radius == null || radius <= 0) {
+        _showMessage('Radius must be a whole number greater than 0.');
         return false;
       }
     }
 
-    // =====================================================
     // PASSWORD
-    // =====================================================
-
     if (password.isEmpty) {
       _showMessage('Please enter your password.');
       return false;
@@ -285,10 +254,7 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
       return false;
     }
 
-    // =====================================================
     // CONFIRM PASSWORD
-    // =====================================================
-
     if (confirmPassword.isEmpty) {
       _showMessage('Please confirm your password.');
       return false;
@@ -318,15 +284,13 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
 
     try {
       // =====================================================
-      // STEP 2: SELECT LOCATION
-      // Only Visiting tutors need location.
+      // STEP 2: SELECT LOCATION (Visiting tutors only)
       // =====================================================
 
       LatLng? selectedLocation;
 
       if (_teachingMode == 'Visiting') {
-        selectedLocation =
-            await Navigator.push<LatLng>(
+        selectedLocation = await Navigator.push<LatLng>(
           context,
           MaterialPageRoute(
             builder: (_) => const MapLocationScreen(),
@@ -345,26 +309,13 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
       // STEP 3: GET FORM VALUES
       // =====================================================
 
-      final String name =
-          _nameController.text.trim();
-
-      final String email =
-          _emailController.text.trim().toLowerCase();
-
-      final String phone =
-          _phoneController.text.trim();
-
-      final String cnic =
-          _cnicController.text.trim();
-
-      final String qualification =
-          _qualificationController.text.trim();
-
-      final int experience =
-          int.parse(_experienceController.text.trim());
-
-      final String password =
-          _passwordController.text;
+      final String name = _nameController.text.trim();
+      final String email = _emailController.text.trim().toLowerCase();
+      final String phone = _phoneController.text.trim();
+      final String cnic = _cnicController.text.trim();
+      final String qualification = _qualificationController.text.trim();
+      final int experience = int.parse(_experienceController.text.trim());
+      final String password = _passwordController.text;
 
       // =====================================================
       // STEP 4: PREPARE REGISTRATION BODY
@@ -383,12 +334,17 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
       };
 
       // =====================================================
-      // STEP 5: ADD RADIUS ONLY FOR VISITING
+      // STEP 5: RADIUS + LOCATION (Visiting only)
+      // radius MUST be int (backend DTO is int?)
+      // location is sent with register because update-location
+      // needs a token, and no token exists before login.
       // =====================================================
 
-      if (_teachingMode == 'Visiting') {
+      if (_teachingMode == 'Visiting' && selectedLocation != null) {
         registrationBody['radius'] =
-            double.parse(_radiusController.text.trim());
+            int.parse(_radiusController.text.trim());
+        registrationBody['latitude'] = selectedLocation.latitude;
+        registrationBody['longitude'] = selectedLocation.longitude;
       }
 
       // =====================================================
@@ -403,12 +359,15 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
 
       if (!mounted) return;
 
+      debugPrint('Register Status: ${reg.statusCode}');
+      debugPrint('Register Body: ${reg.body}');
+
       // =====================================================
       // STEP 7: CHECK REGISTRATION RESPONSE
       // =====================================================
 
       if (reg.statusCode != 200) {
-        final message =
+        final message = _extractServerError(reg.body) ??
             ApiClient.messageFromBody(reg.body) ??
             'Registration failed. Please try again.';
 
@@ -425,88 +384,24 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
       );
 
       if (decoded is! Map<String, dynamic>) {
-        _showMessage(
-          'Invalid registration response from server.',
-        );
+        _showMessage('Invalid registration response from server.');
         return;
       }
 
       // =====================================================
-      // STEP 9: GET USER ID
-      // =====================================================
-
-      final dynamic userIdValue = decoded['userId'];
-
-      if (userIdValue == null) {
-        _showMessage(
-          'Registration succeeded, but user ID was not returned.',
-        );
-        return;
-      }
-
-      final int? userId =
-          userIdValue is int
-              ? userIdValue
-              : int.tryParse(userIdValue.toString());
-
-      if (userId == null || userId <= 0) {
-        _showMessage('Invalid user ID returned by server.');
-        return;
-      }
-
-      // =====================================================
-      // STEP 10: SAVE LOCATION
-      //
-      // Visiting:
-      // Save latitude and longitude.
-      //
-      // Non-Visiting:
-      // Do not call location API.
-      // =====================================================
-
-      if (_teachingMode == 'Visiting' &&
-          selectedLocation != null) {
-        final locationResponse =
-            await ApiClient.post(
-          '/api/Auth/update-location',
-          {
-            'userId': userId,
-            'latitude': selectedLocation.latitude,
-            'longitude': selectedLocation.longitude,
-          },
-          auth: false,
-        );
-
-        if (!mounted) return;
-
-        if (locationResponse.statusCode != 200) {
-          final message =
-              ApiClient.messageFromBody(
-                locationResponse.body,
-              ) ??
-              'Account created, but tutor location could not be saved.';
-
-          _showMessage(message);
-          return;
-        }
-      }
-
-      // =====================================================
-      // STEP 11: SUCCESS
+      // STEP 9: SUCCESS
       // =====================================================
 
       _showMessage(
-        'Tutor account created successfully. Please log in.',
+        'Tutor account created successfully. Your account is pending Admin approval.',
       );
 
-      await Future.delayed(
-        const Duration(milliseconds: 700),
-      );
+      await Future.delayed(const Duration(milliseconds: 900));
 
       if (!mounted) return;
 
       // =====================================================
-      // STEP 12: GO TO LOGIN
+      // STEP 10: GO TO LOGIN
       // =====================================================
 
       Navigator.pushAndRemoveUntil(
@@ -517,6 +412,8 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
         (route) => false,
       );
     } catch (e) {
+      debugPrint('Register Exception: $e');
+
       if (mounted) {
         _showMessage('Network error: $e');
       }
@@ -591,8 +488,7 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
     bool isPassword = false,
     bool obscureText = false,
     VoidCallback? onToggleVisibility,
-    TextCapitalization textCapitalization =
-        TextCapitalization.none,
+    TextCapitalization textCapitalization = TextCapitalization.none,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
@@ -691,10 +587,7 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
             children: [
               const SizedBox(height: 10),
 
-              // =====================================================
               // HEADER
-              // =====================================================
-
               Column(
                 children: [
                   Image.asset(
@@ -724,10 +617,7 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
 
               const SizedBox(height: 20),
 
-              // =====================================================
               // MAIN CARD
-              // =====================================================
-
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
@@ -744,10 +634,7 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // =====================================================
                     // PERSONAL DETAILS
-                    // =====================================================
-
                     const Text(
                       'PERSONAL DETAILS',
                       style: TextStyle(
@@ -807,10 +694,7 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
                       ),
                     ),
 
-                    // =====================================================
                     // TEACHING DETAILS
-                    // =====================================================
-
                     const Text(
                       'TEACHING DETAILS',
                       style: TextStyle(
@@ -842,10 +726,7 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
                       ],
                     ),
 
-                    // =====================================================
                     // TEACHING MODE
-                    // =====================================================
-
                     const Text(
                       'Teaching Mode',
                       style: TextStyle(
@@ -857,20 +738,22 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
 
                     const SizedBox(height: 8),
 
-                    Container(
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFAFAFA),
+                    // Material (not Container) so RadioListTile ink
+                    // splashes are visible and the warning goes away.
+                    Material(
+                      color: const Color(0xFFFAFAFA),
+                      clipBehavior: Clip.antiAlias,
+                      shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: const Color(0xFFE0E0E0),
+                        side: const BorderSide(
+                          color: Color(0xFFE0E0E0),
                         ),
                       ),
                       child: Column(
                         children: [
                           _buildTeachingModeOption(
                             title: 'Visiting',
-                            subtitle:
-                                'Tutor can visit the student',
+                            subtitle: 'Tutor can visit the student',
                             value: 'Visiting',
                           ),
                           const Divider(
@@ -879,34 +762,25 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
                           ),
                           _buildTeachingModeOption(
                             title: 'Non-Visiting',
-                            subtitle:
-                                'Student goes to tutor / online',
+                            subtitle: 'Student goes to tutor / online',
                             value: 'Non-Visiting',
                           ),
                         ],
                       ),
                     ),
 
-                    // =====================================================
                     // VISITING RADIUS
-                    // =====================================================
-
                     if (_teachingMode == 'Visiting') ...[
                       const SizedBox(height: 16),
 
                       _buildField(
                         controller: _radiusController,
                         label: 'Radius (km)',
-                        hint: 'Enter visiting radius',
+                        hint: 'Enter visiting radius (whole number)',
                         icon: Icons.location_on_outlined,
-                        keyboardType:
-                            const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
+                        keyboardType: TextInputType.number,
                         inputFormatters: [
-                          FilteringTextInputFormatter.allow(
-                            RegExp(r'^\d*\.?\d*'),
-                          ),
+                          FilteringTextInputFormatter.digitsOnly,
                         ],
                       ),
 
@@ -944,10 +818,7 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
                       ),
                     ],
 
-                    // =====================================================
                     // NON-VISITING INFORMATION
-                    // =====================================================
-
                     if (_teachingMode == 'Non-Visiting')
                       Container(
                         width: double.infinity,
@@ -986,10 +857,7 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
                       ),
                     ),
 
-                    // =====================================================
                     // SECURITY
-                    // =====================================================
-
                     const Text(
                       'SECURITY',
                       style: TextStyle(
@@ -1025,16 +893,12 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
                       obscureText: _obscureConfirmPassword,
                       onToggleVisibility: () {
                         setState(() {
-                          _obscureConfirmPassword =
-                              !_obscureConfirmPassword;
+                          _obscureConfirmPassword = !_obscureConfirmPassword;
                         });
                       },
                     ),
 
-                    // =====================================================
                     // PASSWORD REQUIREMENTS
-                    // =====================================================
-
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(12),
@@ -1064,10 +928,7 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
 
                     const SizedBox(height: 18),
 
-                    // =====================================================
                     // REGISTER BUTTON
-                    // =====================================================
-
                     SizedBox(
                       width: double.infinity,
                       height: 50,
@@ -1104,10 +965,7 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
 
                     const SizedBox(height: 16),
 
-                    // =====================================================
                     // LOGIN
-                    // =====================================================
-
                     Center(
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -1126,8 +984,7 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
                                     Navigator.pushReplacement(
                                       context,
                                       MaterialPageRoute(
-                                        builder: (_) =>
-                                            const LoginScreen(),
+                                        builder: (_) => const LoginScreen(),
                                       ),
                                     );
                                   },
@@ -1155,7 +1012,6 @@ class _TutorSignupScreenState extends State<TutorSignupScreen> {
     );
   }
 }
-
 
 
 

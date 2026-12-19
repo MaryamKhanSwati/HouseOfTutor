@@ -1374,29 +1374,6 @@
         }
       }
     },
-    "/api/Parent/child-classes/{studentId}": {
-      "get": {
-        "tags": [
-          "Parent"
-        ],
-        "parameters": [
-          {
-            "name": "studentId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/api/Parent/child-schedule/{studentId}": {
       "get": {
         "tags": [
@@ -1443,19 +1420,7 @@
         }
       }
     },
-    "/api/Parent/children-fee": {
-      "get": {
-        "tags": [
-          "Parent"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/Parent/student-fees/{studentId}": {
+    "/api/Parent/child-classes/{studentId}": {
       "get": {
         "tags": [
           "Parent"
@@ -1478,175 +1443,10 @@
         }
       }
     },
-    "/api/Parent/payment-history/{feeId}": {
+    "/api/Parent/children-fee": {
       "get": {
         "tags": [
           "Parent"
-        ],
-        "parameters": [
-          {
-            "name": "feeId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/Parent/payment-details/{feeId}": {
-      "get": {
-        "tags": [
-          "Parent"
-        ],
-        "parameters": [
-          {
-            "name": "feeId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/Parent/submit-payment": {
-      "post": {
-        "tags": [
-          "Parent"
-        ],
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "FeeId": {
-                    "type": "integer",
-                    "format": "int32"
-                  },
-                  "Amount": {
-                    "type": "number",
-                    "format": "double"
-                  },
-                  "TransactionReference": {
-                    "type": "string"
-                  },
-                  "ProofFile": {
-                    "type": "string",
-                    "format": "binary"
-                  }
-                }
-              },
-              "encoding": {
-                "FeeId": {
-                  "style": "form"
-                },
-                "Amount": {
-                  "style": "form"
-                },
-                "TransactionReference": {
-                  "style": "form"
-                },
-                "ProofFile": {
-                  "style": "form"
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/Parent/update-payment/{paymentId}": {
-      "put": {
-        "tags": [
-          "Parent"
-        ],
-        "parameters": [
-          {
-            "name": "paymentId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "Amount": {
-                    "type": "number",
-                    "format": "double"
-                  },
-                  "TransactionReference": {
-                    "type": "string"
-                  },
-                  "PaymentProof": {
-                    "type": "string",
-                    "format": "binary"
-                  }
-                }
-              },
-              "encoding": {
-                "Amount": {
-                  "style": "form"
-                },
-                "TransactionReference": {
-                  "style": "form"
-                },
-                "PaymentProof": {
-                  "style": "form"
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/Parent/delete-payment/{paymentId}": {
-      "delete": {
-        "tags": [
-          "Parent"
-        ],
-        "parameters": [
-          {
-            "name": "paymentId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
         ],
         "responses": {
           "200": {
@@ -1660,25 +1460,18 @@
         "tags": [
           "Parent"
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PaymentRequestDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PaymentRequestDto"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/PaymentRequestDto"
-              }
-            }
+        "responses": {
+          "200": {
+            "description": "OK"
           }
-        },
+        }
+      }
+    },
+    "/api/Parent/children-payment-history": {
+      "get": {
+        "tags": [
+          "Parent"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1888,6 +1681,28 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Student/top-tutors": {
+      "get": {
+        "tags": [
+          "Student"
+        ],
+        "parameters": [
+          {
+            "name": "courseId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2533,30 +2348,35 @@
         }
       }
     },
+    "/api/Student/ping": {
+      "get": {
+        "tags": [
+          "Student"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Student/student-send-payment": {
       "post": {
         "tags": [
           "Student"
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PaymentRequestDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PaymentRequestDto"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/PaymentRequestDto"
-              }
-            }
+        "responses": {
+          "200": {
+            "description": "OK"
           }
-        },
+        }
+      }
+    },
+    "/api/Student/student-payment-history": {
+      "get": {
+        "tags": [
+          "Student"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -3631,6 +3451,110 @@
         }
       }
     },
+    "/api/Tutor/payment-account": {
+      "get": {
+        "tags": [
+          "Tutor"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Tutor"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentAccountDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentAccountDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentAccountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Tutor/payment-account/{accountId}": {
+      "put": {
+        "tags": [
+          "Tutor"
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentAccountDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentAccountDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentAccountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Tutor"
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Tutor/payment-list": {
       "get": {
         "tags": [
@@ -3663,6 +3587,71 @@
             "application/*+json": {
               "schema": {
                 "$ref": "#/components/schemas/PaymentStatusModel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Tutor/payment-verify/{paymentId}": {
+      "put": {
+        "tags": [
+          "Tutor"
+        ],
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Tutor/payment-reject/{paymentId}": {
+      "put": {
+        "tags": [
+          "Tutor"
+        ],
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectPaymentDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectPaymentDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectPaymentDto"
               }
             }
           }
@@ -4270,16 +4259,24 @@
         },
         "additionalProperties": false
       },
-      "PaymentRequestDto": {
+      "PaymentAccountDto": {
         "type": "object",
         "properties": {
-          "feeId": {
-            "type": "integer",
-            "format": "int32"
+          "bankName": {
+            "type": "string",
+            "nullable": true
           },
-          "amount": {
-            "type": "number",
-            "format": "double"
+          "accountHolderName": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountType": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -4292,6 +4289,10 @@
             "format": "int32"
           },
           "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
             "type": "string",
             "nullable": true
           }
@@ -4392,6 +4393,16 @@
             "nullable": true
           },
           "teachingMode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "RejectPaymentDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
             "type": "string",
             "nullable": true
           }

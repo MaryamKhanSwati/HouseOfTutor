@@ -1,7 +1,7 @@
 import 'dart:io';
 
 /// HTTP port your API listens on (`launchSettings.json` → `http` profile).
-const int kApiHttpPort = 5254;
+const int kApiHttpPort = 5058;
 
 /// Physical phone on **Wi‑Fi** — your PC's local IP from `ipconfig`.
 /// Leave as `null` and use `adb reverse` instead if you prefer USB-only setup.

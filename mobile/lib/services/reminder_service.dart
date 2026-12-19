@@ -160,38 +160,42 @@ class ReminderService {
   // =====================================================
 
   static Future<List<ClassReminderItem>> fetchPending() async {
-    try {
-      final response = await ApiClient.get('/api/Reminder/pending');
+    final response = await ApiClient.get('/api/Reminder/pending');
 
-      debugPrint('Reminders Status: ${response.statusCode}');
-      debugPrint('Reminders Body: ${response.body}');
+    debugPrint('Reminders Status: ${response.statusCode}');
+    debugPrint('Reminders Body: ${response.body}');
 
-      if (response.statusCode == 404) return [];
+    // The old API returned 404 when a non-Student/Tutor called this route.
+    // Treat it as an empty list; the watcher now only polls these two roles.
+    if (response.statusCode == 404) return [];
 
-      if (response.statusCode >= 200 &&
-          response.statusCode < 300) {
-        final dynamic decoded =
-            await ApiClient.decodeJson(response);
-
-        if (decoded is Map && decoded['reminders'] is List) {
-          return (decoded['reminders'] as List)
-              .whereType<Map>()
-              .map(
-                (m) => ClassReminderItem.fromJson(
-                  Map<String, dynamic>.from(m),
-                ),
-              )
-              .toList();
-        }
-
-        return [];
-      }
-
-      return [];
-    } catch (e) {
-      debugPrint('fetchPending Error: $e');
-      return [];
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(
+        ApiClient.messageFromBody(response.body) ??
+            'Could not load class reminders (HTTP ${response.statusCode}).',
+      );
     }
+
+    final dynamic decoded = await ApiClient.decodeJson(response);
+    final dynamic rows = decoded is List
+        ? decoded
+        : decoded is Map
+            ? decoded['reminders']
+            : null;
+
+    if (rows is! List) {
+      throw Exception('The server returned an invalid reminders response.');
+    }
+
+    return rows
+        .whereType<Map>()
+        .map(
+          (item) => ClassReminderItem.fromJson(
+            Map<String, dynamic>.from(item),
+          ),
+        )
+        .where((item) => item.requestId > 0)
+        .toList();
   }
 
   // =====================================================

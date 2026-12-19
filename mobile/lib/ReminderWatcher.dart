@@ -1,187 +1,126 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-
 import 'package:house_of_tutor/services/auth_store.dart';
 import 'package:house_of_tutor/services/reminder_service.dart';
 
-// =====================================================
-// ROOT NAVIGATOR KEY
-//
-// ReminderWatcher is mounted INSIDE MaterialApp.builder,
-// which sits ABOVE the Navigator. showDialog called with
-// that context throws "No Navigator found", so the popup
-// never appeared. main.dart assigns this key to
-// MaterialApp(navigatorKey: ...) and the watcher shows its
-// full-screen popup through rootNavigatorKey.currentContext.
-// =====================================================
-
-final GlobalKey<NavigatorState> rootNavigatorKey =
-    GlobalKey<NavigatorState>();
-
-// =====================================================
-// REMINDER WATCHER
-//
-// Put this widget ONCE inside your app (see WHERE_TO_CHANGE)
-// and it will:
-//
-//   1. Poll GET /api/Reminder/pending every 30 seconds
-//      (only while a Tutor/Student is logged in).
-//
-//   2. Pop up the FULL-SCREEN "Your class is starting soon"
-//      popup when the BACKEND says a class starts in
-//      15 minutes.
-//
-//   3. Re-show the popup on every backend re-send
-//      (sentCount increases) while the user has NOT
-//      acknowledged it -> "repeats every 2 min until you
-//      acknowledge it".
-//
-//   4. NEVER show it again once the user acknowledged
-//      (the row leaves the pending list on the backend).
-//
-// The widget itself builds nothing (SizedBox.shrink) —
-// it only hosts the polling + popup.
-// =====================================================
+/// Root navigator used for the reminder dialog. Keep this assigned to
+/// MaterialApp.navigatorKey (main.dart) and mount ReminderWatcher once in the
+/// MaterialApp.builder stack.
+final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 
 class ReminderWatcher extends StatefulWidget {
   const ReminderWatcher({super.key});
 
   @override
-  State<ReminderWatcher> createState() =>
-      _ReminderWatcherState();
+  State<ReminderWatcher> createState() => _ReminderWatcherState();
 }
 
-class _ReminderWatcherState extends State<ReminderWatcher> {
-  // Backend re-check interval
-  static const Duration pollInterval = Duration(seconds: 30);
+class _ReminderWatcherState extends State<ReminderWatcher>
+    with WidgetsBindingObserver {
+  static const Duration _pollInterval = Duration(seconds: 30);
 
   Timer? _pollTimer;
-
-  // requestId -> sentCount that was already shown to the user
   final Map<int, int> _lastShownSentCount = {};
-
-  // reminder currently displayed (one at a time)
-  ClassReminderItem? _current;
-
   bool _checking = false;
+  bool _popupShowing = false;
+  String? _sessionKey;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkReminders());
+    _pollTimer = Timer.periodic(_pollInterval, (_) => _checkReminders());
+  }
 
-    // first check right away, then every 30 seconds
-    _check();
-
-    _pollTimer = Timer.periodic(pollInterval, (_) => _check());
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _checkReminders();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pollTimer?.cancel();
     super.dispose();
   }
 
-  // =====================================================
-  // POLL THE BACKEND
-  // =====================================================
+  Future<void> _checkReminders() async {
+    if (!mounted || _checking || _popupShowing) return;
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
 
-  Future<void> _check() async {
-    if (_checking) return;
-    if (!mounted) return;
-
-    // only when somebody is logged in
-    await AuthStore.instance.hydrate();
-
-    final String? token = AuthStore.instance.token;
-
-    if (token == null || token.isEmpty) return;
-
-    // one popup at a time
-    if (_current != null) return;
-
-    // the popup needs a Navigator context — available only
-    // after MaterialApp(navigatorKey: rootNavigatorKey) built
-    if (rootNavigatorKey.currentContext == null) return;
-
+    // Acquire the lock before awaiting storage to prevent overlapping timer,
+    // app-resume, and navigation-triggered checks.
     _checking = true;
-
     try {
-      final List<ClassReminderItem> items =
-          await ReminderService.fetchPending();
-
+      await AuthStore.instance.hydrate();
       if (!mounted) return;
 
-      for (final ClassReminderItem item in items) {
-        if (item.requestId <= 0) continue;
+      final token = AuthStore.instance.token;
+      final role = (AuthStore.instance.role ?? '').trim().toLowerCase();
+      final userId = AuthStore.instance.userId;
+      final isReminderRole = role == 'student' || role == 'tutor';
 
-        final int? lastShown =
-            _lastShownSentCount[item.requestId];
-
-        // show when:
-        //   - never shown before, OR
-        //   - the backend re-sent it (sentCount increased)
-        if (lastShown == null || item.sentCount > lastShown) {
-          final bool shown = await _showReminderPopup(item);
-
-          // only remember it as shown when the popup really
-          // opened; otherwise the next poll retries
-          if (shown) {
-            _lastShownSentCount[item.requestId] = item.sentCount;
-          }
-
-          break; // one at a time
-        }
+      if (token == null || token.isEmpty || !isReminderRole) {
+        _lastShownSentCount.clear();
+        _sessionKey = null;
+        return;
       }
+
+      final nextSessionKey = '$role:${userId ?? 'unknown'}';
+      if (_sessionKey != nextSessionKey) {
+        _sessionKey = nextSessionKey;
+        _lastShownSentCount.clear();
+      }
+
+      final navigator = rootNavigatorKey.currentState;
+      if (navigator == null || !navigator.mounted) return;
+
+      final reminders = await ReminderService.fetchPending();
+      if (!mounted ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+          rootNavigatorKey.currentState == null) {
+        return;
+      }
+
+      for (final item in reminders) {
+        if (item.requestId <= 0) continue;
+        final previousCount = _lastShownSentCount[item.requestId];
+        if (previousCount != null && item.sentCount <= previousCount) continue;
+
+        // Record before opening the modal: the dialog itself may trigger app
+        // lifecycle events, and we must not display the same reminder twice.
+        _lastShownSentCount[item.requestId] = item.sentCount;
+        _popupShowing = true;
+        try {
+          await showDialog<void>(
+            context: navigator.context,
+            useRootNavigator: true,
+            barrierDismissible: true,
+            builder: (_) => ReminderPopup(item: item),
+          );
+        } catch (error) {
+          _lastShownSentCount.remove(item.requestId);
+          debugPrint('Could not show class reminder: $error');
+        } finally {
+          _popupShowing = false;
+        }
+        break; // Show only one reminder at a time.
+      }
+    } catch (error) {
+      // This runs in the background: preserve the app experience and retry on
+      // the next poll/resume instead of interrupting the user with an alert.
+      debugPrint('Class reminder poll failed: $error');
     } finally {
       _checking = false;
     }
   }
 
-  // =====================================================
-  // SHOW THE FULL-SCREEN REMINDER POPUP
-  // =====================================================
-
-  Future<bool> _showReminderPopup(ClassReminderItem item) async {
-    // context of the ROOT navigator (see rootNavigatorKey)
-    final BuildContext? navigatorContext =
-        rootNavigatorKey.currentContext;
-
-    if (!mounted || navigatorContext == null) return false;
-
-    setState(() {
-      _current = item;
-    });
-
-    await showDialog<void>(
-      context: navigatorContext,
-      useRootNavigator: true,
-      barrierDismissible: true, // back / tap outside = later
-      builder: (_) => ReminderPopup(item: item),
-    );
-
-    if (mounted) {
-      setState(() {
-        _current = null;
-      });
-    }
-
-    // re-check soon after it closes: if the backend
-    // re-sends while still unacknowledged, it comes back
-    await Future.delayed(const Duration(seconds: 3));
-
-    if (mounted) {
-      await _check();
-    }
-
-    return true;
-  }
-
   @override
-  Widget build(BuildContext context) {
-    // invisible — this widget only runs timers
-    return const SizedBox.shrink();
-  }
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
 // =====================================================
@@ -210,8 +149,6 @@ class ReminderPopup extends StatefulWidget {
 
 class _ReminderPopupState extends State<ReminderPopup> {
   static const Color primaryColor = Color(0xff009688);
-
-  static const int leadMinutes = 15;
 
   Timer? _ticker;
   DateTime _now = DateTime.now();
@@ -263,36 +200,17 @@ class _ReminderPopupState extends State<ReminderPopup> {
   }
 
   String _formatRemaining(Duration d) {
-    if (d.isNegative || d.inSeconds == 0) {
-      return 'Starting now';
-    }
+    if (d.isNegative || d.inSeconds == 0) return 'Starting now';
 
     final int hours = d.inHours;
     final int minutes = d.inMinutes % 60;
     final int seconds = d.inSeconds % 60;
 
-    if (hours > 0) {
-      return '$hours h $minutes min';
+    if (hours > 0) return 'Starts in ${hours}h ${minutes}m';
+    if (minutes > 0) {
+      return 'Starts in ${minutes}m ${seconds.toString().padLeft(2, '0')}s';
     }
-
-    // "12 min 45 sec" — minutes AND seconds
-    return '$minutes min '
-        '${seconds.toString().padLeft(2, '0')} sec';
-  }
-
-  double get _progress {
-    final Duration d = _remaining;
-
-    if (d.isNegative) return 1.0;
-
-    final double total =
-        const Duration(minutes: leadMinutes).inSeconds
-            .toDouble();
-
-    final double done = 1.0 - (d.inSeconds / total);
-
-    // .clamp() returns num -> convert back to double
-    return done.clamp(0.0, 1.0).toDouble();
+    return 'Starts in ${seconds}s';
   }
 
   // =====================================================
@@ -302,8 +220,6 @@ class _ReminderPopupState extends State<ReminderPopup> {
   String get _dateLine {
     final ClassReminderItem item = widget.item;
     final List<String> parts = [];
-
-    if (item.day.isNotEmpty) parts.add(item.day);
 
     final String pretty = _prettyDate(item.classDate);
 
@@ -375,281 +291,168 @@ class _ReminderPopupState extends State<ReminderPopup> {
       ),
     );
 
-    Navigator.of(context).pop(); // close the popup
+    Navigator.of(context).pop(); // close the popup after acknowledgement
   }
 
   // =====================================================
-  // BUILD — FULL SCREEN
+  // CENTERED CLASS REMINDER MODAL (matches React Native flow)
   // =====================================================
 
   @override
   Widget build(BuildContext context) {
     final ClassReminderItem item = widget.item;
     final Duration remaining = _remaining;
+    final bool isTutor = item.recipientRole.toLowerCase() == 'tutor';
+    final String counterpart = isTutor
+        ? (item.studentName.isEmpty ? 'your student' : item.studentName)
+        : (item.tutorName.isEmpty ? 'your tutor' : item.tutorName);
+    final String counterpartLabel = isTutor ? 'Student' : 'Tutor';
+    final String dayAndTime = [
+      if (item.day.isNotEmpty) item.day,
+      if (item.time.isNotEmpty) item.time,
+    ].join(', ');
 
-    return Material(
-      color: Colors.white,
-      child: SafeArea(
+    return Dialog(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.white,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460, maxHeight: 700),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            24,
-            32,
-            24,
-            24,
-          ),
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // ----------------------------------------
-              // ALARM ICON
-              // ----------------------------------------
               Center(
                 child: Container(
-                  padding: const EdgeInsets.all(18),
+                  width: 58,
+                  height: 58,
                   decoration: const BoxDecoration(
-                    color: Color(0xffe0f2f1),
+                    color: Color(0xFFE6F4F1),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
-                    Icons.alarm,
-                    color: primaryColor,
-                    size: 44,
-                  ),
+                  child: const Icon(Icons.alarm_rounded,
+                      size: 30, color: primaryColor),
                 ),
               ),
-
-              const SizedBox(height: 20),
-
-              // ----------------------------------------
-              // TITLE
-              // ----------------------------------------
+              const SizedBox(height: 12),
+              const Text(
+                'CLASS REMINDER',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: primaryColor,
+                  letterSpacing: 1.4,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 5),
               const Text(
                 'Your class is starting soon',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black87,
+                  color: Color(0xFF0F172A),
+                  fontSize: 20,
+                  height: 1.3,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
-
-              const SizedBox(height: 18),
-
-              // ----------------------------------------
-              // COURSE NAME
-              // ----------------------------------------
+              const SizedBox(height: 7),
               Text(
-                item.courseTitle,
+                _formatRemaining(remaining),
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w600,
                   color: primaryColor,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
-
-              const SizedBox(height: 20),
-
-              // ----------------------------------------
-              // DATE • TIME • DAY  +  STUDENT + TUTOR
-              // ----------------------------------------
+              const SizedBox(height: 17),
               Container(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: const Color(0xffe0f2f1),
-                  borderRadius: BorderRadius.circular(16),
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(15),
                 ),
                 child: Column(
                   children: [
+                    _infoRow(Icons.menu_book_rounded, 'Course',
+                        item.courseTitle.isEmpty ? 'Class' : item.courseTitle),
+                    _infoRow(Icons.person_outline_rounded, counterpartLabel,
+                        counterpart),
+                    _infoRow(Icons.event_rounded, 'Date', _dateLine),
                     _infoRow(
-                      Icons.calendar_today,
-                      _dateLine,
-                    ),
-
-                    if (item.time.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      _infoRow(
-                        Icons.schedule,
-                        item.time,
-                      ),
-                    ],
-
-                    const SizedBox(height: 14),
-                    const Divider(height: 1, color: Colors.white),
-                    const SizedBox(height: 14),
-
-                    _infoRow(
-                      Icons.person,
-                      'Student: ${item.studentName}',
-                    ),
-
-                    const SizedBox(height: 10),
-
-                    _infoRow(
-                      Icons.person_outline,
-                      'Tutor: ${item.tutorName}',
+                      Icons.schedule_rounded,
+                      'Time',
+                      dayAndTime.isEmpty ? 'Time not available' : dayAndTime,
+                      isLast: true,
                     ),
                   ],
                 ),
               ),
-
-              const SizedBox(height: 20),
-
-              // ----------------------------------------
-              // LIVE COUNTDOWN — minutes and seconds
-              // ----------------------------------------
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  vertical: 18,
-                  horizontal: 16,
-                ),
-                decoration: BoxDecoration(
-                  color: primaryColor,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Column(
-                  children: [
-                    const Text(
-                      'STARTS IN',
-                      style: TextStyle(
-                        fontSize: 13,
-                        letterSpacing: 1.4,
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      _formatRemaining(remaining),
-                      style: const TextStyle(
-                        fontSize: 30,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    ClipRRect(
-                      borderRadius:
-                          BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: _progress,
-                        minHeight: 8,
-                        backgroundColor: Colors.white24,
-                        valueColor:
-                            const AlwaysStoppedAnimation<
-                                Color>(
-                          Colors.white,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 16),
-
-              // ----------------------------------------
-              // REPEAT NOTICE
-              // ----------------------------------------
+              const SizedBox(height: 13),
               const Text(
-                'This reminder may repeat every 2 min '
-                'until you acknowledge it.',
+                'This reminder may repeat every 2 minutes until you acknowledge it.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 14,
-                  fontStyle: FontStyle.italic,
-                  color: Colors.black54,
+                  color: Color(0xFF64748B),
+                  fontSize: 11,
+                  height: 1.45,
                 ),
               ),
-
-              // ----------------------------------------
-              // ERROR (if acknowledge failed)
-              // ----------------------------------------
               if (_error != null) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Text(
                   _error!,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                    color: Colors.red,
-                    fontSize: 13,
-                  ),
+                      color: Color(0xFFB91C1C), fontSize: 12),
                 ),
               ],
-
-              const SizedBox(height: 24),
-
-              // ----------------------------------------
-              // BUTTONS
-              // ----------------------------------------
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: _submitting
-                          ? null
-                          : () =>
-                              Navigator.of(context).pop(),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.grey,
-                        side: const BorderSide(
-                          color: Colors.grey,
-                        ),
-                        padding:
-                            const EdgeInsets.symmetric(
-                          vertical: 14,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius:
-                              BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: const Text(
-                        'Remind me later',
-                        style: TextStyle(fontSize: 15),
-                      ),
-                    ),
+              const SizedBox(height: 15),
+              SizedBox(
+                height: 49,
+                child: ElevatedButton.icon(
+                  onPressed: _submitting ? null : _acknowledge,
+                  icon: _submitting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.check_circle_outline_rounded,
+                          size: 20),
+                  label: Text(_submitting
+                      ? 'Saving acknowledgement…'
+                      : 'Acknowledge reminder'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: primaryColor,
+                    foregroundColor: Colors.white,
+                    disabledBackgroundColor: primaryColor.withOpacity(0.6),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(13)),
+                    textStyle: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w800),
                   ),
-
-                  const SizedBox(width: 12),
-
-                  Expanded(
-                    flex: 2,
-                    child: ElevatedButton(
-                      onPressed: _submitting
-                          ? null
-                          : _acknowledge,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: primaryColor,
-                        foregroundColor: Colors.white,
-                        padding:
-                            const EdgeInsets.symmetric(
-                          vertical: 14,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius:
-                              BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: _submitting
-                          ? const SizedBox(
-                              height: 18,
-                              width: 18,
-                              child:
-                                  CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Text(
-                              'Acknowledge reminder',
-                              style:
-                                  TextStyle(fontSize: 15),
-                            ),
-                    ),
+                ),
+              ),
+              SizedBox(
+                height: 44,
+                child: TextButton(
+                  onPressed: _submitting
+                      ? null
+                      : () => Navigator.of(context).pop(),
+                  child: const Text(
+                    'Remind me later',
+                    style: TextStyle(
+                        color: Color(0xFF64748B),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700),
                   ),
-                ],
+                ),
               ),
             ],
           ),
@@ -658,22 +461,45 @@ class _ReminderPopupState extends State<ReminderPopup> {
     );
   }
 
-  Widget _infoRow(IconData icon, String text) {
-    return Row(
-      children: [
-        Icon(icon, size: 18, color: primaryColor),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            text,
-            style: const TextStyle(
-              fontSize: 15,
-              color: Colors.black87,
-              fontWeight: FontWeight.w500,
-            ),
+  Widget _infoRow(
+    IconData icon,
+    String label,
+    String value, {
+    bool isLast = false,
+  }) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 39),
+      decoration: BoxDecoration(
+        border: isLast
+            ? null
+            : const Border(
+                bottom: BorderSide(color: Color(0xFFE2E8F0), width: 0.5),
+              ),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: const Color(0xFF64748B)),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 52,
+            child: Text(label,
+                style: const TextStyle(
+                    color: Color(0xFF64748B),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700)),
           ),
-        ),
-      ],
+          Expanded(
+            child: Text(value,
+                textAlign: TextAlign.right,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    color: Color(0xFF0F172A),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
     );
   }
 }
