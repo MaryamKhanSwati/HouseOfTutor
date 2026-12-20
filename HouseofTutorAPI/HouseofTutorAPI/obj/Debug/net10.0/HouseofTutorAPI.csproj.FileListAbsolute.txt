@@ -168,6 +168,7 @@ D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\jsmodules\jsmodules
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\scopedcss\scopedcss.cache
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\scopedcss\bundle\HouseofTutorAPI.styles.css
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\compressed\zvo3bw8q82-{0}-tchfgznwy8-tchfgznwy8.gz
+D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\compressed\873vnra28b-{0}-1n20rhdm3u-1n20rhdm3u.gz
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\compressed\hsq2d6ovpn-{0}-v1vy2to33n-v1vy2to33n.gz
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\compressed\0t745r7fyz-{0}-ysew0n4kjn-ysew0n4kjn.gz
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\staticwebassets.build.json
@@ -182,4 +183,3 @@ D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\refint\HouseofTutor
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\HouseofTutorAPI.pdb
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\HouseofTutorAPI.genruntimeconfig.cache
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\ref\HouseofTutorAPI.dll
-D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\compressed\873vnra28b-{0}-qetci1nq99-qetci1nq99.gz

@@ -31,6 +31,7 @@ namespace HouseofTutorAPI.Controllers
             _configuration = configuration;
             _geoService = geoService;
         }
+
         [HttpPost("register")]
         public async Task<IActionResult> Register([FromBody] RegisterDTO dto)
         {
@@ -44,7 +45,10 @@ namespace HouseofTutorAPI.Controllers
 
                 if (dto == null)
                 {
-                    return BadRequest(new { message = "Invalid data." });
+                    return BadRequest(new
+                    {
+                        message = "Invalid data."
+                    });
                 }
 
                 // =====================================================
@@ -73,11 +77,14 @@ namespace HouseofTutorAPI.Controllers
 
                 if (string.IsNullOrWhiteSpace(dto.email))
                 {
-                    return BadRequest(new { message = "Email is required." });
+                    return BadRequest(new
+                    {
+                        message = "Email is required."
+                    });
                 }
 
                 // =====================================================
-                // 4. CNIC VALIDATION (13 DIGITS)
+                // 4. CNIC VALIDATION
                 // =====================================================
 
                 string cnic = dto.cnic?
@@ -101,7 +108,7 @@ namespace HouseofTutorAPI.Controllers
                 }
 
                 // =====================================================
-                // 5. CELL PHONE VALIDATION (11 DIGITS)
+                // 5. PHONE VALIDATION
                 // =====================================================
 
                 string phone = dto.phone?
@@ -143,7 +150,7 @@ namespace HouseofTutorAPI.Controllers
                 {
                     return BadRequest(new
                     {
-                        message = "Password must contain at least one capital letter (A-Z)."
+                        message = "Password must contain at least one capital letter."
                     });
                 }
 
@@ -151,7 +158,7 @@ namespace HouseofTutorAPI.Controllers
                 {
                     return BadRequest(new
                     {
-                        message = "Password must contain at least one small letter (a-z)."
+                        message = "Password must contain at least one small letter."
                     });
                 }
 
@@ -159,7 +166,7 @@ namespace HouseofTutorAPI.Controllers
                 {
                     return BadRequest(new
                     {
-                        message = "Password must contain at least one number (0-9)."
+                        message = "Password must contain at least one number."
                     });
                 }
 
@@ -167,7 +174,7 @@ namespace HouseofTutorAPI.Controllers
                 {
                     return BadRequest(new
                     {
-                        message = "Password must contain at least one special character (@, #, $, !, etc.)."
+                        message = "Password must contain at least one special character."
                     });
                 }
 
@@ -217,6 +224,28 @@ namespace HouseofTutorAPI.Controllers
                             message = "Fee responsibility must be either ByMe or ByParent."
                         });
                     }
+
+                    // Student location is required
+                    if (!dto.Latitude.HasValue ||
+                        !dto.Longitude.HasValue)
+                    {
+                        return BadRequest(new
+                        {
+                            message = "Please select your location on the map."
+                        });
+                    }
+
+                    // Validate coordinates
+                    if (dto.Latitude.Value < -90 ||
+                        dto.Latitude.Value > 90 ||
+                        dto.Longitude.Value < -180 ||
+                        dto.Longitude.Value > 180)
+                    {
+                        return BadRequest(new
+                        {
+                            message = "Invalid latitude or longitude."
+                        });
+                    }
                 }
 
                 // =====================================================
@@ -236,11 +265,34 @@ namespace HouseofTutorAPI.Controllers
                     {
                         normalizedTeachingMode = "Visiting";
 
+                        // Radius required
                         if (!dto.radius.HasValue || dto.radius.Value <= 0)
                         {
                             return BadRequest(new
                             {
                                 message = "Radius must be greater than 0 for Visiting tutors."
+                            });
+                        }
+
+                        // Location required
+                        if (!dto.Latitude.HasValue ||
+                            !dto.Longitude.HasValue)
+                        {
+                            return BadRequest(new
+                            {
+                                message = "Please select your teaching location on the map."
+                            });
+                        }
+
+                        // Validate coordinates
+                        if (dto.Latitude.Value < -90 ||
+                            dto.Latitude.Value > 90 ||
+                            dto.Longitude.Value < -180 ||
+                            dto.Longitude.Value > 180)
+                        {
+                            return BadRequest(new
+                            {
+                                message = "Invalid latitude or longitude."
                             });
                         }
                     }
@@ -291,7 +343,11 @@ namespace HouseofTutorAPI.Controllers
                     Cnic = cnic,
                     Password = password,
                     Role = role,
-                    AccountStatus = role == "Tutor" ? "Pending" : "Active",
+
+                    AccountStatus = role == "Tutor"
+                        ? "Pending"
+                        : "Active",
+
                     AccountStatusChangedAt = DateTime.UtcNow
                 };
 
@@ -300,18 +356,61 @@ namespace HouseofTutorAPI.Controllers
                 await db.SaveChangesAsync();
 
                 // =====================================================
-                // 12. STUDENT REGISTRATION
+                // 12. LOCATION VARIABLES
+                // =====================================================
+
+                string? savedLocation = null;
+                double? savedLatitude = null;
+                double? savedLongitude = null;
+
+                // =====================================================
+                // 13. STUDENT REGISTRATION
+                // =====================================================
+
+                // =====================================================
+                // STUDENT REGISTRATION
                 // =====================================================
 
                 if (role == "Student")
                 {
+                    if (!dto.Latitude.HasValue || !dto.Longitude.HasValue)
+                    {
+                        return BadRequest(new
+                        {
+                            message = "Student location is required."
+                        });
+                    }
+
+                    if (dto.Latitude.Value < -90 || dto.Latitude.Value > 90 ||
+                        dto.Longitude.Value < -180 || dto.Longitude.Value > 180 ||
+                        dto.Latitude.Value == 0 || dto.Longitude.Value == 0)
+                    {
+                        return BadRequest(new
+                        {
+                            message = "Invalid location coordinates."
+                        });
+                    }
+
+                    // Get address using OpenStreetMap
+                    string? address = await _geoService.GetAddressAsync(
+                        dto.Latitude.Value,
+                        dto.Longitude.Value
+                    );
+
+                    if (string.IsNullOrWhiteSpace(address))
+                    {
+                        address = "Unknown location";
+                    }
+
                     var student = new Student
                     {
                         UserId = user.UserId,
                         FatherCnic = fatherCnic,
-                        Location = null,
-                        Latitude = null,
-                        Longitude = null,
+
+                        Location = address,
+                        Latitude = dto.Latitude,
+                        Longitude = dto.Longitude,
+
                         FeeResponsibility = dto.feeResponsibility
                     };
 
@@ -341,26 +440,53 @@ namespace HouseofTutorAPI.Controllers
                 }
 
                 // =====================================================
-                // 13. TUTOR REGISTRATION
+                // 14. TUTOR REGISTRATION
                 // =====================================================
 
                 else if (role == "Tutor")
                 {
+                    // Visiting tutor location
+                    if (normalizedTeachingMode == "Visiting")
+                    {
+                        savedLatitude = dto.Latitude;
+                        savedLongitude = dto.Longitude;
+
+                        // Get address using OpenStreetMap
+                        savedLocation = await _geoService.GetAddressAsync(
+                            savedLatitude.Value,
+                            savedLongitude.Value
+                        );
+
+                        if (string.IsNullOrWhiteSpace(savedLocation))
+                        {
+                            savedLocation = "Unknown location";
+                        }
+                    }
+
+                    // Non-Visiting tutor:
+                    // Location, Latitude and Longitude remain NULL.
+
                     var tutor = new Tutor
                     {
                         UserId = user.UserId,
+
                         Qualification = dto.qualification,
+
                         Experience = dto.experience ?? 0,
 
                         Radius = normalizedTeachingMode == "Visiting"
                             ? dto.radius
                             : null,
 
-                        Location = null,
-                        Latitude = null,
-                        Longitude = null,
+                        // Save location
+                        Location = savedLocation,
+
+                        // Save coordinates
+                        Latitude = savedLatitude,
+                        Longitude = savedLongitude,
 
                         Status = "Pending",
+
                         TeachingMode = normalizedTeachingMode
                     };
 
@@ -368,34 +494,50 @@ namespace HouseofTutorAPI.Controllers
                 }
 
                 // =====================================================
-                // 14. SAVE CHANGES
+                // 15. SAVE ALL CHANGES
                 // =====================================================
 
                 await db.SaveChangesAsync();
 
                 // =====================================================
-                // 15. COMMIT TRANSACTION
+                // 16. COMMIT TRANSACTION
                 // =====================================================
 
                 await transaction.CommitAsync();
 
+                // =====================================================
+                // 17. SUCCESS RESPONSE
+                // =====================================================
+
                 return Ok(new
                 {
                     message = "User registered successfully.",
+
                     userId = user.UserId,
+
                     role = role,
 
                     feeResponsibility =
-                        role == "Student" ? dto.feeResponsibility : null,
+                        role == "Student"
+                            ? dto.feeResponsibility
+                            : null,
 
                     teachingMode =
-                        role == "Tutor" ? normalizedTeachingMode : null,
+                        role == "Tutor"
+                            ? normalizedTeachingMode
+                            : null,
 
                     radius =
                         role == "Tutor" &&
                         normalizedTeachingMode == "Visiting"
                             ? dto.radius
-                            : null
+                            : null,
+
+                    location = savedLocation,
+
+                    latitude = savedLatitude,
+
+                    longitude = savedLongitude
                 });
             }
             catch (Exception ex)
@@ -406,7 +548,8 @@ namespace HouseofTutorAPI.Controllers
 
                 if (ex.InnerException != null)
                 {
-                    errorMessage += " | Inner: " + ex.InnerException.Message;
+                    errorMessage += " | Inner: " +
+                        ex.InnerException.Message;
                 }
 
                 return BadRequest(new
@@ -415,6 +558,7 @@ namespace HouseofTutorAPI.Controllers
                 });
             }
         }
+
 
         [HttpPost("login")]
         public async Task<IActionResult> Login([FromBody] LoginDTO dto)
@@ -771,11 +915,6 @@ namespace HouseofTutorAPI.Controllers
             return new JwtSecurityTokenHandler().WriteToken(token);
         }
     }
-    public class LoginDTO
-    {
-        public string? Email { get; set; }
-        public string? Password { get; set; }
-    }
 
     public class RegisterDTO
     {
@@ -785,18 +924,29 @@ namespace HouseofTutorAPI.Controllers
         public string cnic { get; set; }
         public string password { get; set; }
         public string role { get; set; }
+
+        // Tutor details
         public string? qualification { get; set; }
         public int? experience { get; set; }
         public int? radius { get; set; }
-        public string? location { get; set; }
+        public string? teachingMode { get; set; }
+
+        // Student details
         public string? FatherCNIC { get; set; }
-        // Student:
-        // ByMe / Parent
         public string? feeResponsibility { get; set; }
 
-        // Tutor:
-        // Visiting / Non-Visiting
-        public string? teachingMode { get; set; }
+        // Location for Student and Tutor
+        public double? Latitude { get; set; }
+        public double? Longitude { get; set; }
+
+        // Optional address
+        public string? location { get; set; }
+    }
+
+    public class LoginDTO
+    {
+        public string? Email { get; set; }
+        public string? Password { get; set; }
     }
 
     public class UpdateLocationDTO

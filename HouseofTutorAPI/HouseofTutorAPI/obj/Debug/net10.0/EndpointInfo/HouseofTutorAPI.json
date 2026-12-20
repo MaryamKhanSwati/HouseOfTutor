@@ -4380,7 +4380,7 @@
             "format": "int32",
             "nullable": true
           },
-          "location": {
+          "teachingMode": {
             "type": "string",
             "nullable": true
           },
@@ -4392,7 +4392,17 @@
             "type": "string",
             "nullable": true
           },
-          "teachingMode": {
+          "latitude": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "longitude": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "location": {
             "type": "string",
             "nullable": true
           }
