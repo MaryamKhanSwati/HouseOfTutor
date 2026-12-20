@@ -1,6 +1,44 @@
+@baseUrl = http://localhost:5058
+@token = PASTE_STUDENT_JWT_TOKEN_HERE
+
+### 1. Login as a Student (click "Send Request", then copy the "token" from the response into @token above)
+POST {{baseUrl}}/api/Auth/login
+Content-Type: application/json
+
+{
+  "email": "student@example.com",
+  "password": "your_password"
+}
+
+### 2. Search Visiting Tutors (returns distance_km & travel_time_minutes)
+GET {{baseUrl}}/api/Student/search-by-time-location-visiting-tutor?courseId=1
+Authorization: Bearer {{token}}
+
+### 3. Search Visiting Tutors with Custom Coordinates
+GET {{baseUrl}}/api/Student/search-by-time-location-visiting-tutor?courseId=1&userLat=33.6844&userLng=73.0479
+Authorization: Bearer {{token}}
+
+### 4. Search Non-Visiting Tutors
+GET {{baseUrl}}/api/Student/search-non-visiting-tutors?courseId=1
+Authorization: Bearer {{token}}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 @HouseofTutorAPI_HostAddress = http://localhost:5058
 
 GET {{HouseofTutorAPI_HostAddress}}/weatherforecast/
 Accept: application/json
 
-###
+#
