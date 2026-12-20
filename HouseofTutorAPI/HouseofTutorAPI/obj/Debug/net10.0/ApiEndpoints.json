@@ -1151,6 +1151,27 @@
   },
   {
     "ContainingType": "HouseofTutorAPI.Controllers.StudentController",
+    "Method": "CompareTutors",
+    "RelativePath": "api/Student/compare-tutors",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "courseId",
+        "Type": "System.Int32",
+        "IsRequired": false
+      },
+      {
+        "Name": "tutorIds",
+        "Type": "System.String",
+        "IsRequired": false
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.StudentController",
     "Method": "CreatePreschedule",
     "RelativePath": "api/Student/create-preschedule",
     "HttpMethod": "POST",
@@ -1674,6 +1695,27 @@
       {
         "Name": "courseId",
         "Type": "System.Int32",
+        "IsRequired": false
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.StudentController",
+    "Method": "GetTutorProfile",
+    "RelativePath": "api/Student/tutor-profile/{tutorId}",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "tutorId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "courseId",
+        "Type": "System.Nullable\u00601[[System.Int32, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]",
         "IsRequired": false
       }
     ],
