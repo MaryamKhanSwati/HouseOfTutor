@@ -1068,6 +1068,8 @@ BEGIN
         cancellation_id INT IDENTITY(1,1) NOT NULL
             CONSTRAINT PK_Class_Cancellation_Request PRIMARY KEY,
         request_id INT NOT NULL,
+        initiated_by_role VARCHAR(10) NOT NULL
+            CONSTRAINT DF_Class_Cancellation_Request_initiated_by DEFAULT ('Student'),
         reason NVARCHAR(1000) NOT NULL,
         status VARCHAR(20) NOT NULL
             CONSTRAINT DF_Class_Cancellation_Request_status DEFAULT ('Pending'),
@@ -1083,6 +1085,8 @@ BEGIN
             FOREIGN KEY (request_id) REFERENCES dbo.Request(request_id),
         CONSTRAINT CK_Class_Cancellation_Request_Status
             CHECK (status IN ('Pending', 'Approved', 'Rejected')),
+        CONSTRAINT CK_Class_Cancellation_Request_Initiator
+            CHECK (initiated_by_role IN ('Student', 'Tutor')),
         CONSTRAINT CK_Class_Cancellation_Request_Fee
             CHECK (cancellation_fee >= 0)
     );
@@ -1095,6 +1099,25 @@ BEGIN
     CREATE UNIQUE INDEX UX_Class_Cancellation_Request_OnePendingPerBooking
         ON dbo.Class_Cancellation_Request(request_id)
         WHERE status = 'Pending';
+END;
+
+-- Upgrade an already-created version of this migration without losing history.
+IF COL_LENGTH(N'dbo.Class_Cancellation_Request', N'initiated_by_role') IS NULL
+BEGIN
+    ALTER TABLE dbo.Class_Cancellation_Request
+        ADD initiated_by_role VARCHAR(10) NOT NULL
+            CONSTRAINT DF_Class_Cancellation_Request_initiated_by DEFAULT ('Student') WITH VALUES;
+END;
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.check_constraints
+    WHERE parent_object_id = OBJECT_ID(N'dbo.Class_Cancellation_Request')
+      AND name = N'CK_Class_Cancellation_Request_Initiator'
+)
+BEGIN
+    ALTER TABLE dbo.Class_Cancellation_Request WITH CHECK
+        ADD CONSTRAINT CK_Class_Cancellation_Request_Initiator
+        CHECK (initiated_by_role IN ('Student', 'Tutor'));
 END;
 
 /*
@@ -1129,3 +1152,7 @@ END;
 
 COMMIT TRANSACTION;
 GO
+
+
+
+select * from Course_Leave_Settlement
