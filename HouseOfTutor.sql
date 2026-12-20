@@ -1,5 +1,3 @@
-
-
 -- STEP 1: CREATE DATABASE
 CREATE DATABASE HouseofTutorDb;
 GO
@@ -913,6 +911,75 @@ INSERT INTO Programming_Language (language_name)
 VALUES ('C'), ('C++'), ('Java'), ('Python'), ('C#'), ('JavaScript'),
        ('PHP'), ('Dart'), ('Kotlin'), ('Swift'), ('SQL');
 GO
+/* 1) Tutor - qualification, experience, location, coordinates,
+      teaching mode and status (all existing columns). */
+SELECT TOP (5)
+    t.tutor_id,
+    u.full_name           AS tutor_name,
+    t.qualification,
+    t.experience,
+    t.location,
+    t.Latitude,
+    t.Longitude,
+    t.radius,
+    t.teaching_mode,
+    t.status,
+    u.account_status
+FROM Tutor AS t
+INNER JOIN Users AS u ON u.user_id = t.user_id;
+GO
+
+/* 2) Course + tutor hourly fee (used for the "Hourly Fee" row and the
+      "Lowest fee" highlight). LEFT JOIN keeps tutors that have no rate row. */
+SELECT TOP (10)
+    tc.tutor_id,
+    c.course_id,
+    c.course_title,
+    tc.institute,
+    tc.grade,
+    tc.lab_completed,
+    tc.grade_verification_status,
+    r.hourly_rate
+FROM Tutor_Course AS tc
+INNER JOIN Course AS c
+    ON c.course_id = tc.course_id
+LEFT JOIN Tutor_Course_Rate AS r
+    ON r.tutor_id = tc.tutor_id
+   AND r.course_id = tc.course_id
+WHERE tc.grade_verification_status <> 'Rejected';
+GO
+
+/* 3) Ratings / total reviews per tutor for one course
+      (same scope as the existing tutor search). */
+SELECT
+    f.tutor_id,
+    COUNT(*)                        AS total_reviews,
+    ROUND(AVG(CAST(f.rating AS FLOAT)), 1) AS average_rating
+FROM Feedback AS f
+WHERE f.feedback_by = 'Student'
+  AND f.rating IS NOT NULL
+  AND f.course_id = 1              -- << change to the course you test
+GROUP BY f.tutor_id;
+GO
+
+/* 4) "View Profile" extra sections. */
+SELECT TOP (5) * FROM Tutor_Previous_Teacher;
+GO
+
+SELECT TOP (5) * FROM Tutor_Course_Programming_Language;
+GO
+
+/* 5) Sanity check: the schema has NO profile picture column, which is why
+      the app keeps drawing its initials avatar. */
+SELECT
+    TABLE_NAME,
+    COLUMN_NAME
+FROM INFORMATION_SCHEMA.COLUMNS
+WHERE TABLE_NAME IN ('Users', 'Tutor')
+  AND COLUMN_NAME LIKE '%picture%'
+     OR COLUMN_NAME LIKE '%photo%'
+     OR COLUMN_NAME LIKE '%image%';
+GO
 
 
 /* ==========================================================
@@ -975,23 +1042,90 @@ FROM sys.tables
 ORDER BY name;
 GO
 
-/*
-==============================================================
-END OF HOUSE OF TUTOR DATABASE SCRIPT
-==============================================================
 
-SOURCE-BASED NOTES:
-1. The original GitHub file contains a large generated seed-data
-   section (20 sample records for many tables). This beginner
-   version uses a few simple INSERT examples instead of the
-   advanced generated-data commands.
-2. The original file also contains test SELECT, UPDATE and DELETE
-   statements. Those are shown here as basic examples, with
-   destructive examples commented out.
-3. Password is kept as a column because it exists in the source
-   schema. In a real application, store password hashes, never
-   plain-text passwords.
-4. This script is intended for a fresh database. Do not execute
-   the CREATE TABLE statements on top of tables that already exist.
-==============================================================
+
+
+--new 
+
+
+
+/*
+  House of Tutor - Class Cancellation Policy
+  Reviewed against the repository's HouseOfTutor.sql schema.
+
+  Apply manually to HouseofTutorDb only after checking the deployed schema and
+  approving this migration. This script adds cancellation-request history and
+  permits the four cancellation notification event types. It does not delete
+  or rewrite existing rows.
 */
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF OBJECT_ID(N'dbo.Class_Cancellation_Request', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Class_Cancellation_Request
+    (
+        cancellation_id INT IDENTITY(1,1) NOT NULL
+            CONSTRAINT PK_Class_Cancellation_Request PRIMARY KEY,
+        request_id INT NOT NULL,
+        reason NVARCHAR(1000) NOT NULL,
+        status VARCHAR(20) NOT NULL
+            CONSTRAINT DF_Class_Cancellation_Request_status DEFAULT ('Pending'),
+        cancellation_fee DECIMAL(10,2) NOT NULL
+            CONSTRAINT DF_Class_Cancellation_Request_fee DEFAULT (0),
+        is_late BIT NOT NULL
+            CONSTRAINT DF_Class_Cancellation_Request_is_late DEFAULT (0),
+        requested_at DATETIME2(0) NOT NULL
+            CONSTRAINT DF_Class_Cancellation_Request_requested_at DEFAULT (SYSUTCDATETIME()),
+        decided_at DATETIME2(0) NULL,
+        tutor_response NVARCHAR(1000) NULL,
+        CONSTRAINT FK_Class_Cancellation_Request_Request
+            FOREIGN KEY (request_id) REFERENCES dbo.Request(request_id),
+        CONSTRAINT CK_Class_Cancellation_Request_Status
+            CHECK (status IN ('Pending', 'Approved', 'Rejected')),
+        CONSTRAINT CK_Class_Cancellation_Request_Fee
+            CHECK (cancellation_fee >= 0)
+    );
+
+    CREATE INDEX IX_Class_Cancellation_Request_Request
+        ON dbo.Class_Cancellation_Request(request_id, requested_at DESC);
+
+    -- Allows a new request after a previous rejection while preventing two
+    -- simultaneous pending requests for one existing booking.
+    CREATE UNIQUE INDEX UX_Class_Cancellation_Request_OnePendingPerBooking
+        ON dbo.Class_Cancellation_Request(request_id)
+        WHERE status = 'Pending';
+END;
+
+/*
+  Find and replace the existing notification_type CHECK constraint by reading
+  its definition from SQL Server metadata (its generated name may differ across
+  database instances). Existing notification rows are not modified.
+*/
+DECLARE @checkName sysname;
+SELECT TOP (1) @checkName = cc.name
+FROM sys.check_constraints AS cc
+WHERE cc.parent_object_id = OBJECT_ID(N'dbo.Notification')
+  AND cc.definition LIKE N'%notification_type%';
+
+IF @checkName IS NOT NULL
+BEGIN
+    DECLARE @dropSql nvarchar(max) = N'ALTER TABLE dbo.Notification DROP CONSTRAINT ' + QUOTENAME(@checkName) + N';';
+    EXEC sys.sp_executesql @dropSql;
+END;
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.check_constraints
+    WHERE parent_object_id = OBJECT_ID(N'dbo.Notification')
+      AND name = N'CK_Notification_Type_CancellationPolicy'
+)
+BEGIN
+    ALTER TABLE dbo.Notification WITH CHECK ADD CONSTRAINT CK_Notification_Type_CancellationPolicy
+    CHECK (notification_type IN
+    ('NewTutorRequest','RequestAccepted','RequestRejected','UpcomingClassReminder',
+     'ClassRescheduled','PaymentRecorded','PaymentConfirmed','PaymentRejected',
+     'ClassCancellationRequested','ClassCancellationApproved','ClassCancellationRejected'));
+END;
+
+COMMIT TRANSACTION;
+GO

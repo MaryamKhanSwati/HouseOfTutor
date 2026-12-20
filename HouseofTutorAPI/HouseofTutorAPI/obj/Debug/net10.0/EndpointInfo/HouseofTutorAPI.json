@@ -987,6 +987,137 @@
         }
       }
     },
+    "/api/ClassCancellation/quote/{requestId}": {
+      "get": {
+        "tags": [
+          "ClassCancellation"
+        ],
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/ClassCancellation/request/{requestId}": {
+      "post": {
+        "tags": [
+          "ClassCancellation"
+        ],
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCancellationRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCancellationRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCancellationRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/ClassCancellation/student": {
+      "get": {
+        "tags": [
+          "ClassCancellation"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/ClassCancellation/tutor": {
+      "get": {
+        "tags": [
+          "ClassCancellation"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/ClassCancellation/{cancellationId}/decision": {
+      "put": {
+        "tags": [
+          "ClassCancellation"
+        ],
+        "parameters": [
+          {
+            "name": "cancellationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideCancellationRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideCancellationRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideCancellationRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Complaint/eligible-people": {
       "get": {
         "tags": [
@@ -3897,6 +4028,20 @@
         },
         "additionalProperties": false
       },
+      "CreateCancellationRequestDto": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 3,
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateComplaintRequest": {
         "required": [
           "complaint_description",
@@ -4051,6 +4196,25 @@
             "items": {
               "$ref": "#/components/schemas/CreateRequestSlotDto"
             },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "DecideCancellationRequestDto": {
+        "required": [
+          "decision"
+        ],
+        "type": "object",
+        "properties": {
+          "decision": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "response": {
+            "maxLength": 1000,
+            "minLength": 0,
+            "type": "string",
             "nullable": true
           }
         },
@@ -4973,6 +5137,9 @@
     },
     {
       "name": "Auth"
+    },
+    {
+      "name": "ClassCancellation"
     },
     {
       "name": "Complaint"

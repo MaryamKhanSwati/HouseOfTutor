@@ -9,6 +9,7 @@ import 'package:house_of_tutor/StudentMyTutor.dart';
 import 'package:house_of_tutor/StudentHistory.dart';
 import 'package:house_of_tutor/StudentFriendList.dart';
 import 'package:house_of_tutor/StudentMyFee.dart';
+import 'package:house_of_tutor/ClassCancellationRequestsScreen.dart';
 //import 'package:house_of_tutor/studentunblockrequest.dart';
 
 class StudentDrawer extends StatelessWidget {
@@ -217,6 +218,22 @@ class StudentDrawer extends StatelessWidget {
                           builder: (_) => const StudentMyTutor(),
                         ),
                       );
+                    },
+                  ),
+
+                  // ===================================================
+                  // CANCELLATION REQUESTS
+                  // ===================================================
+                  _buildDrawerTile(
+                    context,
+                    icon: Icons.event_busy_outlined,
+                    title: "Cancellation Requests",
+                    subtitle: "View decisions on class cancellations",
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.push(context, MaterialPageRoute(
+                        builder: (_) => const ClassCancellationRequestsScreen(isTutor: false),
+                      ));
                     },
                   ),
 
