@@ -33,3 +33,4 @@ wwwroot\uploads\tutor-course-transcripts\Tutor_3_Course_3_f84a310f04d048edb6ab23
 wwwroot\uploads\tutor-course-transcripts\Tutor_5_Course_2_9b289e038b2e42659c06630531a3a5f9.jpg
 wwwroot\uploads\tutor-course-transcripts\Tutor_5_Course_2_f98850029a35470ab0f8c75148c8c875.jpg
 wwwroot\uploads\tutor-course-transcripts\Tutor_5_Course_3_dc70c0e94d3a4644a11b19f777e0bd51.jpg
+wwwroot\uploads\tutor-course-transcripts\Tutor_3_Course_2_e4ae26355d7a451c97ff8a351474d339.jpg

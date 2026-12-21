@@ -1360,6 +1360,84 @@
         }
       }
     },
+    "/api/FavouriteTutor/my-favourites": {
+      "get": {
+        "tags": [
+          "FavouriteTutor"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/FavouriteTutor/favourite-ids": {
+      "get": {
+        "tags": [
+          "FavouriteTutor"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/FavouriteTutor/add": {
+      "post": {
+        "tags": [
+          "FavouriteTutor"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddFavouriteTutorDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddFavouriteTutorDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddFavouriteTutorDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/FavouriteTutor/remove/{tutorId}": {
+      "delete": {
+        "tags": [
+          "FavouriteTutor"
+        ],
+        "parameters": [
+          {
+            "name": "tutorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Notification/my-notifications": {
       "get": {
         "tags": [
@@ -3990,6 +4068,16 @@
         },
         "additionalProperties": false
       },
+      "AddFavouriteTutorDto": {
+        "type": "object",
+        "properties": {
+          "tutor_id": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "AddFriendRequest": {
         "type": "object",
         "properties": {
@@ -5261,6 +5349,9 @@
     },
     {
       "name": "Complaint"
+    },
+    {
+      "name": "FavouriteTutor"
     },
     {
       "name": "Notification"

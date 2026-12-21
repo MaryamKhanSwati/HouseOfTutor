@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:house_of_tutor/CompareWidgets.dart';
-import 'package:house_of_tutor/TutorProfile.dart';
+import 'package:house_of_tutor/TutorMyProfile.dart';
 import 'package:house_of_tutor/services/api_client.dart';
 import 'package:house_of_tutor/services/compare_selection_store.dart';
 

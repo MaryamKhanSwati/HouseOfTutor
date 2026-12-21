@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:house_of_tutor/CompareTutorsScreen.dart';
 import 'package:house_of_tutor/StudentFindTutor.dart';
-import 'package:house_of_tutor/TutorProfile.dart';
+import 'package:house_of_tutor/TutorMyProfile.dart';
 import 'package:house_of_tutor/services/api_client.dart';
 import 'package:house_of_tutor/services/auth_store.dart';
 import 'package:house_of_tutor/services/compare_selection_store.dart';

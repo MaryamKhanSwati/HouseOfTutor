@@ -7,6 +7,7 @@ import 'package:house_of_tutor/StudentProfile.dart';
 import 'package:house_of_tutor/StudentTodayClasses.dart';
 import 'package:house_of_tutor/StudentMyTutor.dart';
 import 'package:house_of_tutor/StudentHistory.dart';
+import 'package:house_of_tutor/StudentFavouriteTutors.dart';
 import 'package:house_of_tutor/StudentFriendList.dart';
 import 'package:house_of_tutor/StudentMyFee.dart';
 import 'package:house_of_tutor/ClassCancellationRequestsScreen.dart';
@@ -216,6 +217,27 @@ class StudentDrawer extends StatelessWidget {
                         context,
                         MaterialPageRoute(
                           builder: (_) => const StudentMyTutor(),
+                        ),
+                      );
+                    },
+                  ),
+
+                  // ===================================================
+                  // FAVOURITE TUTORS
+                  // ===================================================
+                  _buildDrawerTile(
+                    context,
+                    icon: Icons.favorite_border_rounded,
+                    title: "Favourite Tutors",
+                    subtitle: "Tutors you saved with the heart icon",
+
+                    onTap: () {
+                      Navigator.pop(context);
+
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const StudentFavouriteTutors(),
                         ),
                       );
                     },

@@ -842,6 +842,58 @@
     "ReturnTypes": []
   },
   {
+    "ContainingType": "HouseofTutorAPI.Controllers.FavouriteTutorController",
+    "Method": "AddFavourite",
+    "RelativePath": "api/FavouriteTutor/add",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "model",
+        "Type": "HouseofTutorAPI.Controllers.AddFavouriteTutorDto",
+        "IsRequired": false
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.FavouriteTutorController",
+    "Method": "GetFavouriteIds",
+    "RelativePath": "api/FavouriteTutor/favourite-ids",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.FavouriteTutorController",
+    "Method": "GetMyFavourites",
+    "RelativePath": "api/FavouriteTutor/my-favourites",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.FavouriteTutorController",
+    "Method": "RemoveFavourite",
+    "RelativePath": "api/FavouriteTutor/remove/{tutorId}",
+    "HttpMethod": "DELETE",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "tutorId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
     "ContainingType": "HouseofTutorAPI.Controllers.NotificationController",
     "Method": "Get",
     "RelativePath": "api/Notification/{notificationId}",

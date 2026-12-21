@@ -1422,6 +1422,101 @@ GO
 --     WHERE Status IN ('Accepted','Complete','Completed','Rescheduled','Cancelled','Missed');
 -- ============================================================================
 
+/* ==========================================================
+   MIGRATION: Student_Favourite_Tutor
+   ----------------------------------------------------------
+   Feature : Favourite Tutors (House of Tutor)
+   Target  : SQL Server - HouseofTutorDb
+   Safety  : ADDITIVE ONLY.
+             * Creates ONE new table (+ 1 index).
+             * Does NOT alter, drop or truncate any existing
+               table, column or record.
+             * Re-runnable (idempotent): safe to execute twice.
+             * Nothing is executed until YOU run this script.
+
+   WHY A NEW TABLE IS REQUIRED
+   ----------------------------------------------------------
+   The "favourite tutors" list is a persistent, per-student
+   many-to-many relationship between Student and Tutor. None of
+   the existing tables can store it:
+     - Student_Friend  links students to STUDENTS, not tutors.
+     - Request / Student_Course / Student_Course_Fee represent
+       bookings and enrolments. A student must be able to
+       favourite a tutor WITHOUT booking or enrolling.
+     - Feedback stores one-off ratings, not a saved list.
+   So one junction table is the minimal, standard design. It
+   REUSES the existing Student and Tutor rows (foreign keys
+   only) and adds no columns to any existing table.
+
+   Run with:
+     sqlcmd -S <server> -d HouseofTutorDb -i Migration_Student_Favourite_Tutor.sql
+   or paste into SSMS against HouseofTutorDb and execute.
+   ========================================================== */
+
+SET XACT_ABORT ON;
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+-- 1. Table ---------------------------------------------------
+IF OBJECT_ID('dbo.Student_Favourite_Tutor', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Student_Favourite_Tutor
+    (
+        favourite_id INT IDENTITY(1,1) NOT NULL,
+        student_id   INT NOT NULL,
+        tutor_id     INT NOT NULL,
+        created_date DATETIME NOT NULL
+                     CONSTRAINT DF_Student_Favourite_Tutor_CreatedDate
+                     DEFAULT (GETDATE()),
+
+        -- One tutor can appear only ONCE per student's list.
+        CONSTRAINT PK_Student_Favourite_Tutor
+            PRIMARY KEY (favourite_id),
+
+        CONSTRAINT UQ_Student_Favourite_Tutor_Student_Tutor
+            UNIQUE (student_id, tutor_id),
+
+        -- Reuse the existing identities; nothing else changes.
+        CONSTRAINT FK_Student_Favourite_Tutor_Student
+            FOREIGN KEY (student_id) REFERENCES dbo.Student (student_id),
+
+        CONSTRAINT FK_Student_Favourite_Tutor_Tutor
+            FOREIGN KEY (tutor_id) REFERENCES dbo.Tutor (tutor_id)
+    );
+
+    -- Fast "load my favourites" lookups (always filtered by student_id).
+    CREATE INDEX IX_Student_Favourite_Tutor_Student
+        ON dbo.Student_Favourite_Tutor (student_id)
+        INCLUDE (tutor_id, created_date);
+
+    PRINT 'Table Student_Favourite_Tutor created.';
+END
+ELSE
+BEGIN
+    PRINT 'Table Student_Favourite_Tutor already exists - nothing to do.';
+END
+GO
+
+-- 2. Verification (read-only) -------------------------------
+SELECT
+    TABLE_NAME   = t.name,
+    COLUMN_NAME  = c.name,
+    DATA_TYPE    = ty.name,
+    IS_NULLABLE  = c.is_nullable
+FROM sys.tables t
+JOIN sys.columns c ON c.object_id = t.object_id
+JOIN sys.types   ty ON ty.user_type_id = c.user_type_id
+WHERE t.name = 'Student_Favourite_Tutor'
+ORDER BY c.column_id;
+GO
+
+/* ==========================================================
+   ROLLBACK (only if you ever need it - deletes the new table
+   and its data; touches nothing else):
+   DROP TABLE IF EXISTS dbo.Student_Favourite_Tutor;
+   GO
+   ========================================================== */
 
 
 
