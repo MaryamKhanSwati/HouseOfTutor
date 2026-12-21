@@ -1804,5 +1804,50 @@ GO
    ALTER TABLE dbo.Course            DROP COLUMN non_visiting_admin_set_min_hourly_rate;
    ALTER TABLE dbo.Course            DROP COLUMN non_visiting_admin_set_max_hourly_rate;
    ============================================================================ */
+   /*
+  Outside-Radius Teaching feature migration (SQL Server)
+  Safe to re-run. Adds only opt-in preference + immutable request quote snapshot.
+  Review and approve before running against any database. No records are deleted.
+*/
+IF COL_LENGTH('dbo.Tutor', 'accept_outside_radius') IS NULL
+BEGIN
+    ALTER TABLE dbo.Tutor
+        ADD accept_outside_radius BIT NOT NULL
+            CONSTRAINT DF_Tutor_accept_outside_radius DEFAULT (0) WITH VALUES;
+END;
+GO
+
+IF COL_LENGTH('dbo.Request', 'is_outside_radius') IS NULL
+BEGIN
+    ALTER TABLE dbo.Request
+        ADD is_outside_radius BIT NOT NULL
+            CONSTRAINT DF_Request_is_outside_radius DEFAULT (0) WITH VALUES;
+END;
+GO
+
+IF COL_LENGTH('dbo.Request', 'extra_travel_distance_km') IS NULL
+BEGIN
+    ALTER TABLE dbo.Request
+        ADD extra_travel_distance_km DECIMAL(10,2) NULL;
+END;
+GO
+
+IF COL_LENGTH('dbo.Request', 'extra_travel_time_minutes') IS NULL
+BEGIN
+    ALTER TABLE dbo.Request
+        ADD extra_travel_time_minutes INT NULL;
+END;
+GO
+
+IF COL_LENGTH('dbo.Request', 'additional_travel_fee') IS NULL
+BEGIN
+    ALTER TABLE dbo.Request
+        ADD additional_travel_fee DECIMAL(10,2) NOT NULL
+            CONSTRAINT DF_Request_additional_travel_fee DEFAULT (0) WITH VALUES;
+END;
+GO
 
 
+
+
+   select * from Users
