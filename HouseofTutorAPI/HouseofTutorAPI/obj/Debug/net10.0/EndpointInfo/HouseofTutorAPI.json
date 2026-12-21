@@ -2904,6 +2904,18 @@
         }
       }
     },
+    "/api/student/progress": {
+      "get": {
+        "tags": [
+          "StudentProgress"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Tutor/save-schedule": {
       "post": {
         "tags": [
@@ -5155,6 +5167,9 @@
     },
     {
       "name": "Student"
+    },
+    {
+      "name": "StudentProgress"
     },
     {
       "name": "Tutor"

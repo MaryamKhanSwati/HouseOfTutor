@@ -1155,4 +1155,4 @@ GO
 
 
 
-select * from Course_Leave_Settlement
+select * from Class_Cancellation_Request

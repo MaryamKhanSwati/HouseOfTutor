@@ -1565,6 +1565,16 @@
     "ReturnTypes": []
   },
   {
+    "ContainingType": "HouseofTutorAPI.Controllers.StudentProgressController",
+    "Method": "Get",
+    "RelativePath": "api/student/progress",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
     "ContainingType": "HouseofTutorAPI.Controllers.StudentController",
     "Method": "RejectFriendRequest",
     "RelativePath": "api/Student/reject-friend-request",
