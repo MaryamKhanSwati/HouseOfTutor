@@ -4162,6 +4162,26 @@
             "format": "double",
             "nullable": true
           },
+          "visitingMinRate": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "visitingMaxRate": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "nonVisitingMinRate": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "nonVisitingMaxRate": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
           "institute": {
             "type": "string",
             "nullable": true
@@ -5272,6 +5292,26 @@
             "nullable": true
           },
           "maxRate": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "visitingMinRate": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "visitingMaxRate": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "nonVisitingMinRate": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "nonVisitingMaxRate": {
             "type": "number",
             "format": "double",
             "nullable": true

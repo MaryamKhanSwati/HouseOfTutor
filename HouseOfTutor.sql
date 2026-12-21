@@ -1511,13 +1511,298 @@ WHERE t.name = 'Student_Favourite_Tutor'
 ORDER BY c.column_id;
 GO
 
-/* ==========================================================
-   ROLLBACK (only if you ever need it - deletes the new table
-   and its data; touches nothing else):
-   DROP TABLE IF EXISTS dbo.Student_Favourite_Tutor;
-   GO
-   ========================================================== */
 
 
 
-select * from Class_Cancellation_Request
+PRINT '--- Section 0: pre-flight diagnostics (read-only) ---';
+
+SELECT c.name AS course_table_column,
+       t.name AS type_name,
+       c.max_length
+FROM sys.columns c
+JOIN sys.types  t ON t.user_type_id = c.user_type_id
+WHERE c.object_id = OBJECT_ID('dbo.Course')
+ORDER BY c.column_id;
+GO
+
+-- Rows that would violate the new pair/cross rules (review in Admin UI;
+-- this migration deliberately does NOT auto-fix or delete them).
+SELECT course_id, course_title,
+       admin_set_min_hourly_rate, admin_set_max_hourly_rate
+FROM dbo.Course
+WHERE (admin_set_min_hourly_rate IS NOT NULL AND admin_set_min_hourly_rate <= 0)
+   OR (admin_set_max_hourly_rate IS NOT NULL AND admin_set_max_hourly_rate <= 0)
+   OR (admin_set_min_hourly_rate IS NOT NULL
+       AND admin_set_max_hourly_rate IS NOT NULL
+       AND admin_set_min_hourly_rate > admin_set_max_hourly_rate);
+GO
+
+SELECT COUNT(*) AS tutor_course_rate_rows,
+       SUM(CASE WHEN admin_set_min_hourly_rate IS NULL THEN 1 ELSE 0 END)
+           AS rows_without_admin_min_snapshot
+FROM dbo.Tutor_Course_Rate;
+GO
+
+
+/* ----------------------------------------------------------------------------
+   SECTION 1 — ADD COLUMNS (nullable, additive only)
+   ---------------------------------------------------------------------------- */
+BEGIN TRANSACTION;
+SET XACT_ABORT ON;
+GO
+
+IF COL_LENGTH('dbo.Course', 'visiting_admin_set_min_hourly_rate') IS NULL
+    ALTER TABLE dbo.Course
+        ADD visiting_admin_set_min_hourly_rate DECIMAL(10, 2) NULL;
+GO
+
+IF COL_LENGTH('dbo.Course', 'visiting_admin_set_max_hourly_rate') IS NULL
+    ALTER TABLE dbo.Course
+        ADD visiting_admin_set_max_hourly_rate DECIMAL(10, 2) NULL;
+GO
+
+IF COL_LENGTH('dbo.Course', 'non_visiting_admin_set_min_hourly_rate') IS NULL
+    ALTER TABLE dbo.Course
+        ADD non_visiting_admin_set_min_hourly_rate DECIMAL(10, 2) NULL;
+GO
+
+IF COL_LENGTH('dbo.Course', 'non_visiting_admin_set_max_hourly_rate') IS NULL
+    ALTER TABLE dbo.Course
+        ADD non_visiting_admin_set_max_hourly_rate DECIMAL(10, 2) NULL;
+GO
+
+IF COL_LENGTH('dbo.Tutor_Course_Rate', 'visiting_admin_set_min_hourly_rate') IS NULL
+    ALTER TABLE dbo.Tutor_Course_Rate
+        ADD visiting_admin_set_min_hourly_rate DECIMAL(10, 2) NULL;
+GO
+
+IF COL_LENGTH('dbo.Tutor_Course_Rate', 'visiting_admin_set_max_hourly_rate') IS NULL
+    ALTER TABLE dbo.Tutor_Course_Rate
+        ADD visiting_admin_set_max_hourly_rate DECIMAL(10, 2) NULL;
+GO
+
+IF COL_LENGTH('dbo.Tutor_Course_Rate', 'non_visiting_admin_set_min_hourly_rate') IS NULL
+    ALTER TABLE dbo.Tutor_Course_Rate
+        ADD non_visiting_admin_set_min_hourly_rate DECIMAL(10, 2) NULL;
+GO
+
+IF COL_LENGTH('dbo.Tutor_Course_Rate', 'non_visiting_admin_set_max_hourly_rate') IS NULL
+    ALTER TABLE dbo.Tutor_Course_Rate
+        ADD non_visiting_admin_set_max_hourly_rate DECIMAL(10, 2) NULL;
+GO
+
+
+/* ----------------------------------------------------------------------------
+   SECTION 2 — BACKFILL NEW COLUMNS FROM LEGACY COLUMNS
+   Only NULL new columns are filled, only from the existing legacy pair on
+   the SAME row. Existing values elsewhere are never overwritten.
+   After this step every pre-migration subject behaves exactly as today
+   (Visiting range = Non-Visiting range = legacy range) until the Admin
+   differentiates them in the new Admin Subject form.
+   ---------------------------------------------------------------------------- */
+UPDATE dbo.Course
+SET visiting_admin_set_min_hourly_rate     = admin_set_min_hourly_rate,
+    visiting_admin_set_max_hourly_rate     = admin_set_max_hourly_rate,
+    non_visiting_admin_set_min_hourly_rate = admin_set_min_hourly_rate,
+    non_visiting_admin_set_max_hourly_rate = admin_set_max_hourly_rate
+WHERE admin_set_min_hourly_rate IS NOT NULL
+  AND admin_set_max_hourly_rate IS NOT NULL
+  AND (visiting_admin_set_min_hourly_rate IS NULL
+    OR visiting_admin_set_max_hourly_rate IS NULL
+    OR non_visiting_admin_set_min_hourly_rate IS NULL
+    OR non_visiting_admin_set_max_hourly_rate IS NULL);
+GO
+
+UPDATE dbo.Tutor_Course_Rate
+SET visiting_admin_set_min_hourly_rate     = admin_set_min_hourly_rate,
+    visiting_admin_set_max_hourly_rate     = admin_set_max_hourly_rate,
+    non_visiting_admin_set_min_hourly_rate = admin_set_min_hourly_rate,
+    non_visiting_admin_set_max_hourly_rate = admin_set_max_hourly_rate
+WHERE admin_set_min_hourly_rate IS NOT NULL
+  AND admin_set_max_hourly_rate IS NOT NULL
+  AND (visiting_admin_set_min_hourly_rate IS NULL
+    OR visiting_admin_set_max_hourly_rate IS NULL
+    OR non_visiting_admin_set_min_hourly_rate IS NULL
+    OR non_visiting_admin_set_max_hourly_rate IS NULL);
+GO
+-- NOTE on Tutor_Course_Rate backfill: admin_set_* there is a per-tutor
+-- snapshot (bulk Admin endpoints may have set different values per tutor).
+-- Copying it into both new columns preserves exactly those existing values;
+-- the Course row remains the source of truth for future selections.
+
+
+/* ----------------------------------------------------------------------------
+   SECTION 3 — CHECK CONSTRAINTS (WITH NOCHECK: enforce new writes only;
+   existing rows are reported by Section 0 / Section 4, never auto-changed)
+   ---------------------------------------------------------------------------- */
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints
+               WHERE name = 'CK_Course_VisitingFeeRange')
+    ALTER TABLE dbo.Course WITH NOCHECK
+    ADD CONSTRAINT CK_Course_VisitingFeeRange CHECK (
+            (visiting_admin_set_min_hourly_rate IS NULL
+             AND visiting_admin_set_max_hourly_rate IS NULL)
+         OR (visiting_admin_set_min_hourly_rate IS NOT NULL
+             AND visiting_admin_set_max_hourly_rate IS NOT NULL
+             AND visiting_admin_set_min_hourly_rate > 0
+             AND visiting_admin_set_max_hourly_rate > 0
+             AND visiting_admin_set_min_hourly_rate <= visiting_admin_set_max_hourly_rate)
+    );
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints
+               WHERE name = 'CK_Course_NonVisitingFeeRange')
+    ALTER TABLE dbo.Course WITH NOCHECK
+    ADD CONSTRAINT CK_Course_NonVisitingFeeRange CHECK (
+            (non_visiting_admin_set_min_hourly_rate IS NULL
+             AND non_visiting_admin_set_max_hourly_rate IS NULL)
+         OR (non_visiting_admin_set_min_hourly_rate IS NOT NULL
+             AND non_visiting_admin_set_max_hourly_rate IS NOT NULL
+             AND non_visiting_admin_set_min_hourly_rate > 0
+             AND non_visiting_admin_set_max_hourly_rate > 0
+             AND non_visiting_admin_set_min_hourly_rate <= non_visiting_admin_set_max_hourly_rate)
+    );
+GO
+
+-- Visiting range must not be LOWER than Non-Visiting (strict "higher" is
+-- enforced by the Admin API/UI when rates are submitted; equality remains
+-- possible here only for the pre-migration backfill state).
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints
+               WHERE name = 'CK_Course_VisitingGteNonVisiting')
+    ALTER TABLE dbo.Course WITH NOCHECK
+    ADD CONSTRAINT CK_Course_VisitingGteNonVisiting CHECK (
+            visiting_admin_set_min_hourly_rate IS NULL
+         OR visiting_admin_set_max_hourly_rate IS NULL
+         OR non_visiting_admin_set_min_hourly_rate IS NULL
+         OR non_visiting_admin_set_max_hourly_rate IS NULL
+         OR (visiting_admin_set_min_hourly_rate >= non_visiting_admin_set_min_hourly_rate
+             AND visiting_admin_set_max_hourly_rate >= non_visiting_admin_set_max_hourly_rate)
+    );
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints
+               WHERE name = 'CK_TutorCourseRate_VisitingFeeRange')
+    ALTER TABLE dbo.Tutor_Course_Rate WITH NOCHECK
+    ADD CONSTRAINT CK_TutorCourseRate_VisitingFeeRange CHECK (
+            (visiting_admin_set_min_hourly_rate IS NULL
+             AND visiting_admin_set_max_hourly_rate IS NULL)
+         OR (visiting_admin_set_min_hourly_rate IS NOT NULL
+             AND visiting_admin_set_max_hourly_rate IS NOT NULL
+             AND visiting_admin_set_min_hourly_rate > 0
+             AND visiting_admin_set_max_hourly_rate > 0
+             AND visiting_admin_set_min_hourly_rate <= visiting_admin_set_max_hourly_rate)
+    );
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints
+               WHERE name = 'CK_TutorCourseRate_NonVisitingFeeRange')
+    ALTER TABLE dbo.Tutor_Course_Rate WITH NOCHECK
+    ADD CONSTRAINT CK_TutorCourseRate_NonVisitingFeeRange CHECK (
+            (non_visiting_admin_set_min_hourly_rate IS NULL
+             AND non_visiting_admin_set_max_hourly_rate IS NULL)
+         OR (non_visiting_admin_set_min_hourly_rate IS NOT NULL
+             AND non_visiting_admin_set_max_hourly_rate IS NOT NULL
+             AND non_visiting_admin_set_min_hourly_rate > 0
+             AND non_visiting_admin_set_max_hourly_rate > 0
+             AND non_visiting_admin_set_min_hourly_rate <= non_visiting_admin_set_max_hourly_rate)
+    );
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints
+               WHERE name = 'CK_TutorCourseRate_VisitingGteNonVisiting')
+    ALTER TABLE dbo.Tutor_Course_Rate WITH NOCHECK
+    ADD CONSTRAINT CK_TutorCourseRate_VisitingGteNonVisiting CHECK (
+            visiting_admin_set_min_hourly_rate IS NULL
+         OR visiting_admin_set_max_hourly_rate IS NULL
+         OR non_visiting_admin_set_min_hourly_rate IS NULL
+         OR non_visiting_admin_set_max_hourly_rate IS NULL
+         OR (visiting_admin_set_min_hourly_rate >= non_visiting_admin_set_min_hourly_rate
+             AND visiting_admin_set_max_hourly_rate >= non_visiting_admin_set_max_hourly_rate)
+    );
+GO
+
+COMMIT TRANSACTION;
+GO
+
+
+/* ----------------------------------------------------------------------------
+   SECTION 4 — VERIFICATION (read-only)
+   ---------------------------------------------------------------------------- */
+PRINT '--- Section 4: verification ---';
+
+SELECT name AS new_column
+FROM sys.columns
+WHERE object_id = OBJECT_ID('dbo.Course')
+  AND name IN ('visiting_admin_set_min_hourly_rate',
+               'visiting_admin_set_max_hourly_rate',
+               'non_visiting_admin_set_min_hourly_rate',
+               'non_visiting_admin_set_max_hourly_rate')
+ORDER BY name;
+GO
+
+SELECT COUNT(*)                                            AS total_courses,
+       SUM(CASE WHEN visiting_admin_set_min_hourly_rate IS NULL THEN 1 ELSE 0 END)
+                                                           AS courses_without_visiting_range,
+       SUM(CASE WHEN non_visiting_admin_set_min_hourly_rate IS NULL THEN 1 ELSE 0 END)
+                                                           AS courses_without_non_visiting_range,
+       SUM(CASE WHEN visiting_admin_set_min_hourly_rate = non_visiting_admin_set_min_hourly_rate
+                 AND visiting_admin_set_max_hourly_rate = non_visiting_admin_set_max_hourly_rate
+                THEN 1 ELSE 0 END)                         AS courses_still_equal_backfilled
+FROM dbo.Course;
+GO
+
+-- Expect 0 rows unless historical data already violates the cross-range rule
+-- (constraints were added WITH NOCHECK precisely so this stays a report,
+-- not a destructive fix).
+SELECT course_id, course_title,
+       visiting_admin_set_min_hourly_rate,
+       visiting_admin_set_max_hourly_rate,
+       non_visiting_admin_set_min_hourly_rate,
+       non_visiting_admin_set_max_hourly_rate
+FROM dbo.Course
+WHERE visiting_admin_set_min_hourly_rate < non_visiting_admin_set_min_hourly_rate
+   OR visiting_admin_set_max_hourly_rate < non_visiting_admin_set_max_hourly_rate;
+GO
+
+SELECT name AS check_constraint
+FROM sys.check_constraints
+WHERE parent_object_id IN (OBJECT_ID('dbo.Course'), OBJECT_ID('dbo.Tutor_Course_Rate'))
+  AND (name LIKE 'CK_%FeeRange' OR name LIKE 'CK_%VisitingGteNonVisiting')
+ORDER BY name;
+GO
+
+
+/* ============================================================================
+   OPTIONAL — after Admin has fixed any rows reported above, validate the
+   existing data against the new constraints (uncomment to run manually):
+   ----------------------------------------------------------------------------
+   ALTER TABLE dbo.Course                WITH CHECK CHECK CONSTRAINT CK_Course_VisitingFeeRange;
+   ALTER TABLE dbo.Course                WITH CHECK CHECK CONSTRAINT CK_Course_NonVisitingFeeRange;
+   ALTER TABLE dbo.Course                WITH CHECK CHECK CONSTRAINT CK_Course_VisitingGteNonVisiting;
+   ALTER TABLE dbo.Tutor_Course_Rate     WITH CHECK CHECK CONSTRAINT CK_TutorCourseRate_VisitingFeeRange;
+   ALTER TABLE dbo.Tutor_Course_Rate     WITH CHECK CHECK CONSTRAINT CK_TutorCourseRate_NonVisitingFeeRange;
+   ALTER TABLE dbo.Tutor_Course_Rate     WITH CHECK CHECK CONSTRAINT CK_TutorCourseRate_VisitingGteNonVisiting;
+   ============================================================================ */
+
+
+/* ============================================================================
+   ROLLBACK (manual, commented out — run ONLY on explicit approval;
+   dropping columns loses any Visiting/Non-Visiting values set after go-live)
+   ----------------------------------------------------------------------------
+   ALTER TABLE dbo.Tutor_Course_Rate DROP CONSTRAINT CK_TutorCourseRate_VisitingFeeRange;
+   ALTER TABLE dbo.Tutor_Course_Rate DROP CONSTRAINT CK_TutorCourseRate_NonVisitingFeeRange;
+   ALTER TABLE dbo.Tutor_Course_Rate DROP CONSTRAINT CK_TutorCourseRate_VisitingGteNonVisiting;
+   ALTER TABLE dbo.Course            DROP CONSTRAINT CK_Course_VisitingFeeRange;
+   ALTER TABLE dbo.Course            DROP CONSTRAINT CK_Course_NonVisitingFeeRange;
+   ALTER TABLE dbo.Course            DROP CONSTRAINT CK_Course_VisitingGteNonVisiting;
+
+   ALTER TABLE dbo.Tutor_Course_Rate DROP COLUMN visiting_admin_set_min_hourly_rate;
+   ALTER TABLE dbo.Tutor_Course_Rate DROP COLUMN visiting_admin_set_max_hourly_rate;
+   ALTER TABLE dbo.Tutor_Course_Rate DROP COLUMN non_visiting_admin_set_min_hourly_rate;
+   ALTER TABLE dbo.Tutor_Course_Rate DROP COLUMN non_visiting_admin_set_max_hourly_rate;
+   ALTER TABLE dbo.Course            DROP COLUMN visiting_admin_set_min_hourly_rate;
+   ALTER TABLE dbo.Course            DROP COLUMN visiting_admin_set_max_hourly_rate;
+   ALTER TABLE dbo.Course            DROP COLUMN non_visiting_admin_set_min_hourly_rate;
+   ALTER TABLE dbo.Course            DROP COLUMN non_visiting_admin_set_max_hourly_rate;
+   ============================================================================ */
+
+
