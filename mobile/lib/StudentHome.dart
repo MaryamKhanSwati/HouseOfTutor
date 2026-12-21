@@ -7,6 +7,7 @@ import 'package:house_of_tutor/StudentAllClasses.dart';
 import 'package:house_of_tutor/StudentCourses.dart';
 import 'package:house_of_tutor/StudentDrawer.dart';
 import 'package:house_of_tutor/NotificationBell.dart';
+import 'package:house_of_tutor/ChatBadgeButton.dart';
 import 'package:house_of_tutor/services/api_client.dart';
 
 class StudentHome extends StatefulWidget {
@@ -563,7 +564,7 @@ class _StudentHomeState extends State<StudentHome> {
       if (response.statusCode == 200) {
         showMessage("Schedule saved successfully");
         await fetchSchedule(silent: true);
-                          await progressKey.currentState?.refresh();
+        await progressKey.currentState?.refresh();
       } else {
         String errorMessage = "Save failed";
 
@@ -1598,27 +1599,40 @@ class _StudentHomeState extends State<StudentHome> {
           },
         ),
         centerTitle: true,
+
+        // FIX (overflow in the top bar):
+        // The title (logo + "House of Tutor") plus 4 action buttons was
+        // wider than the space AppBar gives the title on narrower phones,
+        // so the Row overflowed by a few pixels. The text is now Flexible
+        // (it shrinks / adds "..." instead of overflowing), the font and
+        // logo are slightly smaller, and the extra trailing SizedBox is
+        // removed so the title gets more room.
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Image.asset(
               "assets/images/logo.png",
-              height: 30,
+              height: 26,
               errorBuilder: (context, error, stackTrace) {
                 return const Icon(
                   Icons.school_rounded,
                   color: _teal,
-                  size: 28,
+                  size: 26,
                 );
               },
             ),
-            const SizedBox(width: 8),
-            const Text(
-              "House of Tutor",
-              style: TextStyle(
-                color: _ink,
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
+            const SizedBox(width: 6),
+            const Flexible(
+              child: Text(
+                "House of Tutor",
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: _ink,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
           ],
@@ -1632,11 +1646,11 @@ class _StudentHomeState extends State<StudentHome> {
             ),
             onPressed: openAddFriend,
           ),
+          const ChatBadgeButton(color: _ink),
           NotificationBell(
             color: _ink,
             onBeforeOpen: ensureStudentNotBlocked,
           ),
-          const SizedBox(width: 4),
         ],
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
@@ -1771,6 +1785,23 @@ class _StudentHomeState extends State<StudentHome> {
     );
   }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
