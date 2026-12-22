@@ -2337,6 +2337,22 @@
   },
   {
     "ContainingType": "HouseofTutorAPI.Controllers.TutorController",
+    "Method": "UpdateOutsideRadiusSetting",
+    "RelativePath": "api/Tutor/outside-radius-setting",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.OutsideRadiusSettingDto",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorController",
     "Method": "GetPaymentAccount",
     "RelativePath": "api/Tutor/payment-account",
     "HttpMethod": "GET",

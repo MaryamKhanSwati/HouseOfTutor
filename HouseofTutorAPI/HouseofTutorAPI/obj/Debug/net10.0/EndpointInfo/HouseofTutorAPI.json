@@ -3278,6 +3278,37 @@
         }
       }
     },
+    "/api/Tutor/outside-radius-setting": {
+      "put": {
+        "tags": [
+          "Tutor"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutsideRadiusSettingDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutsideRadiusSettingDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutsideRadiusSettingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Tutor/student-profile/{studentId}": {
       "get": {
         "tags": [
@@ -4692,6 +4723,15 @@
           "unreadCount": {
             "type": "integer",
             "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OutsideRadiusSettingDto": {
+        "type": "object",
+        "properties": {
+          "acceptOutsideRadius": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

@@ -1848,6 +1848,589 @@ END;
 GO
 
 
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF COL_LENGTH(N'dbo.Course', N'visiting_admin_set_min_hourly_rate') IS NULL
+    ALTER TABLE dbo.Course ADD visiting_admin_set_min_hourly_rate DECIMAL(10,2) NULL;
+IF COL_LENGTH(N'dbo.Course', N'visiting_admin_set_max_hourly_rate') IS NULL
+    ALTER TABLE dbo.Course ADD visiting_admin_set_max_hourly_rate DECIMAL(10,2) NULL;
+IF COL_LENGTH(N'dbo.Course', N'non_visiting_admin_set_min_hourly_rate') IS NULL
+    ALTER TABLE dbo.Course ADD non_visiting_admin_set_min_hourly_rate DECIMAL(10,2) NULL;
+IF COL_LENGTH(N'dbo.Course', N'non_visiting_admin_set_max_hourly_rate') IS NULL
+    ALTER TABLE dbo.Course ADD non_visiting_admin_set_max_hourly_rate DECIMAL(10,2) NULL;
+
+IF COL_LENGTH(N'dbo.Tutor_Course_Rate', N'visiting_admin_set_min_hourly_rate') IS NULL
+    ALTER TABLE dbo.Tutor_Course_Rate ADD visiting_admin_set_min_hourly_rate DECIMAL(10,2) NULL;
+IF COL_LENGTH(N'dbo.Tutor_Course_Rate', N'visiting_admin_set_max_hourly_rate') IS NULL
+    ALTER TABLE dbo.Tutor_Course_Rate ADD visiting_admin_set_max_hourly_rate DECIMAL(10,2) NULL;
+IF COL_LENGTH(N'dbo.Tutor_Course_Rate', N'non_visiting_admin_set_min_hourly_rate') IS NULL
+    ALTER TABLE dbo.Tutor_Course_Rate ADD non_visiting_admin_set_min_hourly_rate DECIMAL(10,2) NULL;
+IF COL_LENGTH(N'dbo.Tutor_Course_Rate', N'non_visiting_admin_set_max_hourly_rate') IS NULL
+    ALTER TABLE dbo.Tutor_Course_Rate ADD non_visiting_admin_set_max_hourly_rate DECIMAL(10,2) NULL;
+
+COMMIT TRANSACTION;
+
+-- Verify the additions. Each table should now show the four new columns.
+SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE, NUMERIC_PRECISION, NUMERIC_SCALE
+FROM INFORMATION_SCHEMA.COLUMNS
+WHERE TABLE_SCHEMA = N'dbo'
+  AND TABLE_NAME IN (N'Course', N'Tutor_Course_Rate')
+  AND COLUMN_NAME IN (
+      N'visiting_admin_set_min_hourly_rate',
+      N'visiting_admin_set_max_hourly_rate',
+      N'non_visiting_admin_set_min_hourly_rate',
+      N'non_visiting_admin_set_max_hourly_rate'
+  )
+ORDER BY TABLE_NAME, COLUMN_NAME;
+GO
+
+
+---attendance system
+USE HouseofTutor;
+GO
+
+-- =============================================
+-- 1. COURSE TOPICS
+-- =============================================
+
+CREATE TABLE Course_Topic
+(
+    topic_id INT IDENTITY(1,1) PRIMARY KEY,
+
+    course_id INT NOT NULL,
+
+    topic_name VARCHAR(200) NOT NULL,
+
+    description VARCHAR(500) NULL,
+
+    topic_order INT NULL,
+
+    status VARCHAR(20) NOT NULL DEFAULT 'Active',
+
+    created_date DATETIME DEFAULT GETDATE(),
+
+    FOREIGN KEY (course_id)
+        REFERENCES Course(course_id),
+
+    CONSTRAINT CK_CourseTopic_Status
+        CHECK (status IN ('Active', 'Inactive')),
+
+    CONSTRAINT UQ_Course_Topic
+        UNIQUE (course_id, topic_name)
+);
+GO
+
+
+-- =============================================
+-- 2. GROUP CLASS
+-- Stores every actual group class conducted
+-- =============================================
+
+CREATE TABLE Group_Class
+(
+    group_class_id INT IDENTITY(1,1) PRIMARY KEY,
+
+    study_group_id INT NOT NULL,
+
+    tutor_id INT NOT NULL,
+
+    course_id INT NOT NULL,
+
+    class_date DATE NOT NULL,
+
+    start_time TIME NOT NULL,
+
+    end_time TIME NOT NULL,
+
+    status VARCHAR(20) NOT NULL DEFAULT 'Scheduled',
+
+    remarks VARCHAR(500) NULL,
+
+    created_date DATETIME DEFAULT GETDATE(),
+
+    FOREIGN KEY (study_group_id)
+        REFERENCES Study_Group(study_group_id),
+
+    FOREIGN KEY (tutor_id)
+        REFERENCES Tutor(tutor_id),
+
+    FOREIGN KEY (course_id)
+        REFERENCES Course(course_id),
+
+    CONSTRAINT CK_GroupClass_Status
+        CHECK (status IN
+        ('Scheduled', 'Completed', 'Cancelled')),
+
+    CHECK (start_time < end_time)
+);
+GO
+
+
+-- =============================================
+-- 3. GROUP CLASS TOPICS
+-- Multiple topics can be taught in one class
+-- =============================================
+
+CREATE TABLE Group_Class_Topic
+(
+    group_class_topic_id INT IDENTITY(1,1) PRIMARY KEY,
+
+    group_class_id INT NOT NULL,
+
+    topic_id INT NOT NULL,
+
+    created_date DATETIME DEFAULT GETDATE(),
+
+    FOREIGN KEY (group_class_id)
+        REFERENCES Group_Class(group_class_id),
+
+    FOREIGN KEY (topic_id)
+        REFERENCES Course_Topic(topic_id),
+
+    CONSTRAINT UQ_GroupClass_Topic
+        UNIQUE (group_class_id, topic_id)
+);
+GO
+
+
+-- =============================================
+-- 4. GROUP CLASS ATTENDANCE
+-- One attendance record per student per class
+-- =============================================
+
+CREATE TABLE Group_Class_Attendance
+(
+    attendance_id INT IDENTITY(1,1) PRIMARY KEY,
+
+    group_class_id INT NOT NULL,
+
+    student_id INT NOT NULL,
+
+    attendance_status VARCHAR(20) NOT NULL,
+
+    marked_by_tutor_id INT NOT NULL,
+
+    marked_date DATETIME DEFAULT GETDATE(),
+
+    remarks VARCHAR(300) NULL,
+
+    FOREIGN KEY (group_class_id)
+        REFERENCES Group_Class(group_class_id),
+
+    FOREIGN KEY (student_id)
+        REFERENCES Student(student_id),
+
+    FOREIGN KEY (marked_by_tutor_id)
+        REFERENCES Tutor(tutor_id),
+
+    CONSTRAINT CK_Attendance_Status
+        CHECK (attendance_status IN
+        ('Present', 'Absent', 'Late', 'Excused')),
+
+    CONSTRAINT UQ_Class_Student_Attendance
+        UNIQUE (group_class_id, student_id)
+);
+GO
+
+
+-- =============================================
+-- 5. MAKEUP CLASS
+-- Tutor creates make-up classes for missed topics
+-- =============================================
+
+CREATE TABLE Makeup_Class
+(
+    makeup_class_id INT IDENTITY(1,1) PRIMARY KEY,
+
+    tutor_id INT NOT NULL,
+
+    course_id INT NOT NULL,
+
+    study_group_id INT NOT NULL,
+
+    class_date DATE NOT NULL,
+
+    start_time TIME NOT NULL,
+
+    end_time TIME NOT NULL,
+
+    status VARCHAR(20) NOT NULL DEFAULT 'Scheduled',
+
+    remarks VARCHAR(500) NULL,
+
+    created_date DATETIME DEFAULT GETDATE(),
+
+    FOREIGN KEY (tutor_id)
+        REFERENCES Tutor(tutor_id),
+
+    FOREIGN KEY (course_id)
+        REFERENCES Course(course_id),
+
+    FOREIGN KEY (study_group_id)
+        REFERENCES Study_Group(study_group_id),
+
+    CONSTRAINT CK_MakeupClass_Status
+        CHECK (status IN
+        ('Scheduled', 'Completed', 'Cancelled')),
+
+    CHECK (start_time < end_time)
+);
+GO
+
+
+-- =============================================
+-- 6. MAKEUP CLASS TOPICS
+-- One make-up class can cover multiple topics
+-- =============================================
+
+CREATE TABLE Makeup_Class_Topic
+(
+    makeup_topic_id INT IDENTITY(1,1) PRIMARY KEY,
+
+    makeup_class_id INT NOT NULL,
+
+    topic_id INT NOT NULL,
+
+    FOREIGN KEY (makeup_class_id)
+        REFERENCES Makeup_Class(makeup_class_id),
+
+    FOREIGN KEY (topic_id)
+        REFERENCES Course_Topic(topic_id),
+
+    CONSTRAINT UQ_Makeup_Topic
+        UNIQUE (makeup_class_id, topic_id)
+);
+GO
+
+
+-- =============================================
+-- 7. MAKEUP CLASS STUDENTS
+-- Multiple students can join one make-up class
+-- =============================================
+
+CREATE TABLE Makeup_Class_Student
+(
+    makeup_student_id INT IDENTITY(1,1) PRIMARY KEY,
+
+    makeup_class_id INT NOT NULL,
+
+    student_id INT NOT NULL,
+
+    invitation_status VARCHAR(20) NOT NULL DEFAULT 'Invited',
+
+    attendance_status VARCHAR(20) NULL,
+
+    selected_date DATETIME DEFAULT GETDATE(),
+
+    remarks VARCHAR(300) NULL,
+
+    FOREIGN KEY (makeup_class_id)
+        REFERENCES Makeup_Class(makeup_class_id),
+
+    FOREIGN KEY (student_id)
+        REFERENCES Student(student_id),
+
+    CONSTRAINT CK_Makeup_Invitation_Status
+        CHECK (invitation_status IN
+        ('Invited', 'Accepted', 'Rejected')),
+
+    CONSTRAINT CK_Makeup_Attendance_Status
+        CHECK (attendance_status IS NULL OR
+        attendance_status IN
+        ('Present', 'Absent', 'Late', 'Excused')),
+
+    CONSTRAINT UQ_Makeup_Student
+        UNIQUE (makeup_class_id, student_id)
+);
+GO
+
+
+-- =============================================
+-- 8. IN-APP NOTIFICATIONS
+-- Only in-app notifications, no push service
+-- =============================================
+
+CREATE TABLE InApp_Notification
+(
+    notification_id INT IDENTITY(1,1) PRIMARY KEY,
+
+    user_id INT NOT NULL,
+
+    title VARCHAR(150) NOT NULL,
+
+    message VARCHAR(500) NOT NULL,
+
+    notification_type VARCHAR(50) NOT NULL,
+
+    reference_id INT NULL,
+
+    is_read BIT NOT NULL DEFAULT 0,
+
+    created_date DATETIME DEFAULT GETDATE(),
+
+    FOREIGN KEY (user_id)
+        REFERENCES Users(user_id)
+);
+GO
+
+
+-- =============================================
+-- 9. PARENT-STUDENT RELATIONSHIP
+-- Required to securely show children's attendance
+-- =============================================
+
+CREATE TABLE Parent_Student
+(
+    parent_student_id INT IDENTITY(1,1) PRIMARY KEY,
+
+    parent_user_id INT NOT NULL,
+
+    student_id INT NOT NULL,
+
+    relationship VARCHAR(30) NULL,
+
+    created_date DATETIME DEFAULT GETDATE(),
+
+    FOREIGN KEY (parent_user_id)
+        REFERENCES Users(user_id),
+
+    FOREIGN KEY (student_id)
+        REFERENCES Student(student_id),
+
+    CONSTRAINT UQ_Parent_Student
+        UNIQUE (parent_user_id, student_id)
+);
+GO
+
+
+-- =============================================
+-- 10. PERFORMANCE INDEXES
+-- =============================================
+
+CREATE INDEX IX_GroupClass_StudyGroup
+ON Group_Class(study_group_id, class_date);
+
+CREATE INDEX IX_GroupClassAttendance_Student
+ON Group_Class_Attendance(student_id, group_class_id);
+
+CREATE INDEX IX_GroupClassTopic_Class
+ON Group_Class_Topic(group_class_id);
+
+CREATE INDEX IX_CourseTopic_Course
+ON Course_Topic(course_id, status);
+
+CREATE INDEX IX_MakeupClass_Tutor
+ON Makeup_Class(tutor_id, class_date);
+
+CREATE INDEX IX_MakeupStudent_Student
+ON Makeup_Class_Student(student_id);
+
+CREATE INDEX IX_Notification_User
+ON InApp_Notification(user_id, is_read, created_date);
+GO
+
+-- ==========================================
+-- 11. USEFUL SEARCH INDEXES
+-- ==========================================
+
+CREATE INDEX IX_PreviousTeacher_Name
+ON Tutor_Previous_Teacher(teacher_name);
+
+CREATE INDEX IX_CourseCode_Code
+ON Course_Code(course_code);
+
+CREATE INDEX IX_CourseEvidence_Status
+ON Tutor_Course_Evidence(verification_status);
+
+CREATE INDEX IX_TutorCourse_Verification
+ON Tutor_Course(grade_verification_status);
+
+
+
+
+
+
+-- Topic-based attendance and make-up classes.
+-- Same table definitions as the House of Tutor database script. Safe to run more than
+-- once: it only creates what is missing, and changes no existing table or data.
+
+IF OBJECT_ID('dbo.Course_Topic', 'U') IS NULL
+CREATE TABLE dbo.Course_Topic
+(
+    topic_id INT IDENTITY(1,1) PRIMARY KEY,
+    course_id INT NOT NULL,
+    topic_name VARCHAR(200) NOT NULL,
+    description VARCHAR(500) NULL,
+    topic_order INT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'Active',
+    created_date DATETIME DEFAULT GETDATE(),
+    FOREIGN KEY (course_id) REFERENCES Course(course_id),
+    CONSTRAINT CK_CourseTopic_Status CHECK (status IN ('Active', 'Inactive')),
+    CONSTRAINT UQ_Course_Topic UNIQUE (course_id, topic_name)
+);
+GO
+
+IF OBJECT_ID('dbo.Group_Class', 'U') IS NULL
+CREATE TABLE dbo.Group_Class
+(
+    group_class_id INT IDENTITY(1,1) PRIMARY KEY,
+    study_group_id INT NOT NULL,
+    tutor_id INT NOT NULL,
+    course_id INT NOT NULL,
+    class_date DATE NOT NULL,
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'Scheduled',
+    remarks VARCHAR(500) NULL,
+    created_date DATETIME DEFAULT GETDATE(),
+    FOREIGN KEY (study_group_id) REFERENCES Study_Group(study_group_id),
+    FOREIGN KEY (tutor_id) REFERENCES Tutor(tutor_id),
+    FOREIGN KEY (course_id) REFERENCES Course(course_id),
+    CONSTRAINT CK_GroupClass_Status CHECK (status IN ('Scheduled', 'Completed', 'Cancelled')),
+    CHECK (start_time < end_time)
+);
+GO
+
+IF OBJECT_ID('dbo.Group_Class_Topic', 'U') IS NULL
+CREATE TABLE dbo.Group_Class_Topic
+(
+    group_class_topic_id INT IDENTITY(1,1) PRIMARY KEY,
+    group_class_id INT NOT NULL,
+    topic_id INT NOT NULL,
+    created_date DATETIME DEFAULT GETDATE(),
+    FOREIGN KEY (group_class_id) REFERENCES Group_Class(group_class_id),
+    FOREIGN KEY (topic_id) REFERENCES Course_Topic(topic_id),
+    CONSTRAINT UQ_GroupClass_Topic UNIQUE (group_class_id, topic_id)
+);
+GO
+
+IF OBJECT_ID('dbo.Group_Class_Attendance', 'U') IS NULL
+CREATE TABLE dbo.Group_Class_Attendance
+(
+    attendance_id INT IDENTITY(1,1) PRIMARY KEY,
+    group_class_id INT NOT NULL,
+    student_id INT NOT NULL,
+    attendance_status VARCHAR(20) NOT NULL,
+    marked_by_tutor_id INT NOT NULL,
+    marked_date DATETIME DEFAULT GETDATE(),
+    remarks VARCHAR(300) NULL,
+    FOREIGN KEY (group_class_id) REFERENCES Group_Class(group_class_id),
+    FOREIGN KEY (student_id) REFERENCES Student(student_id),
+    FOREIGN KEY (marked_by_tutor_id) REFERENCES Tutor(tutor_id),
+    CONSTRAINT CK_Attendance_Status CHECK (attendance_status IN ('Present', 'Absent', 'Late', 'Excused')),
+    CONSTRAINT UQ_Class_Student_Attendance UNIQUE (group_class_id, student_id)
+);
+GO
+
+IF OBJECT_ID('dbo.Makeup_Class', 'U') IS NULL
+CREATE TABLE dbo.Makeup_Class
+(
+    makeup_class_id INT IDENTITY(1,1) PRIMARY KEY,
+    tutor_id INT NOT NULL,
+    course_id INT NOT NULL,
+    study_group_id INT NOT NULL,
+    class_date DATE NOT NULL,
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'Scheduled',
+    remarks VARCHAR(500) NULL,
+    created_date DATETIME DEFAULT GETDATE(),
+    FOREIGN KEY (tutor_id) REFERENCES Tutor(tutor_id),
+    FOREIGN KEY (course_id) REFERENCES Course(course_id),
+    FOREIGN KEY (study_group_id) REFERENCES Study_Group(study_group_id),
+    CONSTRAINT CK_MakeupClass_Status CHECK (status IN ('Scheduled', 'Completed', 'Cancelled')),
+    CHECK (start_time < end_time)
+);
+GO
+
+IF OBJECT_ID('dbo.Makeup_Class_Topic', 'U') IS NULL
+CREATE TABLE dbo.Makeup_Class_Topic
+(
+    makeup_topic_id INT IDENTITY(1,1) PRIMARY KEY,
+    makeup_class_id INT NOT NULL,
+    topic_id INT NOT NULL,
+    FOREIGN KEY (makeup_class_id) REFERENCES Makeup_Class(makeup_class_id),
+    FOREIGN KEY (topic_id) REFERENCES Course_Topic(topic_id),
+    CONSTRAINT UQ_Makeup_Topic UNIQUE (makeup_class_id, topic_id)
+);
+GO
+
+IF OBJECT_ID('dbo.Makeup_Class_Student', 'U') IS NULL
+CREATE TABLE dbo.Makeup_Class_Student
+(
+    makeup_student_id INT IDENTITY(1,1) PRIMARY KEY,
+    makeup_class_id INT NOT NULL,
+    student_id INT NOT NULL,
+    invitation_status VARCHAR(20) NOT NULL DEFAULT 'Invited',
+    attendance_status VARCHAR(20) NULL,
+    selected_date DATETIME DEFAULT GETDATE(),
+    remarks VARCHAR(300) NULL,
+    FOREIGN KEY (makeup_class_id) REFERENCES Makeup_Class(makeup_class_id),
+    FOREIGN KEY (student_id) REFERENCES Student(student_id),
+    CONSTRAINT CK_Makeup_Invitation_Status CHECK (invitation_status IN ('Invited', 'Accepted', 'Rejected')),
+    CONSTRAINT CK_Makeup_Attendance_Status CHECK (attendance_status IS NULL OR
+        attendance_status IN ('Present', 'Absent', 'Late', 'Excused')),
+    CONSTRAINT UQ_Makeup_Student UNIQUE (makeup_class_id, student_id)
+);
+GO
+
+IF OBJECT_ID('dbo.InApp_Notification', 'U') IS NULL
+CREATE TABLE dbo.InApp_Notification
+(
+    notification_id INT IDENTITY(1,1) PRIMARY KEY,
+    user_id INT NOT NULL,
+    title VARCHAR(150) NOT NULL,
+    message VARCHAR(500) NOT NULL,
+    notification_type VARCHAR(50) NOT NULL,
+    reference_id INT NULL,
+    is_read BIT NOT NULL DEFAULT 0,
+    created_date DATETIME DEFAULT GETDATE(),
+    FOREIGN KEY (user_id) REFERENCES Users(user_id)
+);
+GO
+
+IF OBJECT_ID('dbo.Parent_Student', 'U') IS NULL
+CREATE TABLE dbo.Parent_Student
+(
+    parent_student_id INT IDENTITY(1,1) PRIMARY KEY,
+    parent_user_id INT NOT NULL,
+    student_id INT NOT NULL,
+    relationship VARCHAR(30) NULL,
+    created_date DATETIME DEFAULT GETDATE(),
+    FOREIGN KEY (parent_user_id) REFERENCES Users(user_id),
+    FOREIGN KEY (student_id) REFERENCES Student(student_id),
+    CONSTRAINT UQ_Parent_Student UNIQUE (parent_user_id, student_id)
+);
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_GroupClass_StudyGroup' AND object_id = OBJECT_ID('dbo.Group_Class'))
+    CREATE INDEX IX_GroupClass_StudyGroup ON dbo.Group_Class(study_group_id, class_date);
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_GroupClassAttendance_Student' AND object_id = OBJECT_ID('dbo.Group_Class_Attendance'))
+    CREATE INDEX IX_GroupClassAttendance_Student ON dbo.Group_Class_Attendance(student_id, group_class_id);
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_GroupClassTopic_Class' AND object_id = OBJECT_ID('dbo.Group_Class_Topic'))
+    CREATE INDEX IX_GroupClassTopic_Class ON dbo.Group_Class_Topic(group_class_id);
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_CourseTopic_Course' AND object_id = OBJECT_ID('dbo.Course_Topic'))
+    CREATE INDEX IX_CourseTopic_Course ON dbo.Course_Topic(course_id, status);
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_MakeupClass_Tutor' AND object_id = OBJECT_ID('dbo.Makeup_Class'))
+    CREATE INDEX IX_MakeupClass_Tutor ON dbo.Makeup_Class(tutor_id, class_date);
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_MakeupStudent_Student' AND object_id = OBJECT_ID('dbo.Makeup_Class_Student'))
+    CREATE INDEX IX_MakeupStudent_Student ON dbo.Makeup_Class_Student(student_id);
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Notification_User' AND object_id = OBJECT_ID('dbo.InApp_Notification'))
+    CREATE INDEX IX_Notification_User ON dbo.InApp_Notification(user_id, is_read, created_date);
+GO
 
 
    select * from Users

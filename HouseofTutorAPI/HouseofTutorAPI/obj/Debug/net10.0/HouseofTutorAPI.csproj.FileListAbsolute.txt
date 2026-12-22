@@ -168,7 +168,7 @@ D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\jsmodules\jsmodules
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\scopedcss\scopedcss.cache
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\scopedcss\bundle\HouseofTutorAPI.styles.css
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\compressed\zvo3bw8q82-{0}-tchfgznwy8-tchfgznwy8.gz
-D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\compressed\873vnra28b-{0}-h77hzbfk0h-h77hzbfk0h.gz
+D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\compressed\873vnra28b-{0}-ci9or96y3h-ci9or96y3h.gz
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\compressed\hsq2d6ovpn-{0}-v1vy2to33n-v1vy2to33n.gz
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\compressed\0t745r7fyz-{0}-ysew0n4kjn-ysew0n4kjn.gz
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\staticwebassets.build.json
