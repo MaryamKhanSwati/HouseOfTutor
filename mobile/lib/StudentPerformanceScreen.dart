@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:house_of_tutor/AcademicDashboard.dart';
 import 'package:house_of_tutor/AttendanceWidgets.dart';
 import 'package:house_of_tutor/services/attendance_service.dart';
 import 'package:house_of_tutor/services/performance_service.dart';
@@ -162,13 +163,25 @@ class _StudentPerformanceScreenState extends State<StudentPerformanceScreen> {
 
   List<Widget> _reportSections(PerformanceReport report) => [
         AttendanceTitle(report.studentName),
+        AttendanceButton(
+          title: 'Assessment progress',
+          onPressed: () => openAttendancePage(
+            context,
+            AcademicDashboard(
+              path: widget.tutorMode
+                  ? '/api/academics/tutor/students/${report.studentId}'
+                  : '/api/academics/me',
+              title: widget.tutorMode ? report.studentName : 'My Progress',
+            ),
+          ),
+        ),
         const SizedBox(height: 10),
         ..._summary(report),
         const AttendanceSection('Course performance'),
         if (report.courses.isEmpty)
           const AttendanceEmpty('No course performance records yet.'),
         ...report.courses.map(_courseCard),
-        const AttendanceSection('Course grades'),
+        const AttendanceSection('Self-reported course grades'),
         if (report.marks.isEmpty)
           const AttendanceEmpty('No course grades have been added yet.'),
         ...report.marks.map(_gradeCard),
@@ -198,7 +211,7 @@ class _StudentPerformanceScreenState extends State<StudentPerformanceScreen> {
             : 'Attendance appears after a class is marked.',
       ),
       _metricCard(
-        title: 'Average marks',
+        title: 'Self-reported grade',
         value: average != null
             ? _percent(average)
             : report.gradedCourses > 0
@@ -206,7 +219,8 @@ class _StudentPerformanceScreenState extends State<StudentPerformanceScreen> {
                     'grade${report.gradedCourses == 1 ? '' : 's'}'
                 : 'No grades',
         progress: (average ?? 0) / 100,
-        helper: 'Numeric grades are averaged; letter grades are shown below.',
+        helper: 'Entered by the student. Assessment marks are under '
+            'Assessment progress.',
       ),
       _metricCard(
         title: 'Class progress',

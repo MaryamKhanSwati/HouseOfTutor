@@ -8,11 +8,14 @@ wwwroot\CourseContent\Student_1_Course_3.jpg
 wwwroot\CourseContent\Student_1_Course_3_IMG_5242_3ccb0c1c1f31465bbc9e05a5f9f3a5a1.jpg
 wwwroot\CourseContent\Student_1_Course_3_IMG_5249_0db2c27264514e8db2a03a18a0592a93.jpg
 wwwroot\CourseContent\Student_1_Course_4_IMG_20261112_152631_0df6b4bd0f2243a98e37e6a8eac7bdeb.jpg
+wwwroot\CourseContent\Student_1_Course_5.jpg
 wwwroot\CourseContent\Student_1_Course_7.jpeg
 wwwroot\CourseContent\Student_2_Course_2.jpg
 wwwroot\CourseContent\Student_2_Course_5.jpg
 wwwroot\CourseContent\Student_2_Course_8.jpg
+wwwroot\CourseContent\Student_3_Course_5.jpg
 wwwroot\CourseContent\Student_4_Course_4.jpg
+wwwroot\CourseContent\Student_4_Course_5.jpg
 wwwroot\PaymentProofs\Payment_Fee_1_User_2_20261220073104731.jpg
 wwwroot\PaymentProofs\Payment_Fee_1_User_2_20261220075010579.jpg
 wwwroot\uploads\transcripts\bf93b8c15f4148819edb381f3a9e781d.jpg
@@ -38,6 +41,3 @@ wwwroot\uploads\tutor-course-transcripts\Tutor_5_Course_2_9b289e038b2e42659c0663
 wwwroot\uploads\tutor-course-transcripts\Tutor_5_Course_2_f98850029a35470ab0f8c75148c8c875.jpg
 wwwroot\uploads\tutor-course-transcripts\Tutor_5_Course_3_dc70c0e94d3a4644a11b19f777e0bd51.jpg
 wwwroot\uploads\tutor-course-transcripts\Tutor_5_Course_5_4a80a34e0a7a40b587e48f3fd5248ee5.jpg
-wwwroot\CourseContent\Student_1_Course_5.jpg
-wwwroot\CourseContent\Student_3_Course_5.jpg
-wwwroot\CourseContent\Student_4_Course_5.jpg

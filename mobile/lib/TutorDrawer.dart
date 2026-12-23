@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:house_of_tutor/TutorAssessments.dart';
 
 import 'package:house_of_tutor/ComplaintUserScreen.dart';
 import 'package:house_of_tutor/LoginScreen.dart';
@@ -378,6 +379,24 @@ class TutorDrawer extends StatelessWidget {
                       context,
                       const StudentPerformanceScreen(tutorMode: true),
                     );
+                  },
+                ),
+
+                // ASSESSMENTS
+                drawerItem(
+                  icon: Icons.quiz_outlined,
+                  title: "Assessments",
+                  onTap: () {
+                    pushPage(context, const TutorAssessments());
+                  },
+                ),
+
+                // MID-TERM AND FINAL EXAMS
+                drawerItem(
+                  icon: Icons.school_outlined,
+                  title: "Mid-Term & Final Exams",
+                  onTap: () {
+                    pushPage(context, const TutorAssessments(examsOnly: true));
                   },
                 ),
 

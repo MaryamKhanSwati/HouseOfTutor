@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:house_of_tutor/StudentAssessments.dart';
 import 'package:house_of_tutor/ComplaintUserScreen.dart';
 import 'package:house_of_tutor/LoginScreen.dart';
 import 'package:house_of_tutor/MakeupClassList.dart';
@@ -308,6 +309,22 @@ class StudentDrawer extends StatelessWidget {
                   // ===================================================
                   // MY PERFORMANCE
                   // ===================================================
+                  _buildDrawerTile(
+                    context,
+                    icon: Icons.quiz_outlined,
+                    title: "Assessments & Results",
+                    subtitle: "Assignments, marks and progress",
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const StudentAssessments(),
+                        ),
+                      );
+                    },
+                  ),
+
                   _buildDrawerTile(
                     context,
                     icon: Icons.insights,

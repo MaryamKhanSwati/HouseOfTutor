@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:house_of_tutor/AdminAcademics.dart';
 import 'package:house_of_tutor/AdminPayments.dart';
 import 'package:house_of_tutor/AdminAllClasses.dart';
 import 'package:house_of_tutor/AdminBlockList.dart';
@@ -160,6 +161,13 @@ class AdminDrawer extends StatelessWidget {
           ),
 
           // VENUE MANAGEMENT
+          _buildDrawerItem(
+            context,
+            icon: Icons.insights,
+            title: "Academics",
+            page: const AdminAcademics(),
+            color: Colors.indigo,
+          ),
           _buildDrawerItem(
             context,
             icon: Icons.meeting_room,

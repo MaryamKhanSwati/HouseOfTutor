@@ -136,6 +136,7 @@ class TutorFeedbackNote {
 
 class PerformanceReport {
   const PerformanceReport({
+    this.studentId = 0,
     required this.studentName,
     required this.attendancePercentage,
     required this.attendanceRecords,
@@ -149,6 +150,7 @@ class PerformanceReport {
     required this.notes,
   });
 
+  final int studentId;
   final String studentName;
   final double attendancePercentage;
   final int attendanceRecords;
@@ -164,6 +166,7 @@ class PerformanceReport {
   final List<TutorFeedbackNote> notes;
 
   factory PerformanceReport.fromJson(Map<dynamic, dynamic> json) => PerformanceReport(
+        studentId: _int(json['studentId']),
         studentName: _text(json['studentName']) ?? 'Student',
         attendancePercentage: _double(json['attendancePercentage']),
         attendanceRecords: _int(json['attendanceRecords']),

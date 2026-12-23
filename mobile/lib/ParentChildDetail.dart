@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:house_of_tutor/AcademicDashboard.dart';
 import 'package:house_of_tutor/AttendanceWidgets.dart';
 import 'package:house_of_tutor/MakeupClassList.dart';
 import 'package:house_of_tutor/ParentChildCourses.dart';
@@ -1216,6 +1217,21 @@ class _ParentChildDetailState extends State<ParentChildDetail> {
                     (id) => MakeupClassList(
                       role: AttendanceRole.parent,
                       studentId: id,
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 8),
+
+              Row(
+                children: [
+                  _attendanceButton(
+                    Icons.insights,
+                    'Academic Performance & Monthly Reports',
+                    (id) => AcademicDashboard(
+                      path: '/api/academics/parent/children/$id',
+                      title: 'Child Progress',
                     ),
                   ),
                 ],

@@ -2218,6 +2218,10 @@ GO
 
 
 
+
+
+
+
 Use HouseofTutorDb
 Select * from Student where Father_Cnic='3740541728388'
 Select * from Users 
@@ -2416,514 +2420,314 @@ VALUES
    - Passwords are plain text like the existing admin seed. Hash them in the app.
    ========================================================= */
 
-USE HouseofTutorDb;
-GO
 
-IF EXISTS (SELECT 1 FROM Tutor) OR (SELECT COUNT(*) FROM Users) > 1
-BEGIN
-    RAISERROR('Seed aborted: tables already contain data. Run on a freshly created database.', 16, 1);
-    SET NOEXEC ON;
-END
-GO
 
-SET NOCOUNT ON;
-SET LANGUAGE us_english;
-SET DATEFORMAT ymd;
+
 SET XACT_ABORT ON;
 BEGIN TRANSACTION;
 
-/* ---------- 1. Users (user_id 1 = admin already exists) ---------- */
-INSERT INTO Users (full_name, email, phone, cnic, password, role)
-SELECT v.full_name,
-       LOWER(REPLACE(v.full_name, ' ', '.')) + '@houseoftutor.com',
-       '03' + CHOOSE(v.n % 4 + 1, '00', '12', '45', '33') + RIGHT('0000000' + CAST(1000000 + v.n * 7919 AS VARCHAR(10)), 7),
-       '37405' + RIGHT('00000000' + CAST(10000000 + v.n * 1234567 AS VARCHAR(12)), 8),
-       'Pass@123',
-       v.role
-FROM (VALUES
-    (2,  'Ali Raza',         'Tutor'),
-    (3,  'Hina Malik',       'Tutor'),
-    (4,  'Usman Tariq',      'Tutor'),
-    (5,  'Ayesha Siddiqui',  'Tutor'),
-    (6,  'Bilal Ahmed',      'Tutor'),
-    (7,  'Sana Javed',       'Tutor'),
-    (8,  'Hamza Sheikh',     'Tutor'),
-    (9,  'Maryam Aslam',     'Tutor'),
-    (10, 'Farhan Qureshi',   'Tutor'),
-    (11, 'Zainab Hussain',   'Tutor'),
-    (12, 'Imran Butt',       'Tutor'),
-    (13, 'Nida Farooq',      'Tutor'),
-    (14, 'Kamran Akhtar',    'Tutor'),
-    (15, 'Rabia Khan',       'Tutor'),
-    (16, 'Shahzaib Mirza',   'Tutor'),
-    (17, 'Hira Anwar',       'Tutor'),
-    (18, 'Talha Mehmood',    'Tutor'),
-    (19, 'Mehwish Rauf',     'Tutor'),
-    (20, 'Adeel Nawaz',      'Tutor'),
-    (21, 'Sidra Yousaf',     'Tutor'),
-    (22, 'Ahmed Khan',       'Student'),
-    (23, 'Fatima Noor',      'Student'),
-    (24, 'Hassan Ali',       'Student'),
-    (25, 'Laiba Imran',      'Student'),
-    (26, 'Daniyal Shah',     'Student'),
-    (27, 'Eman Fatima',      'Student'),
-    (28, 'Rehan Iqbal',      'Student'),
-    (29, 'Areeba Saleem',    'Student'),
-    (30, 'Faizan Cheema',    'Student'),
-    (31, 'Mahnoor Zahid',    'Student'),
-    (32, 'Owais Rehman',     'Student'),
-    (33, 'Kinza Abbas',      'Student'),
-    (34, 'Saad Ghani',       'Student'),
-    (35, 'Noor ul Ain',      'Student'),
-    (36, 'Haris Baig',       'Student'),
-    (37, 'Zoya Tahir',       'Student'),
-    (38, 'Arslan Dar',       'Student'),
-    (39, 'Anam Riaz',        'Student'),
-    (40, 'Taimoor Gill',     'Student'),
-    (41, 'Iqra Bashir',      'Student')
-) AS v(n, full_name, role)
-ORDER BY v.n;
+IF OBJECT_ID(N'dbo.Payment_Admin_Audit', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Payment_Admin_Audit
+    (
+        audit_id               INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_Payment_Admin_Audit PRIMARY KEY,
+        payment_id             INT NOT NULL,
+        admin_user_id          INT NOT NULL,
+        action                 VARCHAR(30) NOT NULL,
+        previous_status        VARCHAR(20) NOT NULL,
+        new_status             VARCHAR(20) NOT NULL,
+        confirmation_reference NVARCHAR(100) NOT NULL,
+        note                   NVARCHAR(500) NULL,
+        created_at             DATETIME2(0) NOT NULL
+            CONSTRAINT DF_PaymentAdminAudit_Created DEFAULT (SYSUTCDATETIME()),
 
-/* ---------- 2. Programming_Language (11 exist, add 9 = 20) ---------- */
-INSERT INTO Programming_Language (language_name)
-VALUES ('Ruby'), ('Go'), ('Rust'), ('TypeScript'), ('R'),
-       ('MATLAB'), ('Scala'), ('Perl'), ('Assembly');
-
-/* ---------- 3. Course ---------- */
-INSERT INTO Course (course_title, admin_set_min_hourly_rate, admin_set_max_hourly_rate, has_lab_component,
-                    standard_duration_weeks, standard_classes_per_week, is_programming, programming_language)
-VALUES
-('Programming Fundamentals',        600, 1500, 1, 16, 3, 1, 'C++'),
-('Object Oriented Programming',     700, 1800, 1, 16, 3, 1, 'Java'),
-('Data Structures and Algorithms',  800, 2000, 1, 16, 3, 1, 'C++'),
-('Database Systems',                700, 1800, 1, 16, 3, 1, 'SQL'),
-('Web Engineering',                 800, 2000, 1, 12, 3, 1, 'JavaScript'),
-('Mobile App Development',          900, 2200, 1, 12, 3, 1, 'Dart'),
-('Python Programming',              600, 1600, 1,  8, 3, 1, 'Python'),
-('Software Engineering',            700, 1800, 0, 16, 2, 0, NULL),
-('Discrete Mathematics',            600, 1500, 0, 12, 2, 0, NULL),
-('Calculus and Analytical Geometry',500, 1400, 0, 16, 3, 0, NULL),
-('Linear Algebra',                  500, 1400, 0, 12, 2, 0, NULL),
-('Probability and Statistics',      500, 1400, 0, 12, 2, 0, NULL),
-('Applied Physics',                 500, 1500, 1, 16, 2, 0, NULL),
-('Digital Logic Design',            700, 1700, 1, 12, 3, 0, NULL),
-('Operating Systems',               800, 2000, 1, 16, 3, 0, NULL),
-('Computer Networks',               800, 2000, 1, 16, 3, 0, NULL),
-('Artificial Intelligence',        1000, 2500, 1, 16, 2, 0, NULL),
-('Differential Equations',          500, 1400, 0, 12, 2, 0, NULL),
-('Financial Accounting',            500, 1300, 0, 12, 2, 0, NULL),
-('Technical and Business Writing',  400, 1200, 0,  8, 2, 0, NULL);
-
-/* ---------- 4. Tutor (odd = Visiting, even = Non-Visiting) ---------- */
-INSERT INTO Tutor (user_id, qualification, experience, location, radius, status, Latitude, Longitude, teaching_mode)
-VALUES
-(2,  'MS Computer Science',      5,  'Satellite Town, Rawalpindi',         10, 'Active', 33.6420, 73.0650, 'Visiting'),
-(3,  'BS Software Engineering',  3,  'Bahria Town Phase 4, Rawalpindi',     0, 'Active', 33.5230, 73.1210, 'Non-Visiting'),
-(4,  'MS Data Science',          6,  'I-8 Markaz, Islamabad',              12, 'Active', 33.6670, 73.0750, 'Visiting'),
-(5,  'MS Computer Science',      9,  'F-10, Islamabad',                     0, 'Active', 33.6960, 73.0110, 'Non-Visiting'),
-(6,  'BS Computer Science',      4,  'Chaklala Scheme 3, Rawalpindi',       8, 'Active', 33.6100, 73.0990, 'Visiting'),
-(7,  'MS Software Engineering',  7,  'G-11, Islamabad',                     0, 'Active', 33.6630, 72.9710, 'Non-Visiting'),
-(8,  'BS Information Technology',2,  'Saddar, Rawalpindi',                  6, 'Active', 33.5973, 73.0479, 'Visiting'),
-(9,  'MS Software Engineering',  8,  'DHA Phase 2, Islamabad',              0, 'Active', 33.5280, 73.1380, 'Non-Visiting'),
-(10, 'MS Mathematics',           6,  'Westridge, Rawalpindi',              10, 'Active', 33.5980, 73.0260, 'Visiting'),
-(11, 'MSc Mathematics',          5,  'H-13, Islamabad',                     0, 'Active', 33.6560, 72.9500, 'Non-Visiting'),
-(12, 'MS Mathematics',           10, 'Commercial Market, Rawalpindi',      15, 'Active', 33.5960, 73.0540, 'Visiting'),
-(13, 'MS Statistics',            4,  'PWD Housing Society, Islamabad',      0, 'Active', 33.5710, 73.1450, 'Non-Visiting'),
-(14, 'MS Applied Physics',       6,  'Peshawar Road, Rawalpindi',           8, 'Active', 33.6040, 73.0010, 'Visiting'),
-(15, 'BS Electrical Engineering',3,  'Rehmanabad, Rawalpindi',              0, 'Active', 33.6300, 73.0690, 'Non-Visiting'),
-(16, 'MS Computer Science',      8,  'Adiala Road, Rawalpindi',            12, 'Active', 33.5600, 73.0700, 'Visiting'),
-(17, 'BS Telecommunication',     2,  'Murree Road, Rawalpindi',             0, 'Active', 33.6280, 73.0580, 'Non-Visiting'),
-(18, 'PhD Computer Science',     12, 'Tench Bhatta, Rawalpindi',           10, 'Active', 33.6130, 73.0320, 'Visiting'),
-(19, 'MS Mathematics',           5,  'Gulzar-e-Quaid, Rawalpindi',          0, 'Active', 33.6190, 73.0860, 'Non-Visiting'),
-(20, 'MBA Finance',              7,  'Dhoke Kala Khan, Rawalpindi',         7, 'Active', 33.6180, 73.0480, 'Visiting'),
-(21, 'MA English',               6,  'G-10, Islamabad',                     0, 'Active', 33.6780, 73.0000, 'Non-Visiting');
-
-/* ---------- 5. Student ---------- */
-INSERT INTO Student (user_id, status, location, Latitude, Longitude, Father_Cnic, fee_responsibility)
-SELECT v.u, 'Active', v.loc, v.lat, v.lon,
-       '37405' + RIGHT('00000000' + CAST(20000000 + v.u * 987654 AS VARCHAR(12)), 8),
-       v.fee
-FROM (VALUES
-    (22, 'Saddar, Rawalpindi',              33.5973, 73.0479, 'Parent'),
-    (23, 'Satellite Town, Rawalpindi',      33.6400, 73.0630, 'Parent'),
-    (24, 'Bahria Town Phase 7, Rawalpindi', 33.5180, 73.1100, 'Student'),
-    (25, 'Chaklala Scheme 3, Rawalpindi',   33.6090, 73.0970, 'Parent'),
-    (26, 'I-8, Islamabad',                  33.6650, 73.0730, 'Parent'),
-    (27, 'F-8, Islamabad',                  33.7090, 73.0360, 'Student'),
-    (28, 'G-9, Islamabad',                  33.6890, 73.0290, 'Parent'),
-    (29, 'G-11, Islamabad',                 33.6620, 72.9730, 'Parent'),
-    (30, 'Westridge, Rawalpindi',           33.5990, 73.0240, 'Student'),
-    (31, 'Peshawar Road, Rawalpindi',       33.6030, 73.0030, 'Parent'),
-    (32, 'Commercial Market, Rawalpindi',   33.5950, 73.0530, 'Parent'),
-    (33, 'Rehmanabad, Rawalpindi',          33.6310, 73.0680, 'Student'),
-    (34, 'Murree Road, Rawalpindi',         33.6270, 73.0560, 'Parent'),
-    (35, 'Adiala Road, Rawalpindi',         33.5590, 73.0690, 'Parent'),
-    (36, 'DHA Phase 1, Islamabad',          33.5450, 73.1400, 'Student'),
-    (37, 'H-13, Islamabad',                 33.6570, 72.9520, 'Parent'),
-    (38, 'Tench Bhatta, Rawalpindi',        33.6120, 73.0300, 'Parent'),
-    (39, 'PWD, Islamabad',                  33.5720, 73.1440, 'Student'),
-    (40, 'Dhoke Kala Khan, Rawalpindi',     33.6170, 73.0470, 'Parent'),
-    (41, 'Gulraiz Housing Scheme, Rawalpindi', 33.5890, 73.1080, 'Parent')
-) AS v(u, loc, lat, lon, fee)
-ORDER BY v.u;
-
-/* ---------- 6. Course_Code ---------- */
-INSERT INTO Course_Code (course_id, institute, course_code, program, description)
-VALUES
-(1,  'FAST-NUCES Islamabad',         'CS1002',   'BS Computer Science',      'Programming Fundamentals'),
-(2,  'FAST-NUCES Islamabad',         'CS1004',   'BS Computer Science',      'Object Oriented Programming'),
-(3,  'FAST-NUCES Islamabad',         'CS2001',   'BS Computer Science',      'Data Structures'),
-(4,  'FAST-NUCES Islamabad',         'CS2005',   'BS Computer Science',      'Database Systems'),
-(5,  'COMSATS University Islamabad', 'CSC337',   'BS Software Engineering',  'Web Engineering'),
-(6,  'COMSATS University Islamabad', 'CSC436',   'BS Software Engineering',  'Mobile Application Development'),
-(7,  'NUST Islamabad',               'CS-110',   'BS Data Science',          'Python Programming'),
-(8,  'NUST Islamabad',               'SE-221',   'BS Software Engineering',  'Software Engineering'),
-(9,  'FAST-NUCES Islamabad',         'MT1008',   'BS Computer Science',      'Discrete Structures'),
-(10, 'FAST-NUCES Islamabad',         'MT1003',   'BS Computer Science',      'Calculus and Analytical Geometry'),
-(11, 'COMSATS University Islamabad', 'MTH231',   'BS Computer Science',      'Linear Algebra'),
-(12, 'COMSATS University Islamabad', 'MTH262',   'BS Computer Science',      'Probability and Statistics'),
-(13, 'NUST Islamabad',               'PHY-102',  'BS Electrical Engineering','Applied Physics'),
-(14, 'UET Taxila',                   'EE-221',   'BS Computer Engineering',  'Digital Logic Design'),
-(15, 'FAST-NUCES Islamabad',         'CS2006',   'BS Computer Science',      'Operating Systems'),
-(16, 'FAST-NUCES Islamabad',         'CS3001',   'BS Computer Science',      'Computer Networks'),
-(17, 'Air University Islamabad',     'CS-370',   'BS Artificial Intelligence','Artificial Intelligence'),
-(18, 'NUST Islamabad',               'MATH-203', 'BS Electrical Engineering','Differential Equations'),
-(19, 'Air University Islamabad',     'ACC-101',  'BBA',                      'Financial Accounting'),
-(20, 'Air University Islamabad',     'ENG-205',  'BBA',                      'Technical and Business Writing');
-
-/* ---------- 7. Account_Restore_Request (users 12-21 tutors, 32-41 students) ---------- */
-WITH n AS (SELECT TOP (20) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS i FROM sys.all_objects)
-INSERT INTO Account_Restore_Request (user_id, request_message, request_status, requested_at,
-                                     reviewed_by_user_id, reviewed_at, admin_remarks)
-SELECT x.uid,
-       CHOOSE(n.i % 4 + 1,
-              N'Please restore my account. The block was a misunderstanding.',
-              N'I could not log in after my account was blocked, kindly review.',
-              N'I have updated my profile details, please reactivate my account.',
-              N'I apologise for the issue and request my account to be restored.'),
-       x.st,
-       DATEADD(DAY, -n.i, CAST('20261210 09:00' AS DATETIME2(0))),
-       CASE WHEN x.st = 'Pending' THEN NULL ELSE 1 END,
-       CASE WHEN x.st = 'Pending' THEN NULL ELSE DATEADD(HOUR, 20, DATEADD(DAY, -n.i, CAST('20261210 09:00' AS DATETIME2(0)))) END,
-       CASE x.st WHEN 'Approved' THEN N'Verified identity. Account restored.'
-                 WHEN 'Rejected' THEN N'Request rejected after review of policy violation.'
-                 ELSE NULL END
-FROM n
-CROSS APPLY (SELECT CASE n.i % 3 WHEN 0 THEN 'Pending' WHEN 1 THEN 'Approved' ELSE 'Rejected' END AS st,
-                    CASE WHEN n.i <= 10 THEN n.i + 11 ELSE n.i + 21 END AS uid) x
-ORDER BY n.i;
-
-UPDATE Users
-SET account_status = 'Blocked', account_status_changed_at = SYSUTCDATETIME()
-WHERE user_id IN (SELECT user_id FROM Account_Restore_Request WHERE request_status IN ('Pending', 'Rejected'));
-
-/* ---------- 8. LT_Room ---------- */
-WITH n AS (SELECT TOP (20) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS i FROM sys.all_objects)
-INSERT INTO LT_Room (room_name, capacity, status)
-SELECT 'LT-' + CAST(100 + n.i AS VARCHAR(10)),
-       CHOOSE(n.i % 4 + 1, 3, 5, 8, 10),
-       CASE WHEN n.i > 18 THEN 'Inactive' ELSE 'Active' END
-FROM n ORDER BY n.i;
-
-/* ---------- 9. Schedule (tutor) ---------- */
-WITH n AS (SELECT TOP (20) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS i FROM sys.all_objects)
-INSERT INTO Schedule (tutor_id, [day], [time], start_date, end_date, Type)
-SELECT n.i,
-       CHOOSE(n.i % 6 + 1, 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'),
-       CHOOSE(n.i % 4 + 1, '04:00 PM - 05:00 PM', '05:00 PM - 06:00 PM', '06:00 PM - 07:00 PM', '07:00 PM - 08:00 PM'),
-       CAST('20261101' AS DATE), CAST('20270430' AS DATE), 'Regular'
-FROM n ORDER BY n.i;
-
-/* ---------- 10. Student_Schedule ---------- */
-WITH n AS (SELECT TOP (20) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS i FROM sys.all_objects)
-INSERT INTO Student_Schedule (student_id, [day], [time], start_date, end_date, Type)
-SELECT n.i,
-       CHOOSE(n.i % 6 + 1, 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'),
-       CHOOSE(n.i % 4 + 1, '04:00 PM - 05:00 PM', '05:00 PM - 06:00 PM', '06:00 PM - 07:00 PM', '07:00 PM - 08:00 PM'),
-       CAST('20261101' AS DATE), CAST('20270430' AS DATE), 'Regular'
-FROM n ORDER BY n.i;
-
-/* ---------- 11. Tutor_Course (tutor i teaches course i) ---------- */
-INSERT INTO Tutor_Course (tutor_id, course_id, grade, is_completed, completed_date, institute, lab_completed,
-                          grade_verification_status, verified_by, verified_date, verification_remarks)
-SELECT c.course_id, c.course_id,
-       CHOOSE(c.course_id % 4 + 1, 'A', 'A-', 'B+', 'A'),
-       1,
-       DATEADD(MONTH, -(c.course_id + 6), CAST('20261001' AS DATETIME)),
-       CHOOSE(c.course_id % 5 + 1, 'FAST-NUCES Islamabad', 'COMSATS University Islamabad', 'NUST Islamabad',
-                                   'Air University Islamabad', 'UET Taxila'),
-       CASE WHEN c.has_lab_component = 1 THEN 1 ELSE NULL END,
-       st.v,
-       CASE WHEN st.v = 'Pending' THEN NULL ELSE 1 END,
-       CASE WHEN st.v = 'Pending' THEN NULL ELSE DATEADD(DAY, -c.course_id, CAST('20261210' AS DATETIME)) END,
-       CASE st.v WHEN 'Verified' THEN 'Transcript verified by admin.'
-                 WHEN 'Rejected' THEN 'Transcript unclear, please upload again.'
-                 ELSE NULL END
-FROM Course c
-CROSS APPLY (SELECT CHOOSE(c.course_id % 4 + 1, 'Verified', 'Verified', 'Pending', 'Rejected') AS v) st
-ORDER BY c.course_id;
-
-/* ---------- 12. Student_Course (student i enrolls in course i) ---------- */
-INSERT INTO Student_Course (student_id, course_id, grade, preferred_language_id, selected_plan_type,
-                            selected_duration_weeks, selected_classes_per_week, selected_total_classes)
-SELECT c.course_id, c.course_id,
-       CHOOSE(c.course_id % 4 + 1, 'A', 'B+', 'A-', 'B'),
-       CASE c.course_id WHEN 1 THEN 2 WHEN 2 THEN 3 WHEN 3 THEN 2 WHEN 4 THEN 11
-                        WHEN 5 THEN 6 WHEN 6 THEN 8 WHEN 7 THEN 4 ELSE NULL END,
-       CASE WHEN c.course_id % 3 = 0 THEN 'Accelerated' ELSE 'Normal' END,
-       CASE WHEN c.course_id % 3 = 0 THEN c.standard_duration_weeks / 2 ELSE c.standard_duration_weeks END,
-       CASE WHEN c.course_id % 3 = 0 THEN c.standard_classes_per_week * 2 ELSE c.standard_classes_per_week END,
-       c.total_standard_classes
-FROM Course c ORDER BY c.course_id;
-
-/* ---------- 13. Student_Course_Content ---------- */
-INSERT INTO Student_Course_Content (student_id, course_id, title, file_name, file_path, description, uploaded_date)
-SELECT c.course_id, c.course_id,
-       c.course_title + ' - Lecture Notes',
-       'course_' + CAST(c.course_id AS VARCHAR(10)) + '_notes.pdf',
-       '/uploads/student_content/student_' + CAST(c.course_id AS VARCHAR(10)) + '/course_' + CAST(c.course_id AS VARCHAR(10)) + '_notes.pdf',
-       'Week 1-4 lecture notes and practice questions for ' + c.course_title,
-       DATEADD(DAY, c.course_id, CAST('20261101' AS DATETIME))
-FROM Course c ORDER BY c.course_id;
-
-/* ---------- 14. Feedback ---------- */
-WITH n AS (SELECT TOP (20) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS i FROM sys.all_objects)
-INSERT INTO Feedback (student_id, tutor_id, course_id, rating, comment, feedback_date, feedback_by)
-SELECT n.i, n.i, n.i,
-       CHOOSE(n.i % 4 + 1, 5, 4, 5, 3),
-       CHOOSE(n.i % 5 + 1,
-              'Explains concepts clearly and is always punctual.',
-              'Very patient and helpful during practice sessions.',
-              'Good teaching style, examples were easy to follow.',
-              'Classes were well organised and on time.',
-              'Responsive to questions and gives useful assignments.'),
-       DATEADD(DAY, -n.i, CAST('20261215' AS DATETIME)),
-       CASE WHEN n.i % 2 = 1 THEN N'Student' ELSE N'Tutor' END
-FROM n ORDER BY n.i;
-
-/* ---------- 15. Tutor_Course_Rate (rate within admin min/max) ---------- */
-INSERT INTO Tutor_Course_Rate (tutor_id, course_id, hourly_rate, admin_set_min_hourly_rate, admin_set_max_hourly_rate)
-SELECT c.course_id, c.course_id,
-       ROUND(c.admin_set_min_hourly_rate + (c.admin_set_max_hourly_rate - c.admin_set_min_hourly_rate) * 0.25 * (1 + c.course_id % 3), 0),
-       c.admin_set_min_hourly_rate, c.admin_set_max_hourly_rate
-FROM Course c ORDER BY c.course_id;
-
-/* ---------- 16. Student_Course_Fee (rate x total classes, 1 hour per class) ---------- */
-INSERT INTO Student_Course_Fee (student_id, tutor_id, course_id, total_fee, fee_responsibility)
-SELECT sc.student_id, r.tutor_id, sc.course_id,
-       r.hourly_rate * sc.selected_total_classes,
-       s.fee_responsibility
-FROM Student_Course sc
-JOIN Tutor_Course_Rate r ON r.course_id = sc.course_id AND r.tutor_id = sc.student_id
-JOIN Student s ON s.student_id = sc.student_id
-ORDER BY sc.student_id;
-
-/* ---------- 17. Payment ---------- */
-INSERT INTO Payment (fee_id, amount, payment_type, payment_date, parent_status, tutor_status, remarks)
-SELECT f.fee_id,
-       CASE WHEN f.fee_id % 2 = 1 THEN f.total_fee ELSE CAST(f.total_fee * 0.5 AS DECIMAL(10,2)) END,
-       CASE WHEN f.fee_id % 2 = 1 THEN 'Full' ELSE 'Partial' END,
-       DATEADD(DAY, f.fee_id, CAST('20261105' AS DATETIME)),
-       'Sent',
-       CHOOSE(f.fee_id % 3 + 1, 'Received', 'Pending', 'NotReceived'),
-       CASE WHEN f.fee_id % 2 = 1 THEN 'Full fee paid' ELSE 'First installment' END
-FROM Student_Course_Fee f ORDER BY f.fee_id;
-
-/* ---------- 18. Request_Group (current_request_id set after Request) ---------- */
-WITH n AS (SELECT TOP (20) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS i FROM sys.all_objects)
-INSERT INTO Request_Group (student_id, course_id, created_date, status, current_request_id)
-SELECT n.i, n.i, DATEADD(DAY, n.i - 1, CAST('20261001 10:00' AS DATETIME)), 'Accepted', NULL
-FROM n ORDER BY n.i;
-
-/* ---------- 19. Student_Friend ---------- */
-WITH n AS (SELECT TOP (20) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS i FROM sys.all_objects)
-INSERT INTO Student_Friend (student_id, friend_student_id, status, requested_date, accepted_date)
-SELECT n.i, n.i % 20 + 1, x.st,
-       DATEADD(DAY, n.i, CAST('20261001' AS DATETIME)),
-       CASE WHEN x.st = 'Accepted' THEN DATEADD(DAY, n.i + 1, CAST('20261001' AS DATETIME)) END
-FROM n
-CROSS APPLY (SELECT CHOOSE(n.i % 4 + 1, 'Accepted', 'Pending', 'Accepted', 'Rejected') AS st) x
-ORDER BY n.i;
-
-/* ---------- 20. LT_Room_Schedule ---------- */
-WITH n AS (SELECT TOP (20) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS i FROM sys.all_objects)
-INSERT INTO LT_Room_Schedule (lt_room_id, [day], [time], start_date, end_date, status)
-SELECT n.i,
-       CHOOSE(n.i % 6 + 1, 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'),
-       CHOOSE(n.i % 4 + 1, '04:00 PM - 05:00 PM', '05:00 PM - 06:00 PM', '06:00 PM - 07:00 PM', '07:00 PM - 08:00 PM'),
-       CAST('20261101' AS DATE), CAST('20270630' AS DATE),
-       CASE WHEN n.i > 18 THEN 'Unavailable' ELSE 'Available' END
-FROM n ORDER BY n.i;
-
-/* ---------- 21. Tutor_Previous_Teacher ---------- */
-INSERT INTO Tutor_Previous_Teacher (tutor_id, teacher_name, institute, course_id, study_year, description)
-SELECT v.i, v.nm,
-       CHOOSE(v.i % 5 + 1, 'FAST-NUCES Islamabad', 'COMSATS University Islamabad', 'NUST Islamabad',
-                           'Air University Islamabad', 'UET Taxila'),
-       v.i, 2016 + v.i % 6,
-       'Studied ' + c.course_title + ' under ' + v.nm
-FROM (VALUES
-    (1,  'Dr. Muhammad Aslam'), (2,  'Dr. Saima Rashid'),   (3,  'Prof. Khalid Mehmood'), (4,  'Dr. Nadia Hameed'),
-    (5,  'Dr. Tariq Javed'),    (6,  'Prof. Shazia Perveen'),(7,  'Dr. Waseem Akram'),    (8,  'Dr. Rubina Kausar'),
-    (9,  'Prof. Naveed Anjum'), (10, 'Dr. Asma Gul'),        (11, 'Dr. Irfan Ullah'),     (12, 'Prof. Samina Kanwal'),
-    (13, 'Dr. Zahid Hussain'),  (14, 'Dr. Faiza Iqbal'),     (15, 'Prof. Rashid Minhas'), (16, 'Dr. Amna Sohail'),
-    (17, 'Dr. Junaid Iqbal'),   (18, 'Prof. Lubna Shah'),    (19, 'Dr. Shahid Mahmood'),  (20, 'Dr. Bushra Nazir')
-) AS v(i, nm)
-JOIN Course c ON c.course_id = v.i
-ORDER BY v.i;
-
-/* ---------- 22. Tutor_Course_Evidence ---------- */
-INSERT INTO Tutor_Course_Evidence (tutor_id, course_id, evidence_type, file_name, file_path,
-                                   verification_status, verified_by, verified_date, remarks)
-SELECT tc.tutor_id, tc.course_id,
-       CHOOSE(tc.tutor_id % 3 + 1, 'Transcript', 'Certificate', 'Other'),
-       'tutor_' + CAST(tc.tutor_id AS VARCHAR(10)) + '_course_' + CAST(tc.course_id AS VARCHAR(10)) + '.pdf',
-       '/uploads/tutor_evidence/tutor_' + CAST(tc.tutor_id AS VARCHAR(10)) + '_course_' + CAST(tc.course_id AS VARCHAR(10)) + '.pdf',
-       tc.grade_verification_status, tc.verified_by, tc.verified_date, tc.verification_remarks
-FROM Tutor_Course tc ORDER BY tc.tutor_id;
-
-/* ---------- 23. Tutor_Course_Programming_Language ---------- */
--- Language ids: 1 C, 2 C++, 3 Java, 4 Python, 5 C#, 6 JavaScript, 7 PHP, 8 Dart, 9 Kotlin, 10 Swift, 11 SQL
-INSERT INTO Tutor_Course_Programming_Language (tutor_id, course_id, language_id)
-VALUES
-(1,1,1), (1,1,2), (1,1,3),
-(2,2,3), (2,2,5), (2,2,9),
-(3,3,2), (3,3,3), (3,3,4),
-(4,4,11),(4,4,4), (4,4,7),
-(5,5,6), (5,5,7), (5,5,4),
-(6,6,8), (6,6,9), (6,6,10);
-
--- two more rows to reach 20
-INSERT INTO Tutor_Course_Programming_Language (tutor_id, course_id, language_id)
-VALUES (7,7,4), (7,7,2);
-
-/* ---------- 24. Study_Group ---------- */
-INSERT INTO Study_Group (group_name, created_by_student_id, course_id, tutor_id, max_students, status, created_date)
-SELECT c.course_title + ' Study Circle', c.course_id, c.course_id,
-       CASE WHEN c.course_id % 2 = 0 THEN c.course_id ELSE NULL END,
-       CHOOSE(c.course_id % 4 + 1, 4, 6, 8, 10),
-       CHOOSE(c.course_id % 4 + 1, 'Open', 'Active', 'Full', 'Completed'),
-       DATEADD(DAY, c.course_id, CAST('20261001' AS DATETIME))
-FROM Course c ORDER BY c.course_id;
-
-/* ---------- 25. Study_Group_Member ---------- */
-WITH n AS (SELECT TOP (20) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS i FROM sys.all_objects)
-INSERT INTO Study_Group_Member (study_group_id, student_id, joined_date, status)
-SELECT n.i, n.i, DATEADD(DAY, n.i, CAST('20261002' AS DATETIME)), 'Active'
-FROM n ORDER BY n.i;
-
-/* ---------- 26. Study_Group_Invitation ---------- */
-WITH n AS (SELECT TOP (20) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS i FROM sys.all_objects)
-INSERT INTO Study_Group_Invitation (study_group_id, invited_student_id, invited_by_student_id, invitation_date, status)
-SELECT n.i, n.i % 20 + 1, n.i, DATEADD(DAY, n.i, CAST('20261003' AS DATETIME)),
-       CHOOSE(n.i % 3 + 1, 'Accepted', 'Pending', 'Rejected')
-FROM n ORDER BY n.i;
-
-/* ---------- 27. LT_Room_Booking (non-visiting tutors only: even tutor_id) ---------- */
-WITH n AS (SELECT TOP (20) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS i FROM sys.all_objects)
-INSERT INTO LT_Room_Booking (lt_room_id, tutor_id, course_id, study_group_id, [day], start_time, end_time, class_date, status)
-SELECT ((n.i - 1) % 18) + 1,
-       ((n.i + 1) / 2) * 2,
-       ((n.i + 1) / 2) * 2,
-       ((n.i + 1) / 2) * 2,
-       DATENAME(WEEKDAY, d.cd), d.st, DATEADD(HOUR, 1, d.st), d.cd,
-       CASE WHEN n.i % 7 = 0 THEN 'Cancelled' ELSE 'Completed' END
-FROM n
-CROSS APPLY (SELECT DATEADD(DAY, n.i, CAST('20261101' AS DATE)) AS cd,
-                    CAST(CHOOSE(n.i % 4 + 1, '16:00', '17:00', '18:00', '19:00') AS TIME) AS st) d
-ORDER BY n.i;
-
-/* ---------- 28. Request ---------- */
-WITH n AS (SELECT TOP (20) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS i FROM sys.all_objects)
-INSERT INTO Request (student_id, tutor_id, course_id, request_date, Status, [Time], class_date, [day], request_type,
-                     parent_request_id, learning_mode, learning_duration, learning_duration_unit,
-                     request_group_id, tutor_sequence, response_deadline, study_group_id, original_class_date)
-SELECT n.i, n.i, n.i, d.rd, 'Accepted',
-       CHOOSE(n.i % 4 + 1, '04:00 PM - 05:00 PM', '05:00 PM - 06:00 PM', '06:00 PM - 07:00 PM', '07:00 PM - 08:00 PM'),
-       d.cd, DATENAME(WEEKDAY, d.cd), 'Normal', NULL,
-       CHOOSE(n.i % 2 + 1, 'FullTime', 'SpecificTime'),
-       CHOOSE(n.i % 3 + 1, 2, 3, 4), 'Months',
-       n.i, 1, DATEADD(DAY, 2, d.rd),
-       CASE WHEN n.i % 4 = 0 THEN n.i ELSE NULL END,
-       NULL
-FROM n
-CROSS APPLY (SELECT DATEADD(DAY, n.i - 1, CAST('20261001 10:00' AS DATETIME)) AS rd,
-                    DATEADD(DAY, n.i, CAST('20261101' AS DATE)) AS cd) d
-ORDER BY n.i;
-
-UPDATE rg
-SET rg.current_request_id = r.request_id
-FROM Request_Group rg
-JOIN Request r ON r.request_group_id = rg.request_group_id;
-
-/* ---------- 29. Request_Slot ---------- */
-INSERT INTO Request_Slot (request_id, [day], start_time, end_time)
-SELECT r.request_id, r.[day], s.st, DATEADD(HOUR, 1, s.st)
-FROM Request r
-CROSS APPLY (SELECT CAST(CHOOSE(r.request_id % 4 + 1, '16:00', '17:00', '18:00', '19:00') AS TIME) AS st) s
-ORDER BY r.request_id;
-
-/* ---------- 30. Request_Course_Plan ---------- */
-INSERT INTO Request_Course_Plan (request_group_id, original_duration_weeks, original_classes_per_week,
-                                 requested_duration_weeks, requested_classes_per_week, total_classes, plan_type,
-                                 start_date, target_end_date, status, tutor_remarks, approved_date,
-                                 approved_by_tutor_id, class_duration_minutes)
-SELECT rg.request_group_id,
-       c.standard_duration_weeks, c.standard_classes_per_week,
-       sc.selected_duration_weeks, sc.selected_classes_per_week, sc.selected_total_classes,
-       sc.selected_plan_type,
-       rq.class_date, DATEADD(WEEK, sc.selected_duration_weeks, rq.class_date),
-       'Left',
-       'Plan approved by tutor. Course later left by mutual settlement.',
-       DATEADD(DAY, 1, rq.request_date),
-       rq.tutor_id, 60
-FROM Request_Group rg
-JOIN Request rq ON rq.request_group_id = rg.request_group_id
-JOIN Student_Course sc ON sc.student_id = rg.student_id AND sc.course_id = rg.course_id
-JOIN Course c ON c.course_id = rg.course_id
-ORDER BY rg.request_group_id;
-
-/* ---------- 31. Course_Plan_Session ---------- */
-INSERT INTO Course_Plan_Session (plan_id, class_number, week_number, class_date, start_time, end_time, status)
-SELECT p.plan_id, 1, 1, p.start_date, s.st, DATEADD(HOUR, 1, s.st),
-       CASE p.plan_id % 5 WHEN 0 THEN 'Missed' WHEN 4 THEN 'Cancelled' ELSE 'Completed' END
-FROM Request_Course_Plan p
-CROSS APPLY (SELECT CAST(CHOOSE(p.plan_id % 4 + 1, '16:00', '17:00', '18:00', '19:00') AS TIME) AS st) s
-ORDER BY p.plan_id;
-
-/* ---------- 32. Course_Leave_Settlement ---------- */
-INSERT INTO Course_Leave_Settlement (request_group_id, fee_id, student_id, tutor_id, course_id, initiated_by_user_id,
-                                     initiated_by_role, completed_class_count, completed_hours, hourly_rate,
-                                     payable_amount, created_date)
-SELECT rg.request_group_id, f.fee_id, rg.student_id, f.tutor_id, rg.course_id,
-       CASE WHEN rg.student_id % 2 = 0 THEN s.user_id ELSE t.user_id END,
-       CASE WHEN rg.student_id % 2 = 0 THEN 'Student' ELSE 'Tutor' END,
-       x.cnt,
-       CAST(x.cnt * p.class_duration_minutes / 60.0 AS DECIMAL(10,2)),
-       tr.hourly_rate,
-       CAST(x.cnt * p.class_duration_minutes / 60.0 * tr.hourly_rate AS DECIMAL(10,2)),
-       CAST(DATEADD(HOUR, rg.request_group_id, CAST('20261205 12:00' AS DATETIME)) AS DATETIME2(0))
-FROM Request_Group rg
-JOIN Request_Course_Plan p ON p.request_group_id = rg.request_group_id
-JOIN Student_Course_Fee f ON f.student_id = rg.student_id AND f.course_id = rg.course_id
-JOIN Tutor_Course_Rate tr ON tr.tutor_id = f.tutor_id AND tr.course_id = f.course_id
-JOIN Student s ON s.student_id = rg.student_id
-JOIN Tutor t ON t.tutor_id = f.tutor_id
-CROSS APPLY (SELECT COUNT(*) AS cnt FROM Course_Plan_Session cs
-             WHERE cs.plan_id = p.plan_id AND cs.status = 'Completed') x
-ORDER BY rg.request_group_id;
+        CONSTRAINT FK_PaymentAdminAudit_Payment FOREIGN KEY (payment_id) REFERENCES dbo.Payment(payment_id),
+        CONSTRAINT FK_PaymentAdminAudit_Admin FOREIGN KEY (admin_user_id) REFERENCES dbo.Users(user_id),
+        -- a payment can be confirmed by an admin only once
+        CONSTRAINT UQ_PaymentAdminAudit_Action UNIQUE (payment_id, action)
+    );
+END;
 
 COMMIT TRANSACTION;
-
-/* ---------- Verification: row count per table ---------- */
-SELECT t.name AS table_name, SUM(p.rows) AS row_count
-FROM sys.tables t
-JOIN sys.partitions p ON p.object_id = t.object_id AND p.index_id IN (0, 1)
-GROUP BY t.name
-ORDER BY t.name;
-
-SELECT teaching_mode, COUNT(*) AS tutors FROM Tutor GROUP BY teaching_mode;
 GO
 
-SET NOEXEC OFF;
+
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF OBJECT_ID(N'dbo.Assessment', N'U') IS NULL
+CREATE TABLE dbo.Assessment
+(
+    assessment_id           INT IDENTITY(1,1) CONSTRAINT PK_Assessment PRIMARY KEY,
+    tutor_id                INT NOT NULL,
+    course_id               INT NOT NULL,
+    study_group_id          INT NULL,           -- NULL = all of the tutor's students in the course
+    assessment_type         VARCHAR(20) NOT NULL,
+    title                   NVARCHAR(150) NOT NULL,
+    description             NVARCHAR(1000) NULL,
+    instructions            NVARCHAR(2000) NULL,
+    total_marks             DECIMAL(7,2) NOT NULL,
+    passing_marks           DECIMAL(7,2) NOT NULL,
+    assessment_date         DATE NOT NULL,
+    submission_deadline     DATETIME2(0) NULL,  -- assignments only, Pakistan time
+    status                  VARCHAR(10) NOT NULL CONSTRAINT DF_Assessment_Status DEFAULT ('Draft'),
+    retake_of_assessment_id INT NULL,
+    created_at              DATETIME2(0) NOT NULL CONSTRAINT DF_Assessment_Created DEFAULT (SYSUTCDATETIME()),
+    updated_at              DATETIME2(0) NULL,
+    published_at            DATETIME2(0) NULL,
+    closed_at               DATETIME2(0) NULL,
+    CONSTRAINT FK_Assessment_Tutor  FOREIGN KEY (tutor_id)  REFERENCES dbo.Tutor(tutor_id),
+    CONSTRAINT FK_Assessment_Course FOREIGN KEY (course_id) REFERENCES dbo.Course(course_id),
+    CONSTRAINT FK_Assessment_Group  FOREIGN KEY (study_group_id) REFERENCES dbo.Study_Group(study_group_id),
+    CONSTRAINT FK_Assessment_Retake FOREIGN KEY (retake_of_assessment_id) REFERENCES dbo.Assessment(assessment_id),
+    CONSTRAINT CK_Assessment_Type   CHECK (assessment_type IN ('Quiz','Assignment','MonthlyTest','MidTerm','Final')),
+    CONSTRAINT CK_Assessment_Status CHECK (status IN ('Draft','Published','Closed')),
+    CONSTRAINT CK_Assessment_Marks  CHECK (total_marks > 0 AND passing_marks >= 0 AND passing_marks <= total_marks)
+);
+
+IF OBJECT_ID(N'dbo.Assessment_Topic', N'U') IS NULL
+CREATE TABLE dbo.Assessment_Topic
+(
+    assessment_id INT NOT NULL,
+    topic_id      INT NOT NULL,
+    CONSTRAINT PK_Assessment_Topic PRIMARY KEY (assessment_id, topic_id),
+    CONSTRAINT FK_Assessment_Topic_Assessment FOREIGN KEY (assessment_id) REFERENCES dbo.Assessment(assessment_id) ON DELETE CASCADE,
+    CONSTRAINT FK_Assessment_Topic_Topic      FOREIGN KEY (topic_id)      REFERENCES dbo.Course_Topic(topic_id)
+);
+
+-- One row per student per assessment: submission state and result.
+IF OBJECT_ID(N'dbo.Assessment_Student', N'U') IS NULL
+CREATE TABLE dbo.Assessment_Student
+(
+    assessment_student_id INT IDENTITY(1,1) CONSTRAINT PK_Assessment_Student PRIMARY KEY,
+    assessment_id         INT NOT NULL,
+    student_id            INT NOT NULL,
+    obtained_marks        DECIMAL(7,2) NULL,
+    is_absent             BIT NOT NULL CONSTRAINT DF_AssessmentStudent_Absent DEFAULT (0),
+    feedback              NVARCHAR(2000) NULL,
+    submitted_at          DATETIME2(0) NULL,
+    is_late               BIT NOT NULL CONSTRAINT DF_AssessmentStudent_Late DEFAULT (0),
+    resubmission_until    DATETIME2(0) NULL,
+    reviewed_at           DATETIME2(0) NULL,
+    marked_at             DATETIME2(0) NULL,
+    result_published_at   DATETIME2(0) NULL,    -- NULL = draft, hidden from student/parent
+    row_version           ROWVERSION,
+    CONSTRAINT UQ_Assessment_Student UNIQUE (assessment_id, student_id),
+    CONSTRAINT FK_AssessmentStudent_Assessment FOREIGN KEY (assessment_id) REFERENCES dbo.Assessment(assessment_id),
+    CONSTRAINT FK_AssessmentStudent_Student    FOREIGN KEY (student_id)    REFERENCES dbo.Student(student_id),
+    CONSTRAINT CK_AssessmentStudent_Marks CHECK (obtained_marks IS NULL OR obtained_marks >= 0),
+    CONSTRAINT CK_AssessmentStudent_Absent CHECK (is_absent = 0 OR obtained_marks IS NULL)
+);
+
+IF OBJECT_ID(N'dbo.Assessment_Submission_File', N'U') IS NULL
+CREATE TABLE dbo.Assessment_Submission_File
+(
+    file_id               INT IDENTITY(1,1) CONSTRAINT PK_Assessment_Submission_File PRIMARY KEY,
+    assessment_student_id INT NOT NULL,
+    original_name         NVARCHAR(255) NOT NULL,
+    stored_name           VARCHAR(100) NOT NULL,  -- random name, kept outside wwwroot
+    content_type          VARCHAR(100) NOT NULL,
+    size_bytes            BIGINT NOT NULL,
+    uploaded_at           DATETIME2(0) NOT NULL CONSTRAINT DF_SubmissionFile_Uploaded DEFAULT (SYSUTCDATETIME()),
+    is_current            BIT NOT NULL CONSTRAINT DF_SubmissionFile_Current DEFAULT (1),
+    CONSTRAINT FK_SubmissionFile_Student FOREIGN KEY (assessment_student_id) REFERENCES dbo.Assessment_Student(assessment_student_id)
+);
+
+IF OBJECT_ID(N'dbo.Assessment_Mark_Correction', N'U') IS NULL
+CREATE TABLE dbo.Assessment_Mark_Correction
+(
+    correction_id         INT IDENTITY(1,1) CONSTRAINT PK_Assessment_Mark_Correction PRIMARY KEY,
+    assessment_student_id INT NOT NULL,
+    old_marks             DECIMAL(7,2) NULL,
+    old_is_absent         BIT NOT NULL,
+    new_marks             DECIMAL(7,2) NULL,
+    new_is_absent         BIT NOT NULL,
+    reason                NVARCHAR(500) NOT NULL,
+    corrected_by_tutor_id INT NOT NULL,
+    corrected_at          DATETIME2(0) NOT NULL CONSTRAINT DF_MarkCorrection_At DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT FK_MarkCorrection_Student FOREIGN KEY (assessment_student_id) REFERENCES dbo.Assessment_Student(assessment_student_id),
+    CONSTRAINT FK_MarkCorrection_Tutor   FOREIGN KEY (corrected_by_tutor_id) REFERENCES dbo.Tutor(tutor_id)
+);
+
+-- Single settings row, edited by Admin.
+IF OBJECT_ID(N'dbo.Academic_Setting', N'U') IS NULL
+CREATE TABLE dbo.Academic_Setting
+(
+    setting_id              TINYINT NOT NULL CONSTRAINT PK_Academic_Setting PRIMARY KEY
+                                             CONSTRAINT CK_AcademicSetting_Single CHECK (setting_id = 1),
+    weak_threshold          DECIMAL(5,2) NOT NULL,
+    strong_threshold        DECIMAL(5,2) NOT NULL,
+    trend_margin            DECIMAL(5,2) NOT NULL,   -- change within +/- this = "Consistent"
+    deadline_reminder_hours INT NOT NULL,
+    retake_policy           VARCHAR(10) NOT NULL,
+    updated_by_user_id      INT NULL,
+    updated_at              DATETIME2(0) NULL,
+    CONSTRAINT FK_AcademicSetting_User FOREIGN KEY (updated_by_user_id) REFERENCES dbo.Users(user_id),
+    CONSTRAINT CK_AcademicSetting_Range CHECK (weak_threshold BETWEEN 0 AND 100
+        AND strong_threshold BETWEEN weak_threshold AND 100 AND trend_margin >= 0 AND deadline_reminder_hours > 0),
+    CONSTRAINT CK_AcademicSetting_Retake CHECK (retake_policy IN ('Latest','Best','Original'))
+);
+
+-- Initial values only; Admin can change them in the app.
+IF NOT EXISTS (SELECT 1 FROM dbo.Academic_Setting)
+    EXEC (N'INSERT INTO dbo.Academic_Setting
+          (setting_id, weak_threshold, strong_threshold, trend_margin, deadline_reminder_hours, retake_policy)
+          VALUES (1, 50, 75, 5, 24, ''Latest'')');
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Assessment_Tutor_Course' AND object_id = OBJECT_ID(N'dbo.Assessment'))
+    CREATE INDEX IX_Assessment_Tutor_Course ON dbo.Assessment(tutor_id, course_id, status);
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AssessmentStudent_Student' AND object_id = OBJECT_ID(N'dbo.Assessment_Student'))
+    CREATE INDEX IX_AssessmentStudent_Student ON dbo.Assessment_Student(student_id, result_published_at);
+
+/* Notification types: replace the old check constraint(s) with one list.
+   WITH CHECK fails, and the whole script rolls back, if the database holds a type not listed. */
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF OBJECT_ID(N'dbo.Assessment', N'U') IS NULL
+CREATE TABLE dbo.Assessment
+(
+    assessment_id           INT IDENTITY(1,1) CONSTRAINT PK_Assessment PRIMARY KEY,
+    tutor_id                INT NOT NULL,
+    course_id               INT NOT NULL,
+    study_group_id          INT NULL,           -- NULL = all of the tutor's students in the course
+    assessment_type         VARCHAR(20) NOT NULL,
+    title                   NVARCHAR(150) NOT NULL,
+    description             NVARCHAR(1000) NULL,
+    instructions            NVARCHAR(2000) NULL,
+    total_marks             DECIMAL(7,2) NOT NULL,
+    passing_marks           DECIMAL(7,2) NOT NULL,
+    assessment_date         DATE NOT NULL,
+    submission_deadline     DATETIME2(0) NULL,  -- assignments only, Pakistan time
+    status                  VARCHAR(10) NOT NULL CONSTRAINT DF_Assessment_Status DEFAULT ('Draft'),
+    retake_of_assessment_id INT NULL,
+    created_at              DATETIME2(0) NOT NULL CONSTRAINT DF_Assessment_Created DEFAULT (SYSUTCDATETIME()),
+    updated_at              DATETIME2(0) NULL,
+    published_at            DATETIME2(0) NULL,
+    closed_at               DATETIME2(0) NULL,
+    CONSTRAINT FK_Assessment_Tutor  FOREIGN KEY (tutor_id)  REFERENCES dbo.Tutor(tutor_id),
+    CONSTRAINT FK_Assessment_Course FOREIGN KEY (course_id) REFERENCES dbo.Course(course_id),
+    CONSTRAINT FK_Assessment_Group  FOREIGN KEY (study_group_id) REFERENCES dbo.Study_Group(study_group_id),
+    CONSTRAINT FK_Assessment_Retake FOREIGN KEY (retake_of_assessment_id) REFERENCES dbo.Assessment(assessment_id),
+    CONSTRAINT CK_Assessment_Type   CHECK (assessment_type IN ('Quiz','Assignment','MonthlyTest','MidTerm','Final')),
+    CONSTRAINT CK_Assessment_Status CHECK (status IN ('Draft','Published','Closed')),
+    CONSTRAINT CK_Assessment_Marks  CHECK (total_marks > 0 AND passing_marks >= 0 AND passing_marks <= total_marks)
+);
+
+IF OBJECT_ID(N'dbo.Assessment_Topic', N'U') IS NULL
+CREATE TABLE dbo.Assessment_Topic
+(
+    assessment_id INT NOT NULL,
+    topic_id      INT NOT NULL,
+    CONSTRAINT PK_Assessment_Topic PRIMARY KEY (assessment_id, topic_id),
+    CONSTRAINT FK_Assessment_Topic_Assessment FOREIGN KEY (assessment_id) REFERENCES dbo.Assessment(assessment_id) ON DELETE CASCADE,
+    CONSTRAINT FK_Assessment_Topic_Topic      FOREIGN KEY (topic_id)      REFERENCES dbo.Course_Topic(topic_id)
+);
+
+-- One row per student per assessment: submission state and result.
+IF OBJECT_ID(N'dbo.Assessment_Student', N'U') IS NULL
+CREATE TABLE dbo.Assessment_Student
+(
+    assessment_student_id INT IDENTITY(1,1) CONSTRAINT PK_Assessment_Student PRIMARY KEY,
+    assessment_id         INT NOT NULL,
+    student_id            INT NOT NULL,
+    obtained_marks        DECIMAL(7,2) NULL,
+    is_absent             BIT NOT NULL CONSTRAINT DF_AssessmentStudent_Absent DEFAULT (0),
+    feedback              NVARCHAR(2000) NULL,
+    submitted_at          DATETIME2(0) NULL,
+    is_late               BIT NOT NULL CONSTRAINT DF_AssessmentStudent_Late DEFAULT (0),
+    resubmission_until    DATETIME2(0) NULL,
+    reviewed_at           DATETIME2(0) NULL,
+    marked_at             DATETIME2(0) NULL,
+    result_published_at   DATETIME2(0) NULL,    -- NULL = draft, hidden from student/parent
+    row_version           ROWVERSION,
+    CONSTRAINT UQ_Assessment_Student UNIQUE (assessment_id, student_id),
+    CONSTRAINT FK_AssessmentStudent_Assessment FOREIGN KEY (assessment_id) REFERENCES dbo.Assessment(assessment_id),
+    CONSTRAINT FK_AssessmentStudent_Student    FOREIGN KEY (student_id)    REFERENCES dbo.Student(student_id),
+    CONSTRAINT CK_AssessmentStudent_Marks CHECK (obtained_marks IS NULL OR obtained_marks >= 0),
+    CONSTRAINT CK_AssessmentStudent_Absent CHECK (is_absent = 0 OR obtained_marks IS NULL)
+);
+
+IF OBJECT_ID(N'dbo.Assessment_Submission_File', N'U') IS NULL
+CREATE TABLE dbo.Assessment_Submission_File
+(
+    file_id               INT IDENTITY(1,1) CONSTRAINT PK_Assessment_Submission_File PRIMARY KEY,
+    assessment_student_id INT NOT NULL,
+    original_name         NVARCHAR(255) NOT NULL,
+    stored_name           VARCHAR(100) NOT NULL,  -- random name, kept outside wwwroot
+    content_type          VARCHAR(100) NOT NULL,
+    size_bytes            BIGINT NOT NULL,
+    uploaded_at           DATETIME2(0) NOT NULL CONSTRAINT DF_SubmissionFile_Uploaded DEFAULT (SYSUTCDATETIME()),
+    is_current            BIT NOT NULL CONSTRAINT DF_SubmissionFile_Current DEFAULT (1),
+    CONSTRAINT FK_SubmissionFile_Student FOREIGN KEY (assessment_student_id) REFERENCES dbo.Assessment_Student(assessment_student_id)
+);
+
+IF OBJECT_ID(N'dbo.Assessment_Mark_Correction', N'U') IS NULL
+CREATE TABLE dbo.Assessment_Mark_Correction
+(
+    correction_id         INT IDENTITY(1,1) CONSTRAINT PK_Assessment_Mark_Correction PRIMARY KEY,
+    assessment_student_id INT NOT NULL,
+    old_marks             DECIMAL(7,2) NULL,
+    old_is_absent         BIT NOT NULL,
+    new_marks             DECIMAL(7,2) NULL,
+    new_is_absent         BIT NOT NULL,
+    reason                NVARCHAR(500) NOT NULL,
+    corrected_by_tutor_id INT NOT NULL,
+    corrected_at          DATETIME2(0) NOT NULL CONSTRAINT DF_MarkCorrection_At DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT FK_MarkCorrection_Student FOREIGN KEY (assessment_student_id) REFERENCES dbo.Assessment_Student(assessment_student_id),
+    CONSTRAINT FK_MarkCorrection_Tutor   FOREIGN KEY (corrected_by_tutor_id) REFERENCES dbo.Tutor(tutor_id)
+);
+
+-- Single settings row, edited by Admin.
+IF OBJECT_ID(N'dbo.Academic_Setting', N'U') IS NULL
+CREATE TABLE dbo.Academic_Setting
+(
+    setting_id              TINYINT NOT NULL CONSTRAINT PK_Academic_Setting PRIMARY KEY
+                                             CONSTRAINT CK_AcademicSetting_Single CHECK (setting_id = 1),
+    weak_threshold          DECIMAL(5,2) NOT NULL,
+    strong_threshold        DECIMAL(5,2) NOT NULL,
+    trend_margin            DECIMAL(5,2) NOT NULL,   -- change within +/- this = "Consistent"
+    deadline_reminder_hours INT NOT NULL,
+    retake_policy           VARCHAR(10) NOT NULL,
+    updated_by_user_id      INT NULL,
+    updated_at              DATETIME2(0) NULL,
+    CONSTRAINT FK_AcademicSetting_User FOREIGN KEY (updated_by_user_id) REFERENCES dbo.Users(user_id),
+    CONSTRAINT CK_AcademicSetting_Range CHECK (weak_threshold BETWEEN 0 AND 100
+        AND strong_threshold BETWEEN weak_threshold AND 100 AND trend_margin >= 0 AND deadline_reminder_hours > 0),
+    CONSTRAINT CK_AcademicSetting_Retake CHECK (retake_policy IN ('Latest','Best','Original'))
+);
+
+-- Initial values only; Admin can change them in the app.
+IF NOT EXISTS (SELECT 1 FROM dbo.Academic_Setting)
+    EXEC (N'INSERT INTO dbo.Academic_Setting
+          (setting_id, weak_threshold, strong_threshold, trend_margin, deadline_reminder_hours, retake_policy)
+          VALUES (1, 50, 75, 5, 24, ''Latest'')');
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Assessment_Tutor_Course' AND object_id = OBJECT_ID(N'dbo.Assessment'))
+    CREATE INDEX IX_Assessment_Tutor_Course ON dbo.Assessment(tutor_id, course_id, status);
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AssessmentStudent_Student' AND object_id = OBJECT_ID(N'dbo.Assessment_Student'))
+    CREATE INDEX IX_AssessmentStudent_Student ON dbo.Assessment_Student(student_id, result_published_at);
+
+/* Notification types: replace the old check constraint(s) with one list.
+   WITH CHECK fails, and the whole script rolls back, if the database holds a type not listed. */
+IF OBJECT_ID(N'dbo.CK_Notification_Type', N'C') IS NOT NULL
+    ALTER TABLE dbo.Notification DROP CONSTRAINT CK_Notification_Type;
+IF OBJECT_ID(N'dbo.CK_Notification_Type_CancellationPolicy', N'C') IS NOT NULL
+    ALTER TABLE dbo.Notification DROP CONSTRAINT CK_Notification_Type_CancellationPolicy;
+
+ALTER TABLE dbo.Notification WITH CHECK ADD CONSTRAINT CK_Notification_Type CHECK (notification_type IN
+(
+    'NewTutorRequest','RequestAccepted','RequestRejected','UpcomingClassReminder','ClassRescheduled',
+    'PaymentRecorded','PaymentConfirmed','PaymentRejected','MakeupScheduled','MakeupCancelled',
+    'ClassCancellationRequested','ClassCancellationApproved','ClassCancellationRejected',
+    'AssessmentCreated','AssignmentPublished','AssignmentDeadline','AssignmentSubmitted','AssignmentReviewed',
+    'ResultPublished','AssessmentFailed','MarksCorrected','PerformanceBelowThreshold','MonthlyReportAvailable'
+));
+
+COMMIT TRANSACTION;
 GO
+
+
+
