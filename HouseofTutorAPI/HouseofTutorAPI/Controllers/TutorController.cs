@@ -5060,7 +5060,8 @@ namespace HouseofTutorAPI.Controllers
                         db.Feedbacks.Any(f =>
                             f.StudentId == r.StudentId &&
                             f.TutorId == tutor.TutorId &&
-                            f.CourseId == r.CourseId)
+                            f.CourseId == r.CourseId &&
+                            f.FeedbackBy == "Tutor")
                 })
                 .Distinct()
                 .ToListAsync();
@@ -5124,7 +5125,8 @@ namespace HouseofTutorAPI.Controllers
             bool exists = await db.Feedbacks.AnyAsync(f =>
                 f.StudentId == request.StudentId &&
                 f.CourseId == request.CourseId &&
-                f.TutorId == tutor.TutorId);
+                f.TutorId == tutor.TutorId &&
+                f.FeedbackBy == "Tutor");
 
             if (exists)
             {

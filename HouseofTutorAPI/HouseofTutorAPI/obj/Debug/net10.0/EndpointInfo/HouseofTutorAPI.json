@@ -2331,6 +2331,53 @@
         }
       }
     },
+    "/api/performance/mine": {
+      "get": {
+        "tags": [
+          "Performance"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/performance/students": {
+      "get": {
+        "tags": [
+          "Performance"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/performance/students/{studentId}": {
+      "get": {
+        "tags": [
+          "Performance"
+        ],
+        "parameters": [
+          {
+            "name": "studentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Reminder/accept": {
       "post": {
         "tags": [
@@ -6260,6 +6307,9 @@
     },
     {
       "name": "Parent"
+    },
+    {
+      "name": "Performance"
     },
     {
       "name": "Reminder"

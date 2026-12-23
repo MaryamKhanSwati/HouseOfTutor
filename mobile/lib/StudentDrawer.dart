@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:house_of_tutor/ComplaintUserScreen.dart';
 import 'package:house_of_tutor/LoginScreen.dart';
+import 'package:house_of_tutor/MakeupClassList.dart';
 import 'package:house_of_tutor/RemindersScreen.dart';
+import 'package:house_of_tutor/StudentAttendance.dart';
 import 'package:house_of_tutor/StudentGroup.dart';
+import 'package:house_of_tutor/StudentPerformanceScreen.dart';
 import 'package:house_of_tutor/StudentProfile.dart';
 import 'package:house_of_tutor/StudentTodayClasses.dart';
 import 'package:house_of_tutor/StudentMyTutor.dart';
@@ -11,6 +14,7 @@ import 'package:house_of_tutor/StudentFavouriteTutors.dart';
 import 'package:house_of_tutor/StudentFriendList.dart';
 import 'package:house_of_tutor/StudentMyFee.dart';
 import 'package:house_of_tutor/ClassCancellationRequestsScreen.dart';
+import 'package:house_of_tutor/services/attendance_service.dart';
 //import 'package:house_of_tutor/studentunblockrequest.dart';
 
 class StudentDrawer extends StatelessWidget {
@@ -296,6 +300,69 @@ class StudentDrawer extends StatelessWidget {
                         context,
                         MaterialPageRoute(
                           builder: (_) => const StudentGroup(),
+                        ),
+                      );
+                    },
+                  ),
+
+                  // ===================================================
+                  // MY PERFORMANCE
+                  // ===================================================
+                  _buildDrawerTile(
+                    context,
+                    icon: Icons.insights,
+                    title: "My Performance",
+                    subtitle: "Attendance, marks and learning progress",
+
+                    onTap: () {
+                      Navigator.pop(context);
+
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const StudentPerformanceScreen(),
+                        ),
+                      );
+                    },
+                  ),
+
+                  // ===================================================
+                  // MY ATTENDANCE
+                  // ===================================================
+                  _buildDrawerTile(
+                    context,
+                    icon: Icons.fact_check_outlined,
+                    title: "My Attendance",
+                    subtitle: "Attendance and missed topics",
+
+                    onTap: () {
+                      Navigator.pop(context);
+
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const StudentAttendance(),
+                        ),
+                      );
+                    },
+                  ),
+
+                  // ===================================================
+                  // MAKE-UP CLASSES
+                  // ===================================================
+                  _buildDrawerTile(
+                    context,
+                    icon: Icons.event_repeat,
+                    title: "Make-Up Classes",
+                    subtitle: "Extra classes for missed topics",
+
+                    onTap: () {
+                      Navigator.pop(context);
+
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const MakeupClassList(role: AttendanceRole.student),
                         ),
                       );
                     },

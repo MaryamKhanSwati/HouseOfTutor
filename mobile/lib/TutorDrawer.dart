@@ -2,18 +2,22 @@ import 'package:flutter/material.dart';
 
 import 'package:house_of_tutor/ComplaintUserScreen.dart';
 import 'package:house_of_tutor/LoginScreen.dart';
+import 'package:house_of_tutor/MakeupClassList.dart';
 import 'package:house_of_tutor/RemindersScreen.dart';
+import 'package:house_of_tutor/StudentPerformanceScreen.dart';
 import 'package:house_of_tutor/TutorAllClasses.dart';
 import 'package:house_of_tutor/ClassCancellationRequestsScreen.dart';
 import 'package:house_of_tutor/TutorCancelledClasses.dart';
 import 'package:house_of_tutor/TutorCourseMarkAsDone.dart';
 import 'package:house_of_tutor/TutorDashboard.dart';
+import 'package:house_of_tutor/TutorGroupAttendance.dart';
 import 'package:house_of_tutor/TutorHistory.dart';
 import 'package:house_of_tutor/TutorMyStudents.dart';
 import 'package:house_of_tutor/TutorPayment.dart';
 import 'package:house_of_tutor/TutorMyProfile.dart';
 // Services
 import 'package:house_of_tutor/services/api_client.dart';
+import 'package:house_of_tutor/services/attendance_service.dart';
 import 'package:house_of_tutor/services/auth_store.dart';
 // import 'package:house_of_tutor/TutorUnblockRequest.dart'; // enable with the drawer item below
 
@@ -348,6 +352,42 @@ class TutorDrawer extends StatelessWidget {
                     navigateToPage(
                       context,
                       const TutorMyStudents(),
+                    );
+                  },
+                ),
+
+                // STUDENT PERFORMANCE
+                drawerItem(
+                  icon: Icons.insights,
+                  title: "Student Performance",
+                  onTap: () {
+                    pushPage(
+                      context,
+                      const StudentPerformanceScreen(tutorMode: true),
+                    );
+                  },
+                ),
+
+                // GROUP ATTENDANCE
+                drawerItem(
+                  icon: Icons.fact_check_outlined,
+                  title: "Group Attendance",
+                  onTap: () {
+                    pushPage(
+                      context,
+                      const TutorGroupAttendance(),
+                    );
+                  },
+                ),
+
+                // MAKE-UP CLASSES
+                drawerItem(
+                  icon: Icons.event_repeat,
+                  title: "Make-Up Classes",
+                  onTap: () {
+                    pushPage(
+                      context,
+                      const MakeupClassList(role: AttendanceRole.tutor),
                     );
                   },
                 ),
