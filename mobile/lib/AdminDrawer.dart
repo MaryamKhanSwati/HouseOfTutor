@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:house_of_tutor/AdminPayments.dart';
 import 'package:house_of_tutor/AdminAllClasses.dart';
 import 'package:house_of_tutor/AdminBlockList.dart';
 import 'package:house_of_tutor/AdminComplaintManagement.dart';
@@ -147,6 +148,15 @@ class AdminDrawer extends StatelessWidget {
             title: "All Classes",
             page: const AdminAllClasses(),
             color: Colors.blue,
+          ),
+
+          // PAYMENT MANAGEMENT
+          _buildDrawerItem(
+            context,
+            icon: Icons.payments,
+            title: "Payments",
+            page: const AdminPayments(),
+            color: Colors.green,
           ),
 
           // VENUE MANAGEMENT

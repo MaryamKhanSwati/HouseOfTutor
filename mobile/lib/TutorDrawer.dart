@@ -13,6 +13,7 @@ import 'package:house_of_tutor/TutorDashboard.dart';
 import 'package:house_of_tutor/TutorGroupAttendance.dart';
 import 'package:house_of_tutor/TutorHistory.dart';
 import 'package:house_of_tutor/TutorMyStudents.dart';
+import 'package:house_of_tutor/TutorEarningsDashboard.dart';
 import 'package:house_of_tutor/TutorPayment.dart';
 import 'package:house_of_tutor/TutorMyProfile.dart';
 // Services
@@ -266,6 +267,18 @@ class TutorDrawer extends StatelessWidget {
                     navigateToPage(
                       context,
                       const TutorHistory(),
+                    );
+                  },
+                ),
+
+                // EARNINGS
+                drawerItem(
+                  icon: Icons.account_balance_wallet,
+                  title: "Earnings",
+                  onTap: () {
+                    pushPage(
+                      context,
+                      const TutorEarningsDashboard(),
                     );
                   },
                 ),

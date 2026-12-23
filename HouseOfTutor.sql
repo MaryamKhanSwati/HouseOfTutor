@@ -2187,6 +2187,13 @@ GO
 
 
 
+IF EXISTS (
+    SELECT 1 FROM sys.check_constraints
+    WHERE name = N'CK_Notification_Type_CancellationPolicy'
+      AND parent_object_id = OBJECT_ID(N'dbo.Notification')
+)
+    ALTER TABLE dbo.Notification DROP CONSTRAINT CK_Notification_Type_CancellationPolicy;
+GO
 
 
 
