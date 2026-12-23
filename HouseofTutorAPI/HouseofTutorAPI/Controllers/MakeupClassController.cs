@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HouseofTutorAPI.Controllers
 {
+    /// <summary>Make-up classes for topics missed by Non-Visiting (LT) study groups.</summary>
     [Route("api/[controller]")]
     [ApiController]
     public class MakeupClassController : ControllerBase
@@ -127,7 +128,7 @@ namespace HouseofTutorAPI.Controllers
             if (studentIds.Count == 0) return BadRequest(new { message = "Select at least one student." });
             if (dto.StartTime >= dto.EndTime)
                 return BadRequest(new { message = "End time must be after start time." });
-            if (dto.ClassDate.ToDateTime(dto.StartTime) <= DateTime.Now)
+            if (dto.ClassDate.ToDateTime(dto.StartTime) <= PakistanTime.Now())
                 return BadRequest(new { message = "The make-up class must be scheduled in the future." });
             if ((dto.Remarks?.Length ?? 0) > 500)
                 return BadRequest(new { message = "Remarks can be at most 500 characters." });
@@ -185,13 +186,13 @@ namespace HouseofTutorAPI.Controllers
                     EndTime = dto.EndTime,
                     Status = "Scheduled",
                     Remarks = dto.Remarks?.Trim(),
-                    CreatedDate = DateTime.Now,
+                    CreatedDate = PakistanTime.Now(),
                     Topics = topicIds.Select(id => new MakeupClassTopic { TopicId = id }).ToList(),
                     Students = studentIds.Select(id => new MakeupClassStudent
                     {
                         StudentId = id,
                         InvitationStatus = "Invited",
-                        SelectedDate = DateTime.Now
+                        SelectedDate = PakistanTime.Now()
                     }).ToList()
                 };
                 db.MakeupClasses.Add(makeup);
@@ -209,7 +210,7 @@ namespace HouseofTutorAPI.Controllers
                         EndTime = dto.EndTime,
                         ClassDate = dto.ClassDate,
                         Status = "Booked",
-                        CreatedDate = DateTime.Now
+                        CreatedDate = PakistanTime.Now()
                     });
                 }
                 await db.SaveChangesAsync();
@@ -257,7 +258,7 @@ namespace HouseofTutorAPI.Controllers
                 .FirstOrDefaultAsync(m => m.MakeupClassId == id && m.TutorId == tutor.TutorId);
             if (makeup == null) return NotFound(new { message = "Make-up class not found." });
             if (makeup.Status == "Cancelled") return BadRequest(new { message = "This class was cancelled." });
-            if (makeup.ClassDate > DateOnly.FromDateTime(DateTime.Now))
+            if (makeup.ClassDate > PakistanTime.Today())
                 return BadRequest(new { message = "Attendance can be marked on or after the class date." });
 
             var required = makeup.Students.Where(s => s.InvitationStatus != "Rejected").ToList();

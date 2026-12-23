@@ -559,6 +559,216 @@
     "ReturnTypes": []
   },
   {
+    "ContainingType": "HouseofTutorAPI.Controllers.AttendanceController",
+    "Method": "ChildReport",
+    "RelativePath": "api/Attendance/parent/children/{studentId}/groups/{groupId}",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "studentId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "groupId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.AttendanceController",
+    "Method": "ChildSummary",
+    "RelativePath": "api/Attendance/parent/children/{studentId}/summary",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "studentId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.AttendanceController",
+    "Method": "StudentReport",
+    "RelativePath": "api/Attendance/student/groups/{groupId}",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "groupId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.AttendanceController",
+    "Method": "MemberClasses",
+    "RelativePath": "api/Attendance/student/groups/{groupId}/classes",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "groupId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.AttendanceController",
+    "Method": "StudentSummary",
+    "RelativePath": "api/Attendance/student/summary",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.AttendanceController",
+    "Method": "UpdateClass",
+    "RelativePath": "api/Attendance/tutor/classes/{classId}",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "classId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.SaveGroupClassDto",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.AttendanceController",
+    "Method": "Eligibility",
+    "RelativePath": "api/Attendance/tutor/eligibility",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.AttendanceController",
+    "Method": "Groups",
+    "RelativePath": "api/Attendance/tutor/groups",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.AttendanceController",
+    "Method": "ClassForm",
+    "RelativePath": "api/Attendance/tutor/groups/{groupId}/class-form",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "groupId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.AttendanceController",
+    "Method": "CreateClass",
+    "RelativePath": "api/Attendance/tutor/groups/{groupId}/classes",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "groupId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.SaveGroupClassDto",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.AttendanceController",
+    "Method": "ClassHistory",
+    "RelativePath": "api/Attendance/tutor/groups/{groupId}/classes",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "groupId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.AttendanceController",
+    "Method": "GroupStudents",
+    "RelativePath": "api/Attendance/tutor/groups/{groupId}/students",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "groupId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.AttendanceController",
+    "Method": "TutorStudentReport",
+    "RelativePath": "api/Attendance/tutor/groups/{groupId}/students/{studentId}",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "groupId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "studentId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
     "ContainingType": "HouseofTutorAPI.Controllers.AuthController",
     "Method": "Login",
     "RelativePath": "api/Auth/login",
@@ -891,6 +1101,168 @@
         "IsRequired": true
       }
     ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.MakeupClassController",
+    "Method": "Details",
+    "RelativePath": "api/MakeupClass/{id}",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.MakeupClassController",
+    "Method": "ChildList",
+    "RelativePath": "api/MakeupClass/parent/children/{studentId}",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "studentId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.MakeupClassController",
+    "Method": "StudentList",
+    "RelativePath": "api/MakeupClass/student",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.MakeupClassController",
+    "Method": "Create",
+    "RelativePath": "api/MakeupClass/tutor",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.CreateMakeupClassDto",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.MakeupClassController",
+    "Method": "TutorList",
+    "RelativePath": "api/MakeupClass/tutor",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.MakeupClassController",
+    "Method": "Attendance",
+    "RelativePath": "api/MakeupClass/tutor/{id}/attendance",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.MarkMakeupAttendanceDto",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.MakeupClassController",
+    "Method": "Cancel",
+    "RelativePath": "api/MakeupClass/tutor/{id}/cancel",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.MakeupClassController",
+    "Method": "Courses",
+    "RelativePath": "api/MakeupClass/tutor/courses",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.MakeupClassController",
+    "Method": "MissedStudents",
+    "RelativePath": "api/MakeupClass/tutor/groups/{groupId}/missed-students",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "groupId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "topicIds",
+        "Type": "System.Collections.Generic.List\u00601[[System.Int32, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]",
+        "IsRequired": false
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.MakeupClassController",
+    "Method": "MissedTopics",
+    "RelativePath": "api/MakeupClass/tutor/groups/{groupId}/missed-topics",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "groupId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.MakeupClassController",
+    "Method": "Rooms",
+    "RelativePath": "api/MakeupClass/tutor/rooms",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
     "ReturnTypes": []
   },
   {
@@ -1971,6 +2343,80 @@
     "ReturnTypes": []
   },
   {
+    "ContainingType": "HouseofTutorAPI.Controllers.TopicController",
+    "Method": "UpdateTopic",
+    "RelativePath": "api/Topic/{topicId}",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "topicId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.UpdateTopicDto",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TopicController",
+    "Method": "DeleteTopic",
+    "RelativePath": "api/Topic/{topicId}",
+    "HttpMethod": "DELETE",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "topicId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TopicController",
+    "Method": "GetTopics",
+    "RelativePath": "api/Topic/course/{courseId}",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "courseId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TopicController",
+    "Method": "AddTopics",
+    "RelativePath": "api/Topic/course/{courseId}",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "courseId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.AddTopicsDto",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
     "ContainingType": "HouseofTutorAPI.Controllers.TutorController",
     "Method": "AcceptReandPreScheduleRequest",
     "RelativePath": "api/Tutor/accept-re-and-pre-schedule-request/{requestId}",
@@ -2333,22 +2779,6 @@
     "IsController": true,
     "Order": 0,
     "Parameters": [],
-    "ReturnTypes": []
-  },
-  {
-    "ContainingType": "HouseofTutorAPI.Controllers.TutorController",
-    "Method": "UpdateOutsideRadiusSetting",
-    "RelativePath": "api/Tutor/outside-radius-setting",
-    "HttpMethod": "PUT",
-    "IsController": true,
-    "Order": 0,
-    "Parameters": [
-      {
-        "Name": "dto",
-        "Type": "HouseofTutorAPI.Controllers.OutsideRadiusSettingDto",
-        "IsRequired": true
-      }
-    ],
     "ReturnTypes": []
   },
   {

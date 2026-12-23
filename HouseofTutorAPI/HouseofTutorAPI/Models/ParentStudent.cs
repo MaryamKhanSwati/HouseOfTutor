@@ -7,6 +7,4 @@ public partial class ParentStudent
     public int StudentId { get; set; }
     public string Status { get; set; } = "Active";
     public DateTime CreatedAt { get; set; }
-    public string? Relationship { get; set; }
-    public DateTime? CreatedDate { get; set; }
 }

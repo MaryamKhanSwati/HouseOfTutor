@@ -96,13 +96,28 @@ public partial class HouseofTutorContext : DbContext
 
     public virtual DbSet<User> Users { get; set; }
 
+    // Attendance / Course topics / Make-up classes
+    public virtual DbSet<CourseTopic> CourseTopics { get; set; } = null!;
+
+    public virtual DbSet<GroupClass> GroupClasses { get; set; } = null!;
+
+    public virtual DbSet<GroupClassTopic> GroupClassTopics { get; set; } = null!;
+
+    public virtual DbSet<GroupClassAttendance> GroupClassAttendances { get; set; } = null!;
+
+    public virtual DbSet<MakeupClass> MakeupClasses { get; set; } = null!;
+
+    public virtual DbSet<MakeupClassTopic> MakeupClassTopics { get; set; } = null!;
+
+    public virtual DbSet<MakeupClassStudent> MakeupClassStudents { get; set; } = null!;
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) { }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         //modelBuilder.Entity<Course>(entity =>
         //{
-        //    entity.HasKey(e => e.CourseId).HasName("PK__Course__8F1EF7AEB9F1622F");
+        //    entity.HasKey(e => e.CourseId).HasName("PK__Course__8F1EF7AE155F5DF4");
 
         //    entity.ToTable("Course");
 
@@ -118,14 +133,17 @@ public partial class HouseofTutorContext : DbContext
         //        .IsUnicode(false)
         //        .HasColumnName("course_title");
         //    entity.Property(e => e.HasLabComponent).HasColumnName("has_lab_component");
+        //    entity.Property(e => e.IsProgramming).HasColumnName("is_programming");
+        //    entity.Property(e => e.ProgrammingLanguage)
+        //        .HasMaxLength(100)
+        //        .IsUnicode(false)
+        //        .HasColumnName("programming_language");
         //    entity.Property(e => e.StandardClassesPerWeek).HasColumnName("standard_classes_per_week");
         //    entity.Property(e => e.StandardDurationWeeks).HasColumnName("standard_duration_weeks");
         //    entity.Property(e => e.TotalStandardClasses)
         //        .HasComputedColumnSql("([standard_duration_weeks]*[standard_classes_per_week])", true)
         //        .HasColumnName("total_standard_classes");
         //});
-
-
         modelBuilder.Entity<Course>(entity =>
         {
             entity.HasKey(e => e.CourseId).HasName("PK__Course__8F1EF7AE155F5DF4");
@@ -379,42 +397,6 @@ public partial class HouseofTutorContext : DbContext
                 .HasConstraintName("FK__LT_Room_S__lt_ro__6BE40491");
         });
 
-        //modelBuilder.Entity<Payment>(entity =>
-        //{
-        //    entity.HasKey(e => e.PaymentId).HasName("PK__Payment__ED1FC9EA8811CF21");
-
-        //    entity.ToTable("Payment");
-
-        //    entity.Property(e => e.PaymentId).HasColumnName("payment_id");
-        //    entity.Property(e => e.Amount)
-        //        .HasColumnType("decimal(10, 2)")
-        //        .HasColumnName("amount");
-        //    entity.Property(e => e.FeeId).HasColumnName("fee_id");
-        //    entity.Property(e => e.ParentStatus)
-        //        .HasMaxLength(20)
-        //        .IsUnicode(false)
-        //        .HasColumnName("parent_status");
-        //    entity.Property(e => e.PaymentDate)
-        //        .HasDefaultValueSql("(getdate())")
-        //        .HasColumnType("datetime")
-        //        .HasColumnName("payment_date");
-        //    entity.Property(e => e.PaymentType)
-        //        .HasMaxLength(20)
-        //        .IsUnicode(false)
-        //        .HasColumnName("payment_type");
-        //    entity.Property(e => e.Remarks)
-        //        .HasMaxLength(200)
-        //        .IsUnicode(false)
-        //        .HasColumnName("remarks");
-        //    entity.Property(e => e.TutorStatus)
-        //        .HasMaxLength(20)
-        //        .IsUnicode(false)
-        //        .HasColumnName("tutor_status");
-
-        //    entity.HasOne(d => d.Fee).WithMany(p => p.Payments)
-        //        .HasForeignKey(d => d.FeeId)
-        //        .HasConstraintName("FK__Payment__fee_id__2645B050");
-        //});
         modelBuilder.Entity<TutorPaymentAccount>(entity =>
         {
             entity.ToTable("Tutor_Payment_Account");
@@ -602,10 +584,6 @@ public partial class HouseofTutorContext : DbContext
             entity.ToTable("Request");
 
             entity.Property(e => e.RequestId).HasColumnName("request_id");
-            entity.Property(e => e.IsOutsideRadius).HasColumnName("is_outside_radius").HasDefaultValue(false);
-            entity.Property(e => e.ExtraTravelDistanceKm).HasColumnType("decimal(10,2)").HasColumnName("extra_travel_distance_km");
-            entity.Property(e => e.ExtraTravelTimeMinutes).HasColumnName("extra_travel_time_minutes");
-            entity.Property(e => e.AdditionalTravelFee).HasColumnType("decimal(10,2)").HasColumnName("additional_travel_fee").HasDefaultValue(0m);
             entity.Property(e => e.ClassDate).HasColumnName("class_date");
             entity.Property(e => e.OriginalClassDate).HasColumnName("original_class_date");
             entity.Property(e => e.CourseId).HasColumnName("course_id");
@@ -1126,7 +1104,6 @@ public partial class HouseofTutorContext : DbContext
                 .IsUnicode(false)
                 .HasColumnName("qualification");
             entity.Property(e => e.Radius).HasColumnName("radius");
-            entity.Property(e => e.AcceptOutsideRadius).HasColumnName("accept_outside_radius").HasDefaultValue(false);
             entity.Property(e => e.Status)
                 .HasMaxLength(20)
                 .IsUnicode(false)
@@ -1142,6 +1119,57 @@ public partial class HouseofTutorContext : DbContext
                 .HasConstraintName("FK__Tutor__user_id__4E88ABD4");
         });
 
+        //modelBuilder.Entity<TutorCourse>(entity =>
+        //{
+        //    entity.HasKey(e => new { e.TutorId, e.CourseId }).HasName("PK__Tutor_Co__A82FB27BA4857372");
+
+        //    entity.ToTable("Tutor_Course");
+
+        //    entity.HasIndex(e => e.GradeVerificationStatus, "IX_TutorCourse_Verification");
+
+        //    entity.Property(e => e.TutorId).HasColumnName("tutor_id");
+        //    entity.Property(e => e.CourseId).HasColumnName("course_id");
+        //    entity.Property(e => e.CompletedDate)
+        //        .HasColumnType("datetime")
+        //        .HasColumnName("completed_date");
+        //    entity.Property(e => e.Grade)
+        //        .HasMaxLength(10)
+        //        .IsUnicode(false)
+        //        .HasColumnName("grade");
+        //    entity.Property(e => e.GradeVerificationStatus)
+        //        .HasMaxLength(20)
+        //        .IsUnicode(false)
+        //        .HasDefaultValue("Pending")
+        //        .HasColumnName("grade_verification_status");
+        //    entity.Property(e => e.Institute)
+        //        .HasMaxLength(150)
+        //        .IsUnicode(false)
+        //        .HasColumnName("institute");
+        //    entity.Property(e => e.IsCompleted).HasColumnName("is_completed");
+        //    entity.Property(e => e.LabCompleted).HasColumnName("lab_completed");
+        //    entity.Property(e => e.VerificationRemarks)
+        //        .HasMaxLength(500)
+        //        .IsUnicode(false)
+        //        .HasColumnName("verification_remarks");
+        //    entity.Property(e => e.VerifiedBy).HasColumnName("verified_by");
+        //    entity.Property(e => e.VerifiedDate)
+        //        .HasColumnType("datetime")
+        //        .HasColumnName("verified_date");
+
+        //    entity.HasOne(d => d.Course).WithMany(p => p.TutorCourses)
+        //        .HasForeignKey(d => d.CourseId)
+        //        .OnDelete(DeleteBehavior.ClientSetNull)
+        //        .HasConstraintName("FK__Tutor_Cou__cours__59FA5E80");
+
+        //    entity.HasOne(d => d.Tutor).WithMany(p => p.TutorCourses)
+        //        .HasForeignKey(d => d.TutorId)
+        //        .OnDelete(DeleteBehavior.ClientSetNull)
+        //        .HasConstraintName("FK__Tutor_Cou__tutor__59063A47");
+
+        //    entity.HasOne(d => d.VerifiedByNavigation).WithMany(p => p.TutorCourses)
+        //        .HasForeignKey(d => d.VerifiedBy)
+        //        .HasConstraintName("FK_TutorCourse_VerifiedBy");
+        //});
         modelBuilder.Entity<TutorCourse>(entity =>
         {
             entity.HasKey(e => new { e.TutorId, e.CourseId }).HasName("PK__Tutor_Co__A82FB27BA4857372");
@@ -1258,6 +1286,10 @@ public partial class HouseofTutorContext : DbContext
             entity.Property(e => e.AdminSetMinHourlyRate)
                 .HasColumnType("decimal(10, 2)")
                 .HasColumnName("admin_set_min_hourly_rate");
+            entity.Property(e => e.CourseId).HasColumnName("course_id");
+            entity.Property(e => e.HourlyRate)
+                .HasColumnType("decimal(10, 2)")
+                .HasColumnName("hourly_rate");
             entity.Property(e => e.VisitingAdminSetMinHourlyRate)
                 .HasColumnType("decimal(10, 2)")
                 .HasColumnName("visiting_admin_set_min_hourly_rate");
@@ -1270,10 +1302,6 @@ public partial class HouseofTutorContext : DbContext
             entity.Property(e => e.NonVisitingAdminSetMaxHourlyRate)
                 .HasColumnType("decimal(10, 2)")
                 .HasColumnName("non_visiting_admin_set_max_hourly_rate");
-            entity.Property(e => e.CourseId).HasColumnName("course_id");
-            entity.Property(e => e.HourlyRate)
-                .HasColumnType("decimal(10, 2)")
-                .HasColumnName("hourly_rate");
             entity.Property(e => e.TutorId).HasColumnName("tutor_id");
 
             entity.HasOne(d => d.Course).WithMany(p => p.TutorCourseRates)
@@ -1624,7 +1652,7 @@ public partial class HouseofTutorContext : DbContext
         {
             entity.ToTable("Notification", table =>
             {
-                table.HasCheckConstraint("CK_Notification_Type", "[notification_type] IN ('NewTutorRequest','RequestAccepted','RequestRejected','UpcomingClassReminder','ClassRescheduled','PaymentRecorded','PaymentConfirmed')");
+                table.HasCheckConstraint("CK_Notification_Type", "[notification_type] IN ('NewTutorRequest','RequestAccepted','RequestRejected','UpcomingClassReminder','ClassRescheduled','PaymentRecorded','PaymentConfirmed','MakeupScheduled','MakeupCancelled')");
                 table.HasCheckConstraint("CK_Notification_ReadAt", "([is_read] = 0 AND [read_at] IS NULL) OR ([is_read] = 1 AND [read_at] IS NOT NULL)");
             });
             entity.HasKey(e => e.NotificationId).HasName("PK_Notification");
@@ -1712,6 +1740,165 @@ public partial class HouseofTutorContext : DbContext
             entity.HasOne<Student>().WithMany().HasForeignKey(e => e.StudentId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_ChatMessage_Student");
             entity.HasOne<Tutor>().WithMany().HasForeignKey(e => e.TutorId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_ChatMessage_Tutor");
             entity.HasOne<Request>().WithMany().HasForeignKey(e => e.RelatedRequestId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_ChatMessage_Request");
+        });
+
+        // ==========================================================
+        // Course_Topic — the syllabus of a subject, maintained by Admin.
+        // ==========================================================
+        modelBuilder.Entity<CourseTopic>(entity =>
+        {
+            entity.HasKey(e => e.TopicId);
+            entity.ToTable("Course_Topic");
+
+            entity.Property(e => e.TopicId).HasColumnName("topic_id");
+            entity.Property(e => e.CourseId).HasColumnName("course_id");
+            entity.Property(e => e.TopicName).HasMaxLength(200).IsUnicode(false).HasColumnName("topic_name");
+            entity.Property(e => e.Description).HasMaxLength(500).IsUnicode(false).HasColumnName("description");
+            entity.Property(e => e.TopicOrder).HasColumnName("topic_order");
+            entity.Property(e => e.Status).HasMaxLength(20).IsUnicode(false).HasColumnName("status");
+            entity.Property(e => e.CreatedDate).HasDefaultValueSql("(getdate())").HasColumnType("datetime").HasColumnName("created_date");
+
+            entity.HasIndex(e => new { e.CourseId, e.TopicName }).IsUnique();
+
+            entity.HasOne(e => e.Course)
+                .WithMany()
+                .HasForeignKey(e => e.CourseId)
+                .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        // ==========================================================
+        // Group_Class (+ Topic / Attendance children)
+        // One conducted LT group class.
+        // ==========================================================
+        modelBuilder.Entity<GroupClass>(entity =>
+        {
+            entity.HasKey(e => e.GroupClassId);
+            entity.ToTable("Group_Class");
+
+            entity.Property(e => e.GroupClassId).HasColumnName("group_class_id");
+            entity.Property(e => e.StudyGroupId).HasColumnName("study_group_id");
+            entity.Property(e => e.TutorId).HasColumnName("tutor_id");
+            entity.Property(e => e.CourseId).HasColumnName("course_id");
+            entity.Property(e => e.ClassDate).HasColumnName("class_date");
+            entity.Property(e => e.StartTime).HasColumnName("start_time");
+            entity.Property(e => e.EndTime).HasColumnName("end_time");
+            entity.Property(e => e.Status).HasMaxLength(20).IsUnicode(false).HasColumnName("status");
+            entity.Property(e => e.Remarks).HasMaxLength(500).IsUnicode(false).HasColumnName("remarks");
+            entity.Property(e => e.CreatedDate).HasDefaultValueSql("(getdate())").HasColumnType("datetime").HasColumnName("created_date");
+
+            entity.HasOne(e => e.StudyGroup)
+                .WithMany()
+                .HasForeignKey(e => e.StudyGroupId)
+                .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        modelBuilder.Entity<GroupClassTopic>(entity =>
+        {
+            entity.HasKey(e => e.GroupClassTopicId);
+            entity.ToTable("Group_Class_Topic");
+
+            entity.Property(e => e.GroupClassTopicId).HasColumnName("group_class_topic_id");
+            entity.Property(e => e.GroupClassId).HasColumnName("group_class_id");
+            entity.Property(e => e.TopicId).HasColumnName("topic_id");
+            entity.Property(e => e.CreatedDate).HasDefaultValueSql("(getdate())").HasColumnType("datetime").HasColumnName("created_date");
+
+            entity.HasIndex(e => new { e.GroupClassId, e.TopicId }).IsUnique();
+
+            entity.HasOne(e => e.GroupClass)
+                .WithMany(e => e.Topics)
+                .HasForeignKey(e => e.GroupClassId);
+
+            entity.HasOne(e => e.Topic)
+                .WithMany()
+                .HasForeignKey(e => e.TopicId)
+                .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        modelBuilder.Entity<GroupClassAttendance>(entity =>
+        {
+            entity.HasKey(e => e.AttendanceId);
+            entity.ToTable("Group_Class_Attendance");
+
+            entity.Property(e => e.AttendanceId).HasColumnName("attendance_id");
+            entity.Property(e => e.GroupClassId).HasColumnName("group_class_id");
+            entity.Property(e => e.StudentId).HasColumnName("student_id");
+            entity.Property(e => e.AttendanceStatus).HasMaxLength(20).IsUnicode(false).HasColumnName("attendance_status");
+            entity.Property(e => e.MarkedByTutorId).HasColumnName("marked_by_tutor_id");
+            entity.Property(e => e.MarkedDate).HasDefaultValueSql("(getdate())").HasColumnType("datetime").HasColumnName("marked_date");
+            entity.Property(e => e.Remarks).HasMaxLength(300).IsUnicode(false).HasColumnName("remarks");
+
+            entity.HasIndex(e => new { e.GroupClassId, e.StudentId }).IsUnique();
+
+            entity.HasOne(e => e.GroupClass)
+                .WithMany(e => e.Attendance)
+                .HasForeignKey(e => e.GroupClassId);
+        });
+
+        // ==========================================================
+        // Makeup_Class (+ Topic / Student children)
+        // A make-up class for topics a student missed.
+        // ==========================================================
+        modelBuilder.Entity<MakeupClass>(entity =>
+        {
+            entity.HasKey(e => e.MakeupClassId);
+            entity.ToTable("Makeup_Class");
+
+            entity.Property(e => e.MakeupClassId).HasColumnName("makeup_class_id");
+            entity.Property(e => e.TutorId).HasColumnName("tutor_id");
+            entity.Property(e => e.CourseId).HasColumnName("course_id");
+            entity.Property(e => e.StudyGroupId).HasColumnName("study_group_id");
+            entity.Property(e => e.ClassDate).HasColumnName("class_date");
+            entity.Property(e => e.StartTime).HasColumnName("start_time");
+            entity.Property(e => e.EndTime).HasColumnName("end_time");
+            entity.Property(e => e.Status).HasMaxLength(20).IsUnicode(false).HasColumnName("status");
+            entity.Property(e => e.Remarks).HasMaxLength(500).IsUnicode(false).HasColumnName("remarks");
+            entity.Property(e => e.CreatedDate).HasDefaultValueSql("(getdate())").HasColumnType("datetime").HasColumnName("created_date");
+
+            entity.HasOne(e => e.StudyGroup)
+                .WithMany()
+                .HasForeignKey(e => e.StudyGroupId)
+                .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        modelBuilder.Entity<MakeupClassTopic>(entity =>
+        {
+            entity.HasKey(e => e.MakeupTopicId);
+            entity.ToTable("Makeup_Class_Topic");
+
+            entity.Property(e => e.MakeupTopicId).HasColumnName("makeup_topic_id");
+            entity.Property(e => e.MakeupClassId).HasColumnName("makeup_class_id");
+            entity.Property(e => e.TopicId).HasColumnName("topic_id");
+
+            entity.HasIndex(e => new { e.MakeupClassId, e.TopicId }).IsUnique();
+
+            entity.HasOne(e => e.MakeupClass)
+                .WithMany(e => e.Topics)
+                .HasForeignKey(e => e.MakeupClassId);
+
+            entity.HasOne(e => e.Topic)
+                .WithMany()
+                .HasForeignKey(e => e.TopicId)
+                .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        modelBuilder.Entity<MakeupClassStudent>(entity =>
+        {
+            entity.HasKey(e => e.MakeupStudentId);
+            entity.ToTable("Makeup_Class_Student");
+
+            entity.Property(e => e.MakeupStudentId).HasColumnName("makeup_student_id");
+            entity.Property(e => e.MakeupClassId).HasColumnName("makeup_class_id");
+            entity.Property(e => e.StudentId).HasColumnName("student_id");
+            entity.Property(e => e.InvitationStatus).HasMaxLength(20).IsUnicode(false).HasColumnName("invitation_status");
+            entity.Property(e => e.AttendanceStatus).HasMaxLength(20).IsUnicode(false).HasColumnName("attendance_status");
+            entity.Property(e => e.SelectedDate).HasColumnName("selected_date");
+            entity.Property(e => e.Remarks).HasMaxLength(300).IsUnicode(false).HasColumnName("remarks");
+
+            entity.HasIndex(e => new { e.MakeupClassId, e.StudentId }).IsUnique();
+
+            entity.HasOne(e => e.MakeupClass)
+                .WithMany(e => e.Students)
+                .HasForeignKey(e => e.MakeupClassId);
         });
 
         OnModelCreatingPartial(modelBuilder);

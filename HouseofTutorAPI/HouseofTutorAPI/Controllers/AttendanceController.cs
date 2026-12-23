@@ -117,7 +117,7 @@ namespace HouseofTutorAPI.Controllers
                 .ToListAsync();
 
             // Classes the tutor can pick from: scheduled up to today, with the ones already marked flagged.
-            var today = DateOnly.FromDateTime(DateTime.Now);
+            var today = PakistanTime.Today();
             var schedule = await db.ScheduledClasses(group);
             var taken = await db.GroupClasses
                 .Where(c => c.StudyGroupId == groupId && c.Status == "Completed")
@@ -188,7 +188,7 @@ namespace HouseofTutorAPI.Controllers
                 return BadRequest(new { message = $"This group is {group.Status.ToLower()}." });
 
             if (dto.ClassDate == default) return BadRequest(new { message = "Class date is required." });
-            if (dto.ClassDate > DateOnly.FromDateTime(DateTime.Now))
+            if (dto.ClassDate > PakistanTime.Today())
                 return BadRequest(new { message = "Attendance cannot be marked for a future date." });
             if (dto.StartTime >= dto.EndTime)
                 return BadRequest(new { message = "End time must be after start time." });

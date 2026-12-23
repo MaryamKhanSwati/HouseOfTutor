@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+//import 'package:house_of_tutor/AttendanceWidgets.dart' show openAttendancePage;
+//import 'package:house_of_tutor/GroupClassList.dart';
 import 'package:house_of_tutor/StudentDrawer.dart';
 import 'package:house_of_tutor/services/api_client.dart';
 
@@ -1029,6 +1031,31 @@ class _StudentGroupState extends State<StudentGroup> {
           ),
 
           const SizedBox(height: 18),
+
+          // // CLASSES, ATTENDANCE AND TOPICS OF THIS GROUP
+          // SizedBox(
+          //   width: double.infinity,
+          //   child: OutlinedButton.icon(
+          //     style: OutlinedButton.styleFrom(
+          //       foregroundColor: _primary,
+          //       side: const BorderSide(color: _primary),
+          //       padding: const EdgeInsets.symmetric(vertical: 14),
+          //       shape: RoundedRectangleBorder(
+          //         borderRadius: BorderRadius.circular(16),
+          //       ),
+          //     ),
+          //     // onPressed: () => openAttendancePage(
+          //     //   context,
+          //     //   GroupClassList(studyGroupId: g.id, groupName: g.name),
+          //     // ),
+          //     icon: const Icon(Icons.event_note_outlined),
+          //     label: const Text(
+          //       'View Classes',
+          //       style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          //     ),
+          //   ),
+          // ),
+          const SizedBox(height: 10),
 
           // MANAGE BUTTON (creator only) / MEMBER LABEL
           if (g.isCreator)
