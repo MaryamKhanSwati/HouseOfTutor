@@ -2969,6 +2969,16 @@
         "Name": "sortBy",
         "Type": "System.String",
         "IsRequired": false
+      },
+      {
+        "Name": "urgentSearch",
+        "Type": "System.Boolean",
+        "IsRequired": false
+      },
+      {
+        "Name": "urgent",
+        "Type": "System.Boolean",
+        "IsRequired": false
       }
     ],
     "ReturnTypes": []
@@ -3595,6 +3605,22 @@
   },
   {
     "ContainingType": "HouseofTutorAPI.Controllers.TutorController",
+    "Method": "UpdateOutsideRadiusSetting",
+    "RelativePath": "api/Tutor/outside-radius-setting",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.OutsideRadiusSettingDTO",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorController",
     "Method": "GetPaymentAccount",
     "RelativePath": "api/Tutor/payment-account",
     "HttpMethod": "GET",
@@ -3845,6 +3871,242 @@
       {
         "Name": "courseId",
         "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorReplacementController",
+    "Method": "AdminReviewFinancialAdjustment",
+    "RelativePath": "api/TutorReplacement/admin/financial/{id}",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.TutorReplacementController\u002BFinancialReviewDto",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorReplacementController",
+    "Method": "AdminGetStudentReplacementHistory",
+    "RelativePath": "api/TutorReplacement/admin/history/{studentId}",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "studentId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorReplacementController",
+    "Method": "AdminGetReplacementDetail",
+    "RelativePath": "api/TutorReplacement/admin/request/{id}",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorReplacementController",
+    "Method": "AdminGetReplacementRequests",
+    "RelativePath": "api/TutorReplacement/admin/requests",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "status",
+        "Type": "System.String",
+        "IsRequired": false
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorReplacementController",
+    "Method": "AdminReviewReplacement",
+    "RelativePath": "api/TutorReplacement/admin/review/{id}",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.TutorReplacementController\u002BAdminReviewReplacementDto",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorReplacementController",
+    "Method": "CancelReplacementRequest",
+    "RelativePath": "api/TutorReplacement/cancel/{id}",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorReplacementController",
+    "Method": "GetMyReplacementRequests",
+    "RelativePath": "api/TutorReplacement/my-requests",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorReplacementController",
+    "Method": "ParentGetChildReplacements",
+    "RelativePath": "api/TutorReplacement/parent/child/{studentId}",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "studentId",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorReplacementController",
+    "Method": "GetRecommendations",
+    "RelativePath": "api/TutorReplacement/recommendations",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "courseId",
+        "Type": "System.Int32",
+        "IsRequired": false
+      },
+      {
+        "Name": "currentTutorId",
+        "Type": "System.Int32",
+        "IsRequired": false
+      },
+      {
+        "Name": "studentId",
+        "Type": "System.Nullable\u00601[[System.Int32, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]",
+        "IsRequired": false
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorReplacementController",
+    "Method": "CreateReplacementRequest",
+    "RelativePath": "api/TutorReplacement/request",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.TutorReplacementController\u002BCreateReplacementRequestDto",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorReplacementController",
+    "Method": "SelectReplacementTutor",
+    "RelativePath": "api/TutorReplacement/select-tutor/{id}",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.TutorReplacementController\u002BSelectReplacementTutorDto",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorReplacementController",
+    "Method": "TutorGetAssignments",
+    "RelativePath": "api/TutorReplacement/tutor/assignments",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorReplacementController",
+    "Method": "TutorGetReplacementInfo",
+    "RelativePath": "api/TutorReplacement/tutor/replacement-info",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "HouseofTutorAPI.Controllers.TutorReplacementController",
+    "Method": "TutorRespondToAssignment",
+    "RelativePath": "api/TutorReplacement/tutor/respond/{id}",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "dto",
+        "Type": "HouseofTutorAPI.Controllers.TutorReplacementController\u002BTutorAssignmentResponseDto",
         "IsRequired": true
       }
     ],

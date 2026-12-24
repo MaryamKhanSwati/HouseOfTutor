@@ -861,7 +861,7 @@ namespace HouseofTutorAPI.Controllers
 
         [Authorize]
         [HttpGet("search-by-time-location-visiting-tutor")]
-        public async Task<IActionResult> SearchTutorByTimeAndLocation(double? userLat = null, double? userLng = null, int courseId = 0, string sortBy = "feedback")
+        public async Task<IActionResult> SearchTutorByTimeAndLocation(double? userLat = null, double? userLng = null, int courseId = 0, string sortBy = "feedback", bool urgentSearch = false, bool urgent = false)
         {
             try
             {
@@ -944,6 +944,25 @@ namespace HouseofTutorAPI.Controllers
                 {
                     sortBy = "feedback";
                 }
+
+                // =====================================================
+                // URGENT TUTOR SEARCH TOGGLE
+                //
+                // OFF (default): exactly the existing behaviour - only
+                // tutors whose NORMAL radius covers the student are
+                // shown, at their normal fee.
+                //
+                // ON ("Search Urgent Tutor"): additionally include
+                // Visiting tutors who enabled "I Also Teach Outside My
+                // Radius" when their EXTENDED radius covers the student.
+                //   - within normal radius                   -> normal fee
+                //   - beyond normal, within extended radius  -> double fee
+                //     (labelled "Urgent Tutor / Double Fee")
+                //   - beyond extended radius                -> never shown
+                // Both query names (urgentSearch / urgent) are accepted.
+                // =====================================================
+
+                bool includeExtendedRadius = urgentSearch || urgent;
 
                 // =====================================================
                 // STEP 3: VALIDATE LOCATION
@@ -1356,17 +1375,46 @@ namespace HouseofTutorAPI.Controllers
                                 x.Tutor.Longitude!.Value);
                         }
 
+                        // EXTENDED TEACHING RADIUS classification (Visiting
+                        // tutors only - the query above already filters
+                        // TeachingMode == "Visiting").
+                        bool extendedRadiusEnabled =
+                            ExtendedRadiusPolicy.IsExtendedRadiusEligible(x.Tutor);
+
+                        double? extendedRadiusKm = extendedRadiusEnabled
+                            ? x.Tutor.MaximumExtendedRadius
+                            : null;
+
+                        RadiusMatchType radiusMatch =
+                            ExtendedRadiusPolicy.EvaluateMatch(
+                                x.Tutor.TeachingMode,
+                                x.Tutor.TeachOutsideRadius,
+                                x.Tutor.Radius,
+                                x.Tutor.MaximumExtendedRadius,
+                                straightLineKm);
+
                         return new
                         {
                             Item = x,
                             HasValidLocation = hasValidLocation,
                             TutorRadius = tutorRadius,
-                            StraightLineKm = straightLineKm
+                            StraightLineKm = straightLineKm,
+                            ExtendedRadiusEnabled = extendedRadiusEnabled,
+                            ExtendedRadiusKm = extendedRadiusKm,
+                            RadiusMatch = radiusMatch
                         };
                     })
                     // Keep tutors with valid coordinates within the tutor's service radius,
                     // and retain tutors missing coordinates so the UI can show "location unavailable".
-                    .Where(e => !e.HasValidLocation || (e.StraightLineKm.HasValue && e.StraightLineKm.Value <= e.TutorRadius))
+                    // When URGENT SEARCH is ON, also keep tutors whose EXTENDED radius covers
+                    // the student (they are flagged and charged double fee below). When the
+                    // toggle is OFF this condition is identical to the previous behaviour.
+                    .Where(e => !e.HasValidLocation || (e.StraightLineKm.HasValue &&
+                        (e.StraightLineKm.Value <= e.TutorRadius
+                         || (includeExtendedRadius &&
+                             e.ExtendedRadiusEnabled &&
+                             e.ExtendedRadiusKm.HasValue &&
+                             e.StraightLineKm.Value <= e.ExtendedRadiusKm.Value))))
                     .ToList();
 
                 var travelDestinations = eligibleTutors
@@ -1447,6 +1495,39 @@ namespace HouseofTutorAPI.Controllers
                                 ? (object)languages
                                 : new List<object>();
 
+                        // ---------------------------------------------
+                        // EXTENDED TEACHING RADIUS - SERVER-SIDE FEE
+                        //
+                        // The distance from the stored tutor/student
+                        // coordinates decides the fee. The frontend
+                        // NEVER sends a fee:
+                        //   - within normal radius  -> normal fee (x1)
+                        //   - beyond normal radius but within extended
+                        //     radius (only possible when the urgent
+                        //     toggle is ON)         -> double fee (x2)
+                        // ---------------------------------------------
+
+                        bool isUrgentExtendedMatch =
+                            e.HasValidLocation &&
+                            e.RadiusMatch == RadiusMatchType.WithinExtendedRadius;
+
+                        decimal normalHourlyRate = x.HourlyRate;
+
+                        decimal feeMultiplier = isUrgentExtendedMatch
+                            ? ExtendedRadiusPolicy.ExtendedRadiusFeeMultiplier
+                            : 1m;
+
+                        decimal effectiveHourlyRate =
+                            normalHourlyRate * feeMultiplier;
+
+                        string radiusMatchText = e.RadiusMatch switch
+                        {
+                            RadiusMatchType.WithinNormalRadius => "normal",
+                            RadiusMatchType.WithinExtendedRadius => "extended",
+                            RadiusMatchType.UnknownLocation => "unknown_location",
+                            _ => "outside"
+                        };
+
                         return new
                         {
                             tutor_id = x.TutorId,
@@ -1469,6 +1550,18 @@ namespace HouseofTutorAPI.Controllers
                             travel_message = travelMessage,
                             tutor_radius = e.TutorRadius,
 
+                            // EXTENDED TEACHING RADIUS FIELDS
+                            teach_outside_radius = x.Tutor.TeachOutsideRadius,
+                            maximum_extended_radius = x.Tutor.MaximumExtendedRadius,
+                            extended_radius_enabled = e.ExtendedRadiusEnabled,
+                            is_urgent_tutor = isUrgentExtendedMatch,
+                            is_extended_radius_match = isUrgentExtendedMatch,
+                            radius_match = radiusMatchText,
+                            urgent_label = isUrgentExtendedMatch
+                                ? ExtendedRadiusPolicy.UrgentMatchLabel
+                                : null,
+                            fee_multiplier = feeMultiplier,
+
                             institute = x.Institute,
                             grade = x.Grade,
 
@@ -1477,7 +1570,12 @@ namespace HouseofTutorAPI.Controllers
                             previous_teachers = (object)tutorPreviousTeachers,
                             programming_languages = (object)tutorProgrammingLanguages,
 
-                            hourly_rate = x.HourlyRate,
+                            // EFFECTIVE fee for THIS student's location,
+                            // always calculated server-side. Equals the
+                            // normal rate unless this is an urgent
+                            // extended-radius match (then it is double).
+                            hourly_rate = effectiveHourlyRate,
+                            normal_hourly_rate = normalHourlyRate,
                             // Existing Tutor table columns; no schema change required.
                             qualification = x.Tutor.Qualification,
                             experience = x.Tutor.Experience,
@@ -1559,6 +1657,7 @@ namespace HouseofTutorAPI.Controllers
                     sort_by = sortBy,
                     course_id = courseId,
                     teaching_mode = "Visiting",
+                    urgent_search = includeExtendedRadius,
                     plan_type = enrolledPlanType,
                     required_slots_per_week = requiredSlotsPerWeek,
                     student_location = new
@@ -1730,6 +1829,8 @@ namespace HouseofTutorAPI.Controllers
                         Latitude = t.Latitude,
                         Longitude = t.Longitude,
                         Radius = t.Radius,
+                        TeachOutsideRadius = t.TeachOutsideRadius,
+                        MaximumExtendedRadius = t.MaximumExtendedRadius,
 
                         Institute = tc.Institute,
                         Grade = tc.Grade,
@@ -1893,6 +1994,35 @@ namespace HouseofTutorAPI.Controllers
 
                         int totalReviews = ratingInfo?.TotalReviews ?? 0;
 
+                        // EXTENDED TEACHING RADIUS: same server-side fee
+                        // rule as the visiting-tutor search. A student who
+                        // is outside the normal radius but within the
+                        // extended radius sees (and later pays) the double
+                        // fee. Inside the normal radius: normal fee.
+                        RadiusMatchType radiusMatch = RadiusMatchType.UnknownLocation;
+
+                        if (hasStudentLocation &&
+                            hasTutorLocation &&
+                            straightLineKm.HasValue)
+                        {
+                            radiusMatch = ExtendedRadiusPolicy.EvaluateMatch(
+                                t.TeachingMode,
+                                t.TeachOutsideRadius,
+                                t.Radius,
+                                t.MaximumExtendedRadius,
+                                straightLineKm);
+                        }
+
+                        bool isUrgentExtendedMatch =
+                            radiusMatch == RadiusMatchType.WithinExtendedRadius;
+
+                        decimal? normalHourlyRate = t.HourlyRate;
+
+                        decimal? effectiveHourlyRate = t.HourlyRate.HasValue
+                            ? t.HourlyRate.Value *
+                                ExtendedRadiusPolicy.GetFeeMultiplier(radiusMatch)
+                            : (decimal?)null;
+
                         return new
                         {
                             tutor_id = t.TutorId,
@@ -1904,7 +2034,17 @@ namespace HouseofTutorAPI.Controllers
 
                             qualification = t.Qualification,
                             experience = t.Experience,
-                            hourly_rate = t.HourlyRate,
+                            // Effective fee for this student's location,
+                            // calculated server-side (double fee only for
+                            // extended-radius matches).
+                            hourly_rate = effectiveHourlyRate,
+                            normal_hourly_rate = normalHourlyRate,
+                            fee_multiplier = ExtendedRadiusPolicy.GetFeeMultiplier(radiusMatch),
+                            is_urgent_tutor = isUrgentExtendedMatch,
+                            is_extended_radius_match = isUrgentExtendedMatch,
+                            urgent_label = isUrgentExtendedMatch
+                                ? ExtendedRadiusPolicy.UrgentMatchLabel
+                                : null,
                             teaching_mode = t.TeachingMode,
                             tutor_status = t.TutorStatus,
 
@@ -1921,6 +2061,9 @@ namespace HouseofTutorAPI.Controllers
                             longitude = hasTutorLocation ? t.Longitude : (double?)null,
                             is_location_available = hasTutorLocation,
                             tutor_radius = t.Radius,
+                            teach_outside_radius = t.TeachOutsideRadius,
+                            maximum_extended_radius = t.MaximumExtendedRadius,
+                            accepts_outside_radius = t.TeachOutsideRadius,
 
                             distance_km = distanceKm,
                             straight_line_distance_km = straightLineKm,
@@ -2036,7 +2179,9 @@ namespace HouseofTutorAPI.Controllers
                         t.Location,
                         t.Latitude,
                         t.Longitude,
-                        t.Radius
+                        t.Radius,
+                        t.TeachOutsideRadius,
+                        t.MaximumExtendedRadius
                     }
                 ).FirstOrDefaultAsync();
 
@@ -2183,6 +2328,59 @@ namespace HouseofTutorAPI.Controllers
                     })
                     .ToList();
 
+                // ---------- STEP 7.5: EXTENDED TEACHING RADIUS FEE ----------
+                // Same server-side rule as the visiting-tutor search: when
+                // THIS student's stored location is outside the tutor's
+                // normal radius but within the extended radius (Visiting
+                // tutors who opted in), the displayed hourly rates are the
+                // double fee that would actually be charged.
+
+                RadiusMatchType radiusMatch = RadiusMatchType.UnknownLocation;
+
+                if (TravelTimeService.IsValidCoordinate(student.Latitude, student.Longitude))
+                {
+                    double straightLineKm = ExtendedRadiusPolicy.CalculateDistanceKm(
+                        student.Latitude!.Value,
+                        student.Longitude!.Value,
+                        tutor.Latitude ?? 0,
+                        tutor.Longitude ?? 0);
+
+                    if (TravelTimeService.IsValidCoordinate(tutor.Latitude, tutor.Longitude))
+                    {
+                        radiusMatch = ExtendedRadiusPolicy.EvaluateMatch(
+                            tutor.TeachingMode,
+                            tutor.TeachOutsideRadius,
+                            tutor.Radius,
+                            tutor.MaximumExtendedRadius,
+                            straightLineKm);
+                    }
+                }
+
+                bool isUrgentExtendedMatch =
+                    radiusMatch == RadiusMatchType.WithinExtendedRadius;
+
+                decimal feeMultiplier =
+                    ExtendedRadiusPolicy.GetFeeMultiplier(radiusMatch);
+
+                var coursesWithEffectiveFee = courses.Select(c => new
+                {
+                    c.course_id,
+                    c.course_title,
+                    // Effective fee for this student (double only for
+                    // extended-radius matches), calculated server-side.
+                    hourly_rate = c.hourly_rate.HasValue
+                        ? c.hourly_rate.Value * feeMultiplier
+                        : (decimal?)null,
+                    normal_hourly_rate = c.hourly_rate,
+                    fee_multiplier = feeMultiplier,
+                    c.grade,
+                    c.institute,
+                    c.is_completed,
+                    c.completed_date,
+                    c.lab_completed,
+                    c.verification_status
+                }).ToList();
+
                 // ---------- STEP 8: RESPONSE ----------
 
                 return Ok(new
@@ -2204,6 +2402,16 @@ namespace HouseofTutorAPI.Controllers
                     longitude = tutor.Longitude,
                     tutor_radius = tutor.Radius,
 
+                    // Extended Teaching Radius (Visiting tutors only)
+                    teach_outside_radius = tutor.TeachOutsideRadius,
+                    maximum_extended_radius = tutor.MaximumExtendedRadius,
+                    accepts_outside_radius = tutor.TeachOutsideRadius,
+                    is_urgent_tutor = isUrgentExtendedMatch,
+                    is_extended_radius_match = isUrgentExtendedMatch,
+                    urgent_label = isUrgentExtendedMatch
+                        ? ExtendedRadiusPolicy.UrgentMatchLabel
+                        : null,
+
                     average_rating = averageRating,
                     total_reviews = totalReviews,
 
@@ -2211,7 +2419,7 @@ namespace HouseofTutorAPI.Controllers
                     selected_course_rating = courseAverageRating,
                     selected_course_total_reviews = courseTotalReviews,
 
-                    courses = courses,
+                    courses = coursesWithEffectiveFee,
                     previous_teachers = previousTeachers,
                     programming_languages = languages,
                     reviews = reviews
@@ -3859,6 +4067,84 @@ namespace HouseofTutorAPI.Controllers
                     await _notificationService.TryNotifyNewTutorRequestAsync(dispatched.RequestId);
 
                 // =========================================
+                // STEP 17.5: SERVER-SIDE FEE INFORMATION
+                //
+                // For every requested Visiting tutor the actual
+                // applicable hourly fee is recalculated here from the
+                // STORED tutor/student coordinates (the frontend never
+                // sends a fee):
+                //   - within the normal radius                   -> x1
+                //   - beyond normal, within the extended radius  -> x2
+                // The same rule is applied again when the course fee
+                // is finalized, so the displayed fee always matches
+                // the fee used in enrollment and payment.
+                // =========================================
+
+                var requestedTutorIds = requests
+                    .Where(r => r.TutorId.HasValue)
+                    .Select(r => r.TutorId!.Value)
+                    .Distinct()
+                    .ToList();
+
+                var requestedTutors = await db.Tutors
+                    .AsNoTracking()
+                    .Where(t => requestedTutorIds.Contains(t.TutorId))
+                    .ToListAsync();
+
+                var requestedRates = await db.TutorCourseRates
+                    .AsNoTracking()
+                    .Where(r =>
+                        r.CourseId == dto.course_id &&
+                        requestedTutorIds.Contains(r.TutorId))
+                    .ToListAsync();
+
+                var tutorFeeInfos = requestedTutorIds
+                    .Select(tid =>
+                    {
+                        var tutorEntity = requestedTutors
+                            .FirstOrDefault(t => t.TutorId == tid);
+
+                        var rateEntity = requestedRates
+                            .FirstOrDefault(r => r.TutorId == tid);
+
+                        RadiusMatchType radiusMatch =
+                            ExtendedRadiusPolicy.EvaluateMatch(
+                                tutorEntity,
+                                student.Latitude,
+                                student.Longitude);
+
+                        bool isUrgentExtendedMatch =
+                            radiusMatch == RadiusMatchType.WithinExtendedRadius;
+
+                        decimal multiplier =
+                            ExtendedRadiusPolicy.GetFeeMultiplier(radiusMatch);
+
+                        decimal? normalRate = rateEntity?.HourlyRate;
+
+                        return new
+                        {
+                            tutor_id = tid,
+                            radius_match = radiusMatch switch
+                            {
+                                RadiusMatchType.WithinNormalRadius => "normal",
+                                RadiusMatchType.WithinExtendedRadius => "extended",
+                                RadiusMatchType.UnknownLocation => "unknown_location",
+                                _ => "outside"
+                            },
+                            is_urgent_tutor = isUrgentExtendedMatch,
+                            fee_multiplier = multiplier,
+                            normal_hourly_rate = normalRate,
+                            effective_hourly_rate = normalRate.HasValue
+                                ? normalRate.Value * multiplier
+                                : (decimal?)null,
+                            urgent_label = isUrgentExtendedMatch
+                                ? ExtendedRadiusPolicy.UrgentMatchLabel
+                                : null
+                        };
+                    })
+                    .ToList();
+
+                // =========================================
                 // STEP 18: RESPONSE
                 // =========================================
 
@@ -3904,6 +4190,14 @@ namespace HouseofTutorAPI.Controllers
                     total_classes = originalTotalClasses,
 
                     start_date = startDate,
+
+                    // SERVER-SIDE FEE INFORMATION (extended teaching
+                    // radius): shows the real hourly fee each requested
+                    // tutor will charge this student. Extended-radius
+                    // matches carry the "Urgent Tutor / Double Fee"
+                    // label and fee_multiplier = 2.
+                    urgent_tutors_count = tutorFeeInfos.Count(f => f.is_urgent_tutor),
+                    tutor_fees = tutorFeeInfos,
 
                     // Return each tutor's individual selection
                     tutor_requests = requests.Select(r => new

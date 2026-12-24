@@ -10,6 +10,7 @@ import 'package:house_of_tutor/AdminRestoreRequestsScreen.dart';
 import 'package:house_of_tutor/AdminTutorCourseVerification.dart';
 import 'package:house_of_tutor/LoginScreen.dart';
 import 'package:house_of_tutor/AdminVenueManagement.dart';
+import 'package:house_of_tutor/AdminTutorReplacement.dart';
 //import 'package:house_of_tutor/StudentRequestAdmin.dart';
 //import 'package:house_of_tutor/TutorRequestAdmin.dart';
 
@@ -222,6 +223,18 @@ class AdminDrawer extends StatelessWidget {
             title: "Compalint System",
             page: const AdminComplaintManagement(),
             color: Colors.green,
+          ),
+
+          // ====================================================
+          // TUTOR REPLACEMENT MANAGEMENT
+          // ====================================================
+
+          _buildDrawerItem(
+            context,
+            icon: Icons.swap_horiz_rounded,
+            title: "Tutor Replacements",
+            page: const AdminTutorReplacementScreen(),
+            color: Colors.teal,
           ),
 
           // // ====================================================

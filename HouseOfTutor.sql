@@ -2731,3 +2731,309 @@ GO
 
 
 
+--new tables
+IF COL_LENGTH('dbo.Tutor', 'teach_outside_radius') IS NULL
+BEGIN
+    ALTER TABLE dbo.Tutor
+        ADD teach_outside_radius BIT NOT NULL
+            CONSTRAINT DF_Tutor_TeachOutsideRadius DEFAULT (0);
+END
+GO
+
+-- 2) maximum_extended_radius (nullable numeric, KM)
+IF COL_LENGTH('dbo.Tutor', 'maximum_extended_radius') IS NULL
+BEGIN
+    ALTER TABLE dbo.Tutor
+        ADD maximum_extended_radius FLOAT NULL;
+END
+GO
+
+-- 3) Consistency rule enforced by the database itself:
+--    - feature OFF  -> maximum_extended_radius must be NULL
+--    - feature ON   -> normal radius must exist (> 0) and
+--                      maximum_extended_radius must be > radius.
+--    Existing rows all have teach_outside_radius = 0 and
+--    maximum_extended_radius = NULL, so the constraint is
+--    validated against current data without failures.
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.check_constraints
+    WHERE name = 'CK_Tutor_ExtendedRadius'
+      AND parent_object_id = OBJECT_ID('dbo.Tutor'))
+BEGIN
+    ALTER TABLE dbo.Tutor WITH CHECK
+        ADD CONSTRAINT CK_Tutor_ExtendedRadius CHECK (
+            (teach_outside_radius = 0 AND maximum_extended_radius IS NULL)
+            OR
+            (teach_outside_radius = 1
+             AND radius IS NOT NULL AND radius > 0
+             AND maximum_extended_radius IS NOT NULL
+             AND maximum_extended_radius > radius)
+        );
+END
+GO
+
+-- 4) Verification
+SELECT
+    COL_NAME(OBJECT_ID('dbo.Tutor'), column_id) AS column_name,
+    TYPE_NAME(system_type_id)                    AS data_type,
+    is_nullable
+FROM sys.columns
+WHERE object_id = OBJECT_ID('dbo.Tutor')
+  AND COL_NAME(OBJECT_ID('dbo.Tutor'), column_id)
+      IN ('teach_outside_radius', 'maximum_extended_radius');
+GO
+
+
+/* ============================================================
+   SMART TUTOR REPLACEMENT & STUDENT TRANSFER MANAGEMENT SYSTEM
+   SQL Server migration for the EXISTING HouseOfTutor database.
+
+   REVIEW BEFORE RUNNING - this script only CREATES two new tables.
+   It never modifies, deletes or overwrites existing tables or data.
+
+   Why each table is needed
+   ------------------------
+   1. Tutor_Replacement_Request
+      Stores one row per replacement request and carries the whole
+      workflow: reason, admin decision, replacement-tutor response,
+      remaining-class snapshot, financial adjustment and the audit
+      dates required by "Replacement History & Audit Management".
+      (No existing table can hold this: Request/Request_Group model
+      individual classes and plans, not replacement workflows.)
+
+   2. Tutor_Replacement_Class_Transfer
+      One row per transferred future class (existing Request.request_id).
+      The UNIQUE constraint on class_request_id guarantees a class can
+      never be transferred twice (business rule 13) and gives Admin a
+      per-class transfer audit trail. Completed classes are NEVER
+      inserted here - they stay with the previous tutor (rule 10/11).
+
+   Existing tables REUSED (no changes): Student, Tutor, Users, Course,
+   Request (classes), Request_Group, Request_Course_Plan,
+   Tutor_Course, Tutor_Course_Rate, Student_Course_Fee, Payment,
+   Notification, Parent_Student, Schedule, Student_Schedule, Feedback.
+   ============================================================ */
+
+USE [HouseOfTutor];   -- change to your database name if different
+GO
+
+-- ============================================================
+-- 1. Tutor_Replacement_Request
+-- ============================================================
+IF OBJECT_ID('dbo.Tutor_Replacement_Request', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Tutor_Replacement_Request (
+        replacement_request_id   INT IDENTITY(1,1) NOT NULL
+            CONSTRAINT PK_TutorReplacementRequest PRIMARY KEY,
+
+        student_id               INT NOT NULL,
+        course_id                INT NOT NULL,
+        request_group_id         INT NULL,          -- active assignment's Request_Group (when known)
+
+        current_tutor_id         INT NOT NULL,      -- tutor being replaced
+        preferred_tutor_id       INT NULL,          -- student's preferred replacement (optional)
+        assigned_tutor_id        INT NULL,          -- tutor asked to take over
+
+        reason                   VARCHAR(60) NOT NULL,
+        description              NVARCHAR(1000) NULL,
+
+        -- Pending | Under Review | Approved | Rejected |
+        -- Tutor Assignment Pending | Completed | Cancelled
+        status                   VARCHAR(30) NOT NULL
+            CONSTRAINT DF_TutorReplacement_Status DEFAULT ('Pending'),
+
+        admin_remarks            NVARCHAR(1000) NULL,
+        reviewed_by_user_id      INT NULL,
+        reviewed_at              DATETIME2(0) NULL,
+
+        tutor_response           VARCHAR(20) NULL,  -- Accepted | Rejected
+        tutor_response_at        DATETIME2(0) NULL,
+        tutor_reject_reason      NVARCHAR(500) NULL,
+
+        -- remaining-classes snapshot (taken when Admin approves)
+        total_classes            INT NULL,
+        completed_classes        INT NULL,
+        remaining_classes        INT NULL,
+        transferred_classes      INT NULL
+            CONSTRAINT DF_TutorReplacement_Transferred DEFAULT (0),
+
+        -- financial adjustment (Admin-reviewed, never auto-charged)
+        previous_hourly_rate     DECIMAL(10,2) NULL,
+        new_hourly_rate          DECIMAL(10,2) NULL,
+        fee_difference           DECIMAL(12,2) NULL,   -- (new - previous) * remaining
+        financial_status         VARCHAR(30) NULL,     -- None | Pending Approval | Approved | Rejected
+        financial_reviewed_by    INT NULL,
+        financial_reviewed_at    DATETIME2(0) NULL,
+        financial_remarks        NVARCHAR(500) NULL,
+
+        request_date             DATETIME2(0) NOT NULL
+            CONSTRAINT DF_TutorReplacement_RequestDate DEFAULT (SYSUTCDATETIME()),
+        approval_date            DATETIME2(0) NULL,
+        transfer_date            DATETIME2(0) NULL,
+
+        CONSTRAINT FK_TutorReplacement_Student
+            FOREIGN KEY (student_id) REFERENCES dbo.Student(student_id),
+        CONSTRAINT FK_TutorReplacement_Course
+            FOREIGN KEY (course_id) REFERENCES dbo.Course(course_id),
+        CONSTRAINT FK_TutorReplacement_CurrentTutor
+            FOREIGN KEY (current_tutor_id) REFERENCES dbo.Tutor(tutor_id),
+        CONSTRAINT FK_TutorReplacement_PreferredTutor
+            FOREIGN KEY (preferred_tutor_id) REFERENCES dbo.Tutor(tutor_id),
+        CONSTRAINT FK_TutorReplacement_AssignedTutor
+            FOREIGN KEY (assigned_tutor_id) REFERENCES dbo.Tutor(tutor_id),
+
+        CONSTRAINT CK_TutorReplacement_Status CHECK (
+            status IN ('Pending','Under Review','Approved','Rejected',
+                       'Tutor Assignment Pending','Completed','Cancelled')),
+        CONSTRAINT CK_TutorReplacement_TutorResponse CHECK (
+            tutor_response IS NULL OR tutor_response IN ('Accepted','Rejected')),
+        CONSTRAINT CK_TutorReplacement_FinancialStatus CHECK (
+            financial_status IS NULL OR
+            financial_status IN ('None','Pending Approval','Approved','Rejected')),
+        CONSTRAINT CK_TutorReplacement_DifferentTutors CHECK (
+            (preferred_tutor_id IS NULL OR preferred_tutor_id <> current_tutor_id) AND
+            (assigned_tutor_id  IS NULL OR assigned_tutor_id  <> current_tutor_id))
+    );
+
+    -- Business rule 2 (DB-enforced): a student can never have two active
+    -- replacement requests for the same assignment.
+    CREATE UNIQUE INDEX UX_TutorReplacement_OneActivePerAssignment
+        ON dbo.Tutor_Replacement_Request (student_id, course_id, current_tutor_id)
+        WHERE status IN ('Pending','Under Review','Approved','Tutor Assignment Pending');
+
+    CREATE INDEX IX_TutorReplacement_Status
+        ON dbo.Tutor_Replacement_Request (status);
+    CREATE INDEX IX_TutorReplacement_AssignedTutor
+        ON dbo.Tutor_Replacement_Request (assigned_tutor_id);
+END
+GO
+
+-- ============================================================
+-- 2. Tutor_Replacement_Class_Transfer
+-- ============================================================
+IF OBJECT_ID('dbo.Tutor_Replacement_Class_Transfer', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Tutor_Replacement_Class_Transfer (
+        class_transfer_id       INT IDENTITY(1,1) NOT NULL
+            CONSTRAINT PK_TutorReplacementClassTransfer PRIMARY KEY,
+
+        replacement_request_id  INT NOT NULL,
+        class_request_id        INT NOT NULL,      -- existing Request.request_id (a future class)
+        from_tutor_id           INT NOT NULL,
+        to_tutor_id             INT NOT NULL,
+        transferred_at          DATETIME2(0) NOT NULL
+            CONSTRAINT DF_ClassTransfer_TransferredAt DEFAULT (SYSUTCDATETIME()),
+
+        CONSTRAINT FK_ClassTransfer_Replacement
+            FOREIGN KEY (replacement_request_id)
+            REFERENCES dbo.Tutor_Replacement_Request(replacement_request_id),
+        CONSTRAINT FK_ClassTransfer_Class
+            FOREIGN KEY (class_request_id) REFERENCES dbo.Request(request_id),
+        CONSTRAINT FK_ClassTransfer_FromTutor
+            FOREIGN KEY (from_tutor_id) REFERENCES dbo.Tutor(tutor_id),
+        CONSTRAINT FK_ClassTransfer_ToTutor
+            FOREIGN KEY (to_tutor_id) REFERENCES dbo.Tutor(tutor_id),
+
+        -- Business rule 13 (DB-enforced): the same class can never
+        -- be transferred more than once.
+        CONSTRAINT UQ_ClassTransfer_OncePerClass UNIQUE (class_request_id)
+    );
+END
+GO
+/* ============================================================
+   TUTOR REPLACEMENT - TRANSFER DIAGNOSTIC
+   Run this against your live HouseOfTutor database (read-only,
+   changes NOTHING). Every section prints OK or PROBLEM.
+   If any line says PROBLEM, run TutorReplacement_Migration.sql
+   (or the printed fix) and try the tutor accept again.
+   ============================================================ */
+USE [HouseOfTutor];
+GO
+
+PRINT '--- 1. Tables exist -----------------------------------';
+SELECT
+    CASE WHEN OBJECT_ID('dbo.Tutor_Replacement_Request','U') IS NULL
+         THEN 'PROBLEM: Tutor_Replacement_Request is MISSING - run TutorReplacement_Migration.sql'
+         ELSE 'OK: Tutor_Replacement_Request exists' END AS request_table,
+    CASE WHEN OBJECT_ID('dbo.Tutor_Replacement_Class_Transfer','U') IS NULL
+         THEN 'PROBLEM: Tutor_Replacement_Class_Transfer is MISSING - run TutorReplacement_Migration.sql'
+         ELSE 'OK: Tutor_Replacement_Class_Transfer exists' END AS transfer_table;
+GO
+
+PRINT '--- 2. Transfer table columns -------------------------';
+SELECT c.name AS column_name, t.name AS data_type, c.max_length, c.is_nullable
+FROM sys.columns c
+JOIN sys.types t ON t.user_type_id = c.user_type_id
+WHERE c.object_id = OBJECT_ID('dbo.Tutor_Replacement_Class_Transfer')
+ORDER BY c.column_id;
+-- Expected: class_transfer_id (int), replacement_request_id (int),
+--           class_request_id (int), from_tutor_id (int), to_tutor_id (int),
+--           transferred_at (datetime2)
+GO
+
+PRINT '--- 3. Unique index preventing double transfer ---------';
+SELECT
+    CASE WHEN EXISTS (SELECT 1 FROM sys.indexes
+                       WHERE object_id = OBJECT_ID('dbo.Tutor_Replacement_Class_Transfer')
+                         AND is_unique = 1
+                         AND name = 'UQ_ClassTransfer_OncePerClass')
+         THEN 'OK: UQ_ClassTransfer_OncePerClass exists'
+         ELSE 'PROBLEM: UQ_ClassTransfer_OncePerClass is MISSING' END AS transfer_unique_index;
+GO
+
+PRINT '--- 4. Request table columns used by the transfer ------';
+SELECT
+    CASE WHEN EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.Request') AND name = 'tutor_id')
+         THEN 'OK: Request.tutor_id exists' ELSE 'PROBLEM: Request.tutor_id MISSING' END AS request_tutor_column,
+    CASE WHEN EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.Request_Course_Plan') AND name = 'approved_by_tutor_id')
+         THEN 'OK: Request_Course_Plan.approved_by_tutor_id exists' ELSE 'PROBLEM: approved_by_tutor_id MISSING' END AS plan_column;
+GO
+
+PRINT '--- 5. CHECK constraints allow Completed/Accepted ------';
+SELECT name, definition
+FROM sys.check_constraints
+WHERE parent_object_id = OBJECT_ID('dbo.Tutor_Replacement_Request');
+-- The status check MUST include ''Completed''; tutor_response MUST allow ''Accepted''.
+GO
+
+PRINT '--- 6. Triggers on Request (could block the transfer) --';
+SELECT
+    CASE WHEN EXISTS (SELECT 1 FROM sys.triggers WHERE parent_id = OBJECT_ID('dbo.Request'))
+         THEN 'PROBLEM: Request has trigger(s) - list below, they may block the transfer'
+         ELSE 'OK: no triggers on Request' END AS request_triggers;
+SELECT name AS trigger_name FROM sys.triggers WHERE parent_id = OBJECT_ID('dbo.Request');
+GO
+
+PRINT '--- 7. Current replacement requests --------------------';
+SELECT replacement_request_id, student_id, course_id, current_tutor_id,
+       assigned_tutor_id, status, tutor_response, transferred_classes,
+       financial_status, request_date, transfer_date
+FROM dbo.Tutor_Replacement_Request
+ORDER BY replacement_request_id DESC;
+GO
+
+PRINT '--- 8. Existing class transfers -------------------------';
+SELECT class_transfer_id, replacement_request_id, class_request_id,
+       from_tutor_id, to_tutor_id, transferred_at
+FROM dbo.Tutor_Replacement_Class_Transfer
+ORDER BY class_transfer_id DESC;
+GO
+
+
+-- ============================================================
+-- Verification
+-- ============================================================
+SELECT name FROM sys.tables
+WHERE name IN ('Tutor_Replacement_Request', 'Tutor_Replacement_Class_Transfer');
+GO
+
+
+
+Select * from Users
+select * from Tutor
+
+
+
+
+

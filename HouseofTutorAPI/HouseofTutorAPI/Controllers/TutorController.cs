@@ -2524,7 +2524,16 @@ namespace HouseofTutorAPI.Controllers
                         teaching_mode = t.TeachingMode,
                         location = t.Location,
                         latitude = t.Latitude,
-                        longitude = t.Longitude
+                        longitude = t.Longitude,
+
+                        // Extended Teaching Radius (Visiting tutors only)
+                        teach_outside_radius = t.TeachOutsideRadius,
+                        maximum_extended_radius = t.MaximumExtendedRadius,
+
+                        // Legacy aliases already read by existing Flutter
+                        // screens (TutorMyProfile / TutorProfile / Find Tutor).
+                        accept_outside_radius = t.TeachOutsideRadius,
+                        accepts_outside_radius = t.TeachOutsideRadius
                     })
                     .FirstOrDefaultAsync();
 
@@ -2707,7 +2716,105 @@ namespace HouseofTutorAPI.Controllers
                 tutor.Experience = dto.Experience;
                 tutor.Qualification = dto.Qualification;
 
+                // =========================================
+                // 6.1 VALIDATE NORMAL RADIUS
+                // =========================================
+
+                if (dto.Radius.HasValue &&
+                    (dto.Radius.Value <= 0 ||
+                     dto.Radius.Value > ExtendedRadiusPolicy.MaxAllowedRadiusKm))
+                {
+                    return BadRequest(new
+                    {
+                        message = "Radius must be a whole number between 1 and " +
+                            $"{(int)ExtendedRadiusPolicy.MaxAllowedRadiusKm} KM."
+                    });
+                }
+
                 tutor.Radius = dto.Radius;
+
+                // =========================================
+                // 6.2 EXTENDED TEACHING RADIUS
+                //
+                // Visiting tutors only:
+                //  - checkbox OFF -> normal radius / normal fee only,
+                //                    extended radius value cleared.
+                //  - checkbox ON  -> "Maximum Extended Radius (KM)" is
+                //                    required and must be GREATER than
+                //                    the normal radius. Students outside
+                //                    the normal radius but within the
+                //                    extended radius pay DOUBLE fee.
+                // Legacy clients that do not send the new fields keep
+                // their currently stored values (nothing breaks).
+                // =========================================
+
+                bool isVisitingTutor = string.Equals(
+                    tutor.TeachingMode,
+                    "Visiting",
+                    StringComparison.OrdinalIgnoreCase);
+
+                bool wantsOutsideRadius =
+                    dto.TeachOutsideRadius ?? tutor.TeachOutsideRadius;
+
+                double? requestedExtendedRadius =
+                    dto.MaximumExtendedRadius ?? tutor.MaximumExtendedRadius;
+
+                if (!isVisitingTutor || !wantsOutsideRadius)
+                {
+                    // Extended radius applies only to Visiting tutors,
+                    // and is cleared whenever the option is off.
+                    tutor.TeachOutsideRadius = false;
+                    tutor.MaximumExtendedRadius = null;
+                }
+                else
+                {
+                    if (!tutor.Radius.HasValue || tutor.Radius.Value <= 0)
+                    {
+                        return BadRequest(new
+                        {
+                            message = "Enter your normal teaching radius before enabling extended-radius teaching."
+                        });
+                    }
+
+                    if (!requestedExtendedRadius.HasValue)
+                    {
+                        return BadRequest(new
+                        {
+                            message = "Maximum Extended Radius (KM) is required when I Also Teach Outside My Radius is enabled."
+                        });
+                    }
+
+                    if (double.IsNaN(requestedExtendedRadius.Value) ||
+                        double.IsInfinity(requestedExtendedRadius.Value))
+                    {
+                        return BadRequest(new
+                        {
+                            message = "Maximum Extended Radius must be a valid number."
+                        });
+                    }
+
+                    if (requestedExtendedRadius.Value <= (double)tutor.Radius.Value)
+                    {
+                        return BadRequest(new
+                        {
+                            message = "Maximum Extended Radius must be greater than your normal radius."
+                        });
+                    }
+
+                    if (requestedExtendedRadius.Value >
+                        ExtendedRadiusPolicy.MaxAllowedRadiusKm)
+                    {
+                        return BadRequest(new
+                        {
+                            message = "Maximum Extended Radius cannot exceed " +
+                                $"{(int)ExtendedRadiusPolicy.MaxAllowedRadiusKm} KM."
+                        });
+                    }
+
+                    tutor.TeachOutsideRadius = true;
+                    tutor.MaximumExtendedRadius =
+                        Math.Round(requestedExtendedRadius.Value, 2);
+                }
 
                 if (dto.Latitude.HasValue || dto.Longitude.HasValue)
                 {
@@ -2778,12 +2885,168 @@ namespace HouseofTutorAPI.Controllers
                     teaching_mode = tutor.TeachingMode,
                     location = tutor.Location,
                     latitude = tutor.Latitude,
-                    longitude = tutor.Longitude
+                    longitude = tutor.Longitude,
+
+                    // Extended Teaching Radius (Visiting tutors only)
+                    teach_outside_radius = tutor.TeachOutsideRadius,
+                    maximum_extended_radius = tutor.MaximumExtendedRadius,
+                    accept_outside_radius = tutor.TeachOutsideRadius,
+                    accepts_outside_radius = tutor.TeachOutsideRadius
                 });
             }
             catch (Exception ex)
             {
                 Console.WriteLine("EDIT TUTOR PROFILE ERROR: " + ex.Message);
+
+                return StatusCode(500, new
+                {
+                    message = "Internal server error",
+                    error = ex.Message
+                });
+            }
+        }
+
+
+        // ============================================================
+        // EXTENDED TEACHING RADIUS QUICK SETTING
+        // PUT /api/Tutor/outside-radius-setting
+        //
+        // Already called by the existing Flutter "Tutor My Profile"
+        // screen switch. Now backed by the real Tutor columns:
+        //   acceptOutsideRadius = true  -> teach_outside_radius = 1
+        //                                   (+ maximum extended radius)
+        //   acceptOutsideRadius = false -> teach_outside_radius = 0,
+        //                                   maximum_extended_radius = NULL
+        // Visiting tutors only. All radius rules are validated here,
+        // server-side.
+        // ============================================================
+
+        [Authorize]
+        [HttpPut("outside-radius-setting")]
+        public async Task<IActionResult> UpdateOutsideRadiusSetting(
+            [FromBody] OutsideRadiusSettingDTO dto)
+        {
+            try
+            {
+                var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
+
+                if (userIdClaim == null)
+                {
+                    return Unauthorized(new { message = "Invalid token" });
+                }
+
+                if (dto == null)
+                {
+                    return BadRequest(new { message = "Invalid request data" });
+                }
+
+                int userId = int.Parse(userIdClaim.Value);
+
+                var tutor = await db.Tutors
+                    .FirstOrDefaultAsync(t => t.UserId == userId);
+
+                if (tutor == null)
+                {
+                    return NotFound(new { message = "Tutor not found" });
+                }
+
+                bool isVisitingTutor = string.Equals(
+                    tutor.TeachingMode,
+                    "Visiting",
+                    StringComparison.OrdinalIgnoreCase);
+
+                if (!isVisitingTutor)
+                {
+                    return BadRequest(new
+                    {
+                        message = "Extended-radius teaching is available for Visiting tutors only."
+                    });
+                }
+
+                if (!dto.AcceptOutsideRadius)
+                {
+                    // Turning the option OFF clears the extended radius.
+                    tutor.TeachOutsideRadius = false;
+                    tutor.MaximumExtendedRadius = null;
+
+                    await db.SaveChangesAsync();
+
+                    return Ok(new
+                    {
+                        message = "Extended-radius teaching disabled. Normal fee applies within your normal radius.",
+                        teach_outside_radius = tutor.TeachOutsideRadius,
+                        maximum_extended_radius = tutor.MaximumExtendedRadius,
+                        accept_outside_radius = tutor.TeachOutsideRadius,
+                        accepts_outside_radius = tutor.TeachOutsideRadius,
+                        radius = tutor.Radius
+                    });
+                }
+
+                // Turning the option ON -> validate both radii.
+
+                if (!tutor.Radius.HasValue || tutor.Radius.Value <= 0)
+                {
+                    return BadRequest(new
+                    {
+                        message = "Set your normal teaching radius first, then enable extended-radius teaching."
+                    });
+                }
+
+                double? extendedRadius =
+                    dto.MaximumExtendedRadius ?? tutor.MaximumExtendedRadius;
+
+                if (!extendedRadius.HasValue)
+                {
+                    return BadRequest(new
+                    {
+                        message = "Maximum Extended Radius (KM) is required when I Also Teach Outside My Radius is enabled."
+                    });
+                }
+
+                if (double.IsNaN(extendedRadius.Value) ||
+                    double.IsInfinity(extendedRadius.Value))
+                {
+                    return BadRequest(new
+                    {
+                        message = "Maximum Extended Radius must be a valid number."
+                    });
+                }
+
+                if (extendedRadius.Value <= (double)tutor.Radius.Value)
+                {
+                    return BadRequest(new
+                    {
+                        message = "Maximum Extended Radius must be greater than your normal radius."
+                    });
+                }
+
+                if (extendedRadius.Value > ExtendedRadiusPolicy.MaxAllowedRadiusKm)
+                {
+                    return BadRequest(new
+                    {
+                        message = "Maximum Extended Radius cannot exceed " +
+                            $"{(int)ExtendedRadiusPolicy.MaxAllowedRadiusKm} KM."
+                    });
+                }
+
+                tutor.TeachOutsideRadius = true;
+                tutor.MaximumExtendedRadius = Math.Round(extendedRadius.Value, 2);
+
+                await db.SaveChangesAsync();
+
+                return Ok(new
+                {
+                    message = "Extended-radius teaching enabled. Students outside your normal radius but within the extended radius are charged double fee.",
+                    teach_outside_radius = tutor.TeachOutsideRadius,
+                    maximum_extended_radius = tutor.MaximumExtendedRadius,
+                    accept_outside_radius = tutor.TeachOutsideRadius,
+                    accepts_outside_radius = tutor.TeachOutsideRadius,
+                    radius = tutor.Radius
+                });
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("OUTSIDE RADIUS SETTING ERROR: " + ex.Message);
 
                 return StatusCode(500, new
                 {
@@ -4855,7 +5118,44 @@ namespace HouseofTutorAPI.Controllers
                     }
                 }
 
-                decimal totalFee = totalHours * rate.HourlyRate;
+                // =====================================================
+                // EXTENDED TEACHING RADIUS - ACTUAL CHARGED FEE
+                //
+                // The fee is ALWAYS recalculated here, server-side,
+                // from the STORED tutor/student coordinates. The
+                // frontend never sends a fee. Visiting tutors who
+                // enabled "I Also Teach Outside My Radius" charge
+                // DOUBLE their normal hourly rate for a student whose
+                // location is outside the normal radius but within
+                // the agreed extended radius. Inside the normal
+                // radius the normal rate is charged - never double.
+                // =====================================================
+
+                decimal normalHourlyRate = rate.HourlyRate;
+                decimal effectiveHourlyRate = normalHourlyRate;
+                decimal feeMultiplier = 1m;
+                bool extendedRadiusApplied = false;
+
+                if (tutor.TeachOutsideRadius)
+                {
+                    // 'student' was already loaded in STEP 2 above
+                    // (full entity, including stored coordinates).
+                    var radiusMatch = ExtendedRadiusPolicy.EvaluateMatch(
+                        tutor,
+                        student.Latitude,
+                        student.Longitude);
+
+                    feeMultiplier =
+                        ExtendedRadiusPolicy.GetFeeMultiplier(radiusMatch);
+
+                    effectiveHourlyRate =
+                        normalHourlyRate * feeMultiplier;
+
+                    extendedRadiusApplied =
+                        radiusMatch == RadiusMatchType.WithinExtendedRadius;
+                }
+
+                decimal totalFee = totalHours * effectiveHourlyRate;
 
                 // STEP 8: Save tutor course completion
                 tutorCourse.IsCompleted = true;
@@ -4924,7 +5224,15 @@ namespace HouseofTutorAPI.Controllers
 
                     totalHours = totalHours,
 
-                    hourlyRate = rate.HourlyRate,
+                    // Effective rate actually charged (equals the normal
+                    // rate unless the extended-radius double fee applies).
+                    hourlyRate = effectiveHourlyRate,
+
+                    normal_hourly_rate = normalHourlyRate,
+
+                    fee_multiplier = feeMultiplier,
+
+                    extended_radius_applied = extendedRadiusApplied,
 
                     totalFee = totalFee,
 
@@ -6799,6 +7107,13 @@ namespace HouseofTutorAPI.Controllers
 
         public int? Radius { get; set; }
 
+        // Extended Teaching Radius (Visiting tutors only).
+        // Optional: when a (legacy) client omits them the stored values are
+        // kept exactly as they are, so existing apps keep working.
+        public bool? TeachOutsideRadius { get; set; }
+
+        public double? MaximumExtendedRadius { get; set; }
+
         public string? Location { get; set; }
 
         public double? Latitude { get; set; }
@@ -6809,6 +7124,15 @@ namespace HouseofTutorAPI.Controllers
     public class UploadTranscriptRequest
     {
         public IFormFile File { get; set; }
+    }
+
+    // Extended Teaching Radius quick setting (already called by the
+    // existing Flutter TutorMyProfile screen).
+    public class OutsideRadiusSettingDTO
+    {
+        public bool AcceptOutsideRadius { get; set; }
+
+        public double? MaximumExtendedRadius { get; set; }
     }
 
 }

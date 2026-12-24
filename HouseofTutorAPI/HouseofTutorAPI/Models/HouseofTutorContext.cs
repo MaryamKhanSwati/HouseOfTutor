@@ -90,6 +90,12 @@ public partial class HouseofTutorContext : DbContext
 
     public virtual DbSet<Notification> Notifications { get; set; }
 
+    // Smart Tutor Replacement & Student Transfer Management System
+    // (created by TutorReplacement_Migration.sql - no other tables changed)
+    public virtual DbSet<TutorReplacementRequest> TutorReplacementRequests { get; set; }
+
+    public virtual DbSet<TutorReplacementClassTransfer> TutorReplacementClassTransfers { get; set; }
+
     public virtual DbSet<ChatMessage> ChatMessages { get; set; }
 
     public virtual DbSet<ParentStudent> ParentStudents { get; set; }
@@ -1127,6 +1133,12 @@ public partial class HouseofTutorContext : DbContext
                 .HasColumnName("teaching_mode");
             entity.Property(e => e.UserId).HasColumnName("user_id");
 
+            // Extended Teaching Radius (existing Tutor table, two new columns)
+            entity.Property(e => e.TeachOutsideRadius)
+                .HasColumnName("teach_outside_radius");
+            entity.Property(e => e.MaximumExtendedRadius)
+                .HasColumnName("maximum_extended_radius");
+
             entity.HasOne(d => d.User).WithMany(p => p.Tutors)
                 .HasForeignKey(d => d.UserId)
                 .HasConstraintName("FK__Tutor__user_id__4E88ABD4");
@@ -1591,6 +1603,7 @@ public partial class HouseofTutorContext : DbContext
                 table.HasCheckConstraint("CK_ComplaintHistory_PreviousStatus", "[previous_status] IS NULL OR [previous_status] IN ('Pending','UnderReview','Resolved','Rejected')");
                 table.HasCheckConstraint("CK_ComplaintHistory_ActorRole", "[changed_by_role] IN ('Student','Tutor','Admin')");
             });
+
             entity.HasKey(e => e.ComplaintStatusHistoryId).HasName("PK_Complaint_Status_History");
             entity.HasIndex(e => new { e.ComplaintId, e.CreatedAt }, "IX_Complaint_Status_History_Complaint_CreatedAt");
             entity.Property(e => e.ComplaintStatusHistoryId).ValueGeneratedOnAdd().HasColumnName("complaint_status_history_id");
@@ -1603,6 +1616,45 @@ public partial class HouseofTutorContext : DbContext
             entity.Property(e => e.CreatedAt).HasColumnType("datetime2(0)").HasDefaultValueSql("(sysutcdatetime())").HasColumnName("created_at");
             entity.HasOne<Complaint>().WithMany().HasForeignKey(e => e.ComplaintId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_ComplaintHistory_Complaint");
             entity.HasOne<User>().WithMany().HasForeignKey(e => e.ChangedByUserId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_ComplaintHistory_User");
+        });
+
+        // Smart Tutor Replacement & Student Transfer Management System
+        // Tables created by TutorReplacement_Migration.sql. Column mapping is
+        // declared with [Table]/[Column] attributes on the two model classes;
+        // only keys and the safety indexes are configured here.
+        modelBuilder.Entity<TutorReplacementRequest>(e =>
+        {
+            e.HasKey(e => e.ReplacementRequestId);
+            e.ToTable("Tutor_Replacement_Request");
+
+            // Business rule 2 (also DB-enforced by the migration script):
+            // one ACTIVE replacement request per student+course+tutor.
+            e.HasIndex(
+                    e => new { e.StudentId, e.CourseId, e.CurrentTutorId },
+                    "UX_TutorReplacement_OneActivePerAssignment")
+                .IsUnique()
+                .HasFilter("[status] IN ('Pending','Under Review','Approved','Tutor Assignment Pending')");
+
+            e.Property(e => e.Status)
+                .HasDefaultValue("Pending");
+            e.Property(e => e.TransferredClasses)
+                .HasDefaultValue(0);
+            e.Property(e => e.RequestDate)
+                .HasDefaultValueSql("SYSUTCDATETIME()");
+        });
+
+        modelBuilder.Entity<TutorReplacementClassTransfer>(e =>
+        {
+            e.HasKey(e => e.ClassTransferId);
+            e.ToTable("Tutor_Replacement_Class_Transfer");
+
+            // Business rule 13 (also DB-enforced): a class is
+            // transferred at most once.
+            e.HasIndex(e => e.ClassRequestId, "UQ_ClassTransfer_OncePerClass")
+                .IsUnique();
+
+            e.Property(e => e.TransferredAt)
+                .HasDefaultValueSql("SYSUTCDATETIME()");
         });
 
         modelBuilder.Entity<AccountRestoreRequest>(entity =>

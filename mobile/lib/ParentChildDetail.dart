@@ -7,6 +7,7 @@ import 'package:house_of_tutor/MakeupClassList.dart';
 import 'package:house_of_tutor/ParentChildCourses.dart';
 import 'package:house_of_tutor/ParentChildFee.dart';
 import 'package:house_of_tutor/ParentChildProfile.dart';
+import 'package:house_of_tutor/ParentChildReplacement.dart';
 import 'package:house_of_tutor/ParentChildTutor.dart';
 import 'package:house_of_tutor/StudentAttendance.dart';
 import 'package:house_of_tutor/services/api_client.dart';
@@ -1232,6 +1233,24 @@ class _ParentChildDetailState extends State<ParentChildDetail> {
                     (id) => AcademicDashboard(
                       path: '/api/academics/parent/children/$id',
                       title: 'Child Progress',
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 8),
+
+              // ==================================================
+              // TUTOR REPLACEMENT (linked child)
+              // ==================================================
+
+              Row(
+                children: [
+                  _attendanceButton(
+                    Icons.swap_horiz_rounded,
+                    'Tutor Replacement',
+                    (id) => ParentChildReplacementScreen(
+                      child: widget.child,
                     ),
                   ),
                 ],

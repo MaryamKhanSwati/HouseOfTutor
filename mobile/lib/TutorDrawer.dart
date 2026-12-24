@@ -21,6 +21,7 @@ import 'package:house_of_tutor/TutorMyProfile.dart';
 import 'package:house_of_tutor/services/api_client.dart';
 import 'package:house_of_tutor/services/attendance_service.dart';
 import 'package:house_of_tutor/services/auth_store.dart';
+import 'package:house_of_tutor/TutorReplacementAssignments.dart';
 // import 'package:house_of_tutor/TutorUnblockRequest.dart'; // enable with the drawer item below
 
 class TutorDrawer extends StatelessWidget {
@@ -318,6 +319,18 @@ class TutorDrawer extends StatelessWidget {
                     pushPage(
                       context,
                       const ClassCancellationRequestsScreen(isTutor: true),
+                    );
+                  },
+                ),
+
+                // TUTOR REPLACEMENT ASSIGNMENTS
+                drawerItem(
+                  icon: Icons.swap_horiz_rounded,
+                  title: "Replacement Requests",
+                  onTap: () {
+                    pushPage(
+                      context,
+                      const TutorReplacementAssignmentsScreen(),
                     );
                   },
                 ),
