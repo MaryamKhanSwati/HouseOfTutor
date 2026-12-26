@@ -15,6 +15,12 @@ public partial class LtRoomBooking
 
     public int? StudyGroupId { get; set; }
 
+    /// <summary>
+    /// Student whose class holds the room. NULL for study group / make-up
+    /// classes that are booked by the group instead of a single student.
+    /// </summary>
+    public int? StudentId { get; set; }
+
     public string Day { get; set; } = null!;
 
     public TimeOnly StartTime { get; set; }
@@ -30,6 +36,8 @@ public partial class LtRoomBooking
     public virtual Course Course { get; set; } = null!;
 
     public virtual LtRoom LtRoom { get; set; } = null!;
+
+    public virtual Student? Student { get; set; }
 
     public virtual StudyGroup? StudyGroup { get; set; }
 

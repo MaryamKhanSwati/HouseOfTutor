@@ -92,6 +92,7 @@ namespace HouseofTutorAPI.Controllers
             if (topic == null) return NotFound(new { message = "Topic not found." });
 
             bool used = await db.GroupClassTopics.AnyAsync(x => x.TopicId == topicId)
+                        || await db.IndividualClassTopics.AnyAsync(x => x.TopicId == topicId)
                         || await db.MakeupClassTopics.AnyAsync(x => x.TopicId == topicId)
                         || await db.AssessmentTopics.AnyAsync(x => x.TopicId == topicId);
             if (used)

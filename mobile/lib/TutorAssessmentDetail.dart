@@ -1,8 +1,13 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:house_of_tutor/AcademicWidgets.dart';
 import 'package:house_of_tutor/AttendanceWidgets.dart';
 import 'package:house_of_tutor/TutorAssessmentForm.dart';
 import 'package:house_of_tutor/services/academic_service.dart';
+import 'package:house_of_tutor/services/api_client.dart';
+import 'package:house_of_tutor/services/attendance_service.dart';
 
 /// Publish, enter marks, review submissions, correct results and create retakes.
 class TutorAssessmentDetail extends StatefulWidget {
@@ -53,6 +58,15 @@ class _TutorAssessmentDetailState extends State<TutorAssessmentDetail> {
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) await _page.currentState?.reload();
+  }
+
+  Future<void> _uploadQuestion() async {
+    final picked = await FilePicker.platform.pickFiles(
+        type: FileType.custom, allowedExtensions: assessmentFileTypes);
+    final path = picked?.files.single.path;
+    if (path == null) return;
+    await _run(() => AttendanceService.read(
+        ApiClient.uploadFile('$_base/question-file', file: File(path), fields: const {})));
   }
 
   bool get _unsaved => _entries.values.any((e) => e.changed);
@@ -288,9 +302,24 @@ class _TutorAssessmentDetailState extends State<TutorAssessmentDetail> {
               if (assignment) AttendanceNote('Deadline ${dayTime(a['submissionDeadline'])}'),
               if ((a['topicNames'] as List).isNotEmpty)
                 AttendanceNote('Topics: ${(a['topicNames'] as List).join(', ')}'),
+              if (a['questionFileName'] != null)
+                questionFileButton(context, widget.assessmentId, a['questionFileName']),
               const SizedBox(height: 6),
               Align(alignment: Alignment.centerLeft, child: academicBadge(status)),
               if (status == 'Draft') ...[
+                AttendanceButton(
+                  title: a['questionFileName'] == null ? 'Attach question file' : 'Replace question file',
+                  outlined: true,
+                  onPressed: _uploadQuestion,
+                ),
+                if (a['questionFileName'] != null)
+                  AttendanceButton(
+                    title: 'Remove question file',
+                    outlined: true,
+                    danger: true,
+                    onPressed: () => _run(() => AttendanceService.read(
+                        ApiClient.delete('$_base/question-file'))),
+                  ),
                 AttendanceButton(
                   title: 'Edit',
                   outlined: true,

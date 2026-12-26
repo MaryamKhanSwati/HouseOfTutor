@@ -30,7 +30,14 @@ public sealed class EarningsService
         }
 
         var classes = await requests.Select(r => new ClassRecord(r.RequestId, r.TutorId!.Value, r.StudentId!.Value,
-            r.CourseId!.Value, r.RequestGroupId, r.ClassDate, r.Time, r.Status, r.ParentRequestId)).ToListAsync();
+            r.CourseId!.Value, r.RequestGroupId, r.ClassDate, r.Time, r.Status, r.ParentRequestId,
+            r.FeeMultiplier ?? 1m, null)).ToListAsync();
+
+        // Group classes are earned through the group fee, not through each student's own class.
+        var groupBilled = await _db.GroupBilledRequests(tutorIds);
+        classes.RemoveAll(c => groupBilled.Contains(c.RequestId));
+        classes.AddRange(await OneToOneMakeupsAsync(tutorIds));
+        var groupClasses = await GroupClassesAsync(tutorIds);
         var fees = await feeQuery.Select(f => new FeeRecord(f.FeeId, f.TutorId, f.StudentId, f.CourseId,
             f.TotalFee, f.CreatedDate)).ToListAsync();
         var rates = await rateQuery.Select(r => new RateRecord(r.TutorId, r.CourseId, r.HourlyRate)).ToListAsync();
@@ -40,18 +47,28 @@ public sealed class EarningsService
             join f in feeQuery on p.FeeId equals (int?)f.FeeId
             join a in _db.TutorPaymentAccounts.AsNoTracking() on p.AccountId equals (int?)a.AccountId into accounts
             from a in accounts.DefaultIfEmpty()
-            select new { Payment = p, AccountType = a == null ? null : a.AccountType }).ToListAsync();
+            select new PaymentRow(p, a == null ? null : a.AccountType)).ToListAsync();
+        var groupPaymentRows = await (
+            from p in _db.Payments.AsNoTracking()
+            where p.GroupFeeId != null && (tutorIds == null || tutorIds.Contains(p.GroupFee!.TutorId))
+            join a in _db.TutorPaymentAccounts.AsNoTracking() on p.AccountId equals (int?)a.AccountId into accounts
+            from a in accounts.DefaultIfEmpty()
+            select new PaymentRow(p, a == null ? null : a.AccountType)).ToListAsync();
 
-        var payments = paymentRows.Select(x => new PaymentRecord(
-            x.Payment.PaymentId, x.Payment.FeeId!.Value, x.Payment.Amount ?? 0, x.Payment.PaymentDate,
+        PaymentRecord Record(PaymentRow x) => new(
+            x.Payment.PaymentId, x.Payment.FeeId ?? x.Payment.GroupFeeId!.Value, x.Payment.Amount ?? 0, x.Payment.PaymentDate,
             x.Payment.ReviewedAt is DateTime utc ? ToPakistan(utc) : null,
             x.Payment.PaymentStatus, x.Payment.TutorStatus, x.Payment.PaymentType,
             x.Payment.TransactionReference, Method(x.AccountType), x.Payment.PaidToBankName,
-            x.Payment.RejectionReason)).ToList();
+            x.Payment.RejectionReason);
+        var payments = paymentRows.Select(Record).ToList();
 
-        var studentIds = classes.Select(c => c.StudentId).Concat(fees.Select(f => f.StudentId)).Distinct().ToList();
-        var courseIds = classes.Select(c => c.CourseId).Concat(fees.Select(f => f.CourseId)).Distinct().ToList();
+        var studentIds = classes.Select(c => c.StudentId).Concat(fees.Select(f => f.StudentId))
+            .Concat(groupClasses.Select(c => c.StudentId)).Distinct().ToList();
+        var courseIds = classes.Select(c => c.CourseId).Concat(fees.Select(f => f.CourseId))
+            .Concat(groupClasses.Select(c => c.CourseId)).Distinct().ToList();
         var allTutorIds = classes.Select(c => c.TutorId).Concat(fees.Select(f => f.TutorId))
+            .Concat(groupClasses.Select(c => c.TutorId))
             .Concat(tutorIds ?? Array.Empty<int>()).Distinct().ToList();
 
         var students = await (from s in _db.Students.AsNoTracking()
@@ -65,11 +82,50 @@ public sealed class EarningsService
         var courses = await _db.Courses.AsNoTracking().Where(c => courseIds.Contains(c.CourseId))
             .Select(c => new { c.CourseId, c.CourseTitle }).ToListAsync();
 
+        var ledger = EarningsCalculator.Build(classes, fees, payments, rates);
+        EarningsCalculator.AddGroupClasses(ledger, groupClasses, groupPaymentRows.Select(Record));
+
         return new EarningsData(
-            EarningsCalculator.Build(classes, fees, payments, rates),
+            ledger,
             students.ToDictionary(s => s.StudentId, s => s.FullName ?? "Unknown"),
             courses.ToDictionary(c => c.CourseId, c => c.CourseTitle ?? "Unknown"),
             tutors.ToDictionary(t => t.TutorId, t => new TutorInfo(t.UserId, t.FullName ?? "Unknown", t.Email)));
+    }
+
+    private sealed record PaymentRow(Payment Payment, string? AccountType);
+
+    // Make-up classes have their own ids, so they are entered with a negative id: it can never equal
+    // the id of a Request or Group_Class.
+    private async Task<List<ClassRecord>> OneToOneMakeupsAsync(IReadOnlyCollection<int>? tutorIds) =>
+        (await _db.MakeupClasses.AsNoTracking()
+            .Where(m => m.StudentId != null && m.Status == "Completed" && m.SessionPrice != null
+                        && (tutorIds == null || tutorIds.Contains(m.TutorId))).ToListAsync())
+        .Select(m => new ClassRecord(-m.MakeupClassId, m.TutorId, m.StudentId!.Value, m.CourseId, m.RequestGroupId,
+            m.ClassDate, $"{m.StartTime:HH\\:mm}-{m.EndTime:HH\\:mm}", "Complete", null, 1m, m.SessionPrice)).ToList();
+
+    private async Task<List<GroupClassRecord>> GroupClassesAsync(IReadOnlyCollection<int>? tutorIds)
+    {
+        var makeups = await _db.MakeupClasses.AsNoTracking().Include(m => m.Students)
+            .Where(m => m.StudyGroupId != null && m.Status == "Completed" && m.SessionPrice != null
+                        && (tutorIds == null || tutorIds.Contains(m.TutorId))).ToListAsync();
+        var makeupRecords = makeups.SelectMany(m =>
+        {
+            var attended = GroupBilling.AttendedMakeup(m);
+            return attended.Select(s => new GroupClassRecord(-m.MakeupClassId, m.TutorId, s.StudentId, m.CourseId,
+                m.ClassDate, $"{m.StartTime:HH\\:mm}-{m.EndTime:HH\\:mm}",
+                GroupBilling.Share(m.SessionPrice!.Value, attended.Count), s.GroupFeeId));
+        });
+
+        var classes = await _db.GroupClasses.AsNoTracking().Include(c => c.Attendance)
+            .Where(c => c.Status == "Completed" && c.SessionPrice != null
+                        && (tutorIds == null || tutorIds.Contains(c.TutorId))).ToListAsync();
+        return classes.SelectMany(c =>
+        {
+            var attended = c.Attendance.Where(a => AttendanceRules.Attended(a.AttendanceStatus)).ToList();
+            return attended.Where(a => a.GroupFeeId != GroupBilling.Waived).Select(a => new GroupClassRecord(
+                c.GroupClassId, c.TutorId, a.StudentId, c.CourseId, c.ClassDate, $"{c.StartTime:HH\\:mm}-{c.EndTime:HH\\:mm}",
+                GroupBilling.Share(c.SessionPrice!.Value, attended.Count), a.GroupFeeId));
+        }).Concat(makeupRecords).ToList();
     }
 
     private static DateTime ToPakistan(DateTime utc) =>
@@ -94,8 +150,10 @@ public sealed record EarningsData(Ledger Ledger, Dictionary<int, string> Student
 
     public object LineDto(EarningLine l) => new
     {
-        l.RequestId,
+        RequestId = l.RequestId > 0 ? l.RequestId : null,
+        IsMakeup = l.RequestId < 0 || l.GroupClassId < 0,
         l.FeeId,
+        l.GroupFeeId,
         l.CourseId,
         Subject = Course(l.CourseId),
         Student = Student(l.StudentId),

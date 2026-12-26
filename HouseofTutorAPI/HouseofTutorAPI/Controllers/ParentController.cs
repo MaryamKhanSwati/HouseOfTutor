@@ -1030,8 +1030,13 @@ namespace HouseofTutorAPI.Controllers
                 var payments = (
                     from payment in db.Payments
 
-                    join fee in db.StudentCourseFees
-                        on payment.FeeId equals fee.FeeId
+                    // A payment belongs to a course fee or to a study group fee.
+                    let fee = new
+                    {
+                        StudentId = payment.GroupFeeId == null ? payment.Fee!.StudentId : payment.GroupFee!.StudentId,
+                        TutorId = payment.GroupFeeId == null ? payment.Fee!.TutorId : payment.GroupFee!.TutorId,
+                        CourseId = payment.GroupFeeId == null ? payment.Fee!.CourseId : payment.GroupFee!.CourseId
+                    }
 
                     join student in db.Students
                         on fee.StudentId equals student.StudentId
@@ -1056,6 +1061,8 @@ namespace HouseofTutorAPI.Controllers
                     {
                         payment.PaymentId,
                         payment.FeeId,
+                        payment.GroupFeeId,
+                        GroupName = (string?)payment.GroupFee!.StudyGroup.GroupName,
                         StudentId = student.StudentId,
                         Student = studentUser.FullName,
                         Course = course.CourseTitle,
@@ -1081,11 +1088,19 @@ namespace HouseofTutorAPI.Controllers
                 decimal totalFee = db.StudentCourseFees
                     .Where(f => childIds.Contains(f.StudentId))
                     .Sum(f => (decimal?)f.TotalFee) ?? 0;
+                totalFee += db.StudyGroupFees
+                    .Where(f => childIds.Contains(f.StudentId))
+                    .Sum(f => (decimal?)f.Amount) ?? 0;
 
                 decimal totalPaid = (
                     from payment in db.Payments
-                    join fee in db.StudentCourseFees
-                        on payment.FeeId equals fee.FeeId
+                    // A payment belongs to a course fee or to a study group fee.
+                    let fee = new
+                    {
+                        StudentId = payment.GroupFeeId == null ? payment.Fee!.StudentId : payment.GroupFee!.StudentId,
+                        TutorId = payment.GroupFeeId == null ? payment.Fee!.TutorId : payment.GroupFee!.TutorId,
+                        CourseId = payment.GroupFeeId == null ? payment.Fee!.CourseId : payment.GroupFee!.CourseId
+                    }
                     where childIds.Contains(fee.StudentId) &&
                           (payment.PaymentStatus == "Accepted" ||
                            payment.TutorStatus == "Received")

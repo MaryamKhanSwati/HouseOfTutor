@@ -1,12 +1,15 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:house_of_tutor/services/academic_service.dart';
+import 'package:house_of_tutor/AcademicWidgets.dart';
 import 'package:house_of_tutor/StudentHome.dart';
 import 'package:house_of_tutor/StudentAddCourses.dart';
 import 'package:house_of_tutor/StudentCourses.dart';
 import 'package:house_of_tutor/ClassCancellationRequestsScreen.dart';
 import 'package:house_of_tutor/StudentDrawer.dart';
 import 'package:house_of_tutor/services/api_client.dart';
+import 'package:house_of_tutor/services/attendance_service.dart' show niceDate;
 
 class StudentAllClasses extends StatefulWidget {
   const StudentAllClasses({super.key});
@@ -40,6 +43,7 @@ class _StudentAllClassesState extends State<StudentAllClasses> {
   void initState() {
     super.initState();
     fetchStudentClasses();
+    _loadLeaves();
   }
 
   // ============================================================
@@ -218,24 +222,6 @@ class _StudentAllClassesState extends State<StudentAllClasses> {
       RegExp(r'(?<=[a-z])(?=[A-Z])'),
       (match) => ' ',
     );
-  }
-
-  int? _weekdayFromName(String name) {
-    final String day = name.trim().toLowerCase();
-
-    if (day.length < 3) return null;
-
-    const Map<String, int> days = {
-      'mon': DateTime.monday,
-      'tue': DateTime.tuesday,
-      'wed': DateTime.wednesday,
-      'thu': DateTime.thursday,
-      'fri': DateTime.friday,
-      'sat': DateTime.saturday,
-      'sun': DateTime.sunday,
-    };
-
-    return days[day.substring(0, 3)];
   }
 
   // ============================================================
@@ -700,71 +686,9 @@ class _StudentAllClassesState extends State<StudentAllClasses> {
   }
 
   // ============================================================
-  // PICK DATE FOR SLOT
-  // ============================================================
-
-  Future<DateTime?> _pickDateForSlot(
-    BuildContext pickerContext,
-    String slotDay,
-  ) {
-    final DateTime now = DateTime.now();
-
-    final DateTime today = DateTime(
-      now.year,
-      now.month,
-      now.day,
-    );
-
-    final DateTime lastDate =
-        today.add(const Duration(days: 90));
-
-    final int? weekday = _weekdayFromName(slotDay);
-
-    DateTime initialDate = today;
-
-    if (weekday != null) {
-      for (int i = 0; i <= 7; i++) {
-        final DateTime date = today.add(Duration(days: i));
-
-        if (date.weekday == weekday) {
-          initialDate = date;
-          break;
-        }
-      }
-    }
-
-    return showDatePicker(
-      context: pickerContext,
-      initialDate: initialDate,
-      firstDate: today,
-      lastDate: lastDate,
-      helpText: weekday == null
-          ? 'Select date'
-          : 'Select a $slotDay',
-      selectableDayPredicate: (DateTime day) {
-        if (weekday == null) return true;
-        return day.weekday == weekday;
-      },
-      builder: (context, child) {
-        return Theme(
-          data: ThemeData.light().copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: primaryColor,
-              onPrimary: Colors.white,
-              surface: Colors.white,
-              onSurface: Colors.black,
-            ),
-          ),
-          child: child!,
-        );
-      },
-    );
-  }
-
-  // ============================================================
   // AVAILABLE SLOTS
   //
-  // GET /api/Student/available-slots/{requestId}
+  // GET /api/Student/available-slots/{requestId}/{requestType}
   // ============================================================
 
   Future<void> showActionBottomSheet(
@@ -782,7 +706,7 @@ class _StudentAllClassesState extends State<StudentAllClasses> {
       );
 
       final response = await ApiClient.get(
-        '/api/Student/available-slots/$requestId',
+        '/api/Student/available-slots/$requestId/$actionType',
       );
 
       debugPrint(
@@ -801,11 +725,8 @@ class _StudentAllClassesState extends State<StudentAllClasses> {
 
         List<dynamic> slots = [];
 
-        if (decoded is List) {
-          slots = decoded;
-        } else if (decoded is Map &&
-            decoded['data'] is List) {
-          slots = decoded['data'];
+        if (decoded is Map && decoded['availableSlots'] is List) {
+          slots = decoded['availableSlots'];
         }
 
         if (!mounted) return;
@@ -897,6 +818,10 @@ class _StudentAllClassesState extends State<StudentAllClasses> {
                                 final String slotTime =
                                     _text(slot['time'], '');
 
+                                // The server only offers dates that are free.
+                                final DateTime? slotDate =
+                                    DateTime.tryParse('${slot['classDate']}');
+
                                 return Container(
                                   margin: const EdgeInsets.only(
                                     bottom: 10,
@@ -933,7 +858,9 @@ class _StudentAllClassesState extends State<StudentAllClasses> {
                                               CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              slotDay,
+                                              slotDate == null
+                                                  ? slotDay
+                                                  : '$slotDay, ${niceDate('${slot['classDate']}')}',
                                               style: const TextStyle(
                                                 fontWeight:
                                                     FontWeight.bold,
@@ -964,30 +891,18 @@ class _StudentAllClassesState extends State<StudentAllClasses> {
                                           ),
                                         ),
                                         onPressed: slotDay.isEmpty ||
-                                                slotTime.isEmpty
+                                                slotTime.isEmpty ||
+                                                slotDate == null
                                             ? null
-                                            : () async {
-                                                final DateTime?
-                                                    pickedDate =
-                                                    await _pickDateForSlot(
-                                                  sheetContext,
+                                            : () {
+                                                Navigator.pop(sheetContext);
+                                                submitScheduleRequest(
+                                                  requestId,
                                                   slotDay,
+                                                  slotTime,
+                                                  slotDate,
+                                                  actionType,
                                                 );
-
-                                                if (pickedDate != null &&
-                                                    sheetContext.mounted) {
-                                                  Navigator.pop(
-                                                    sheetContext,
-                                                  );
-
-                                                  submitScheduleRequest(
-                                                    requestId,
-                                                    slotDay,
-                                                    slotTime,
-                                                    pickedDate,
-                                                    actionType,
-                                                  );
-                                                }
                                               },
                                         child: const Text(
                                           'Select >',
@@ -1107,7 +1022,10 @@ class _StudentAllClassesState extends State<StudentAllClasses> {
                 resData['message'],
                 'Failed to submit request.',
               )
-            : resData.toString();
+            // Some refusals are sent as plain text.
+            : response.body.isEmpty
+                ? 'Failed to submit request.'
+                : response.body;
 
         _showMessage(message, isError: true);
       }
@@ -1140,6 +1058,32 @@ class _StudentAllClassesState extends State<StudentAllClasses> {
     } catch (_) {
       return null;
     }
+  }
+
+  // Leave already asked for, by class: Pending, Approved or Rejected.
+  Map<int, String> _leaves = {};
+
+  Future<void> _loadLeaves() async {
+    try {
+      final leaves = rows(await AcademicService.get('/api/Student/leave-requests'));
+      if (!mounted) return;
+      setState(() => _leaves = {
+            for (final l in leaves) l['requestId'] as int: '${l['leaveStatus']}',
+          });
+    } catch (_) {
+      // The class list still works; the server refuses a second request.
+    }
+  }
+
+  Future<void> _requestLeave(int requestId) async {
+    final reason = await askReason(context,
+        title: 'Why do you need leave?', action: 'Send', max: 200);
+    if (reason == null || !mounted) return;
+    await academicAction(
+        context,
+        () => AcademicService.post(
+            '/api/Student/request-leave', {'requestId': requestId, 'reason': reason}));
+    await _loadLeaves();
   }
 
   Future<void> _requestCancellation(int requestId) async {
@@ -1421,6 +1365,19 @@ class _StudentAllClassesState extends State<StudentAllClasses> {
                   foregroundColor: Colors.deepOrange,
                   side: BorderSide(color: Colors.deepOrange.shade200),
                 ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: requestId == null || _leaves[requestId] != null
+                    ? null
+                    : () => _requestLeave(requestId),
+                icon: const Icon(Icons.beach_access_outlined),
+                label: Text(_leaves[requestId] == null
+                    ? 'Request Leave for This Class'
+                    : 'Leave ${_leaves[requestId]!.toLowerCase()}'),
               ),
             ),
           ],

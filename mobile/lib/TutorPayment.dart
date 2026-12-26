@@ -779,7 +779,7 @@ class _TutorPaymentState extends State<TutorPayment> {
       ),
     );
 
-    controller.dispose();
+    // The dialog still uses the controller while it closes, so it is not disposed here.
 
     if (reason != null && reason.trim().isNotEmpty) {
       await reviewPayment(
@@ -1040,6 +1040,9 @@ class _TutorPaymentState extends State<TutorPayment> {
                 ?.toString() ??
             "Unknown Student";
 
+    // Set when the payment is for a study group fee.
+    final String? groupName = _read(item, ["groupName"])?.toString();
+
     final double amount = _toDouble(
       _read(item, ["amount", "Amount"]),
     );
@@ -1117,7 +1120,7 @@ class _TutorPaymentState extends State<TutorPayment> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  studentName,
+                  groupName == null ? studentName : "$studentName\nStudy group: $groupName",
                   style: const TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 15,

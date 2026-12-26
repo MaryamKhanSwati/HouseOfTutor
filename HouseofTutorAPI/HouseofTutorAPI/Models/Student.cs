@@ -23,6 +23,8 @@ public partial class Student
 
     public virtual ICollection<Feedback> Feedbacks { get; set; } = new List<Feedback>();
 
+    public virtual ICollection<LtRoomBooking> LtRoomBookings { get; set; } = new List<LtRoomBooking>();
+
     public virtual ICollection<RequestGroup> RequestGroups { get; set; } = new List<RequestGroup>();
 
     public virtual ICollection<Request> Requests { get; set; } = new List<Request>();

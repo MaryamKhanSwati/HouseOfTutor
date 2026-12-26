@@ -6,7 +6,9 @@ const int kApiHttpPort = 5058;
 /// Physical phone on **Wi‑Fi** — your PC's local IP from `ipconfig`.
 /// Leave as `null` and use `adb reverse` instead if you prefer USB-only setup.
 //const String? kAndroidLanOverride = 'http://192.168.137.1:5254';
-const String? kAndroidLanOverride = 'http://10.90.47.90:5058';//mymobile 
+// This laptop's Wi-Fi address. It changes with the network: run "ipconfig" and
+// copy the Wi-Fi IPv4 Address here.
+const String? kAndroidLanOverride = 'http://10.35.106.90:5058';
 /// Backend base URL (no trailing slash).
 ///
 /// **Wi‑Fi setup (current):**

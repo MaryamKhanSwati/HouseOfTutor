@@ -516,7 +516,7 @@ public class TutorReplacementController : ControllerBase
         // Rule 4: must teach the required subject.
         bool teachesCourse = await db.TutorCourses.AsNoTracking()
             .AnyAsync(tc => tc.TutorId == tutorId && tc.CourseId == courseId &&
-                            tc.GradeVerificationStatus != "Rejected");
+                            tc.GradeVerificationStatus == "Verified");
 
         if (!teachesCourse)
             return (false, "The selected replacement tutor does not teach this subject.");
@@ -780,7 +780,7 @@ public class TutorReplacementController : ControllerBase
                 on new { tc.TutorId, tc.CourseId } equals new { tcr.TutorId, tcr.CourseId }
             where tc.CourseId == courseId &&
                   t.TutorId != currentTutorId &&
-                  tc.GradeVerificationStatus != "Rejected" &&
+                  tc.GradeVerificationStatus == "Verified" &&
                   (t.Status == "Approved" || t.Status == "Active") &&
                   u.AccountStatus == "Active"
             select new
@@ -837,7 +837,7 @@ public class TutorReplacementController : ControllerBase
         var subjects = await (
             from tc in db.TutorCourses.AsNoTracking()
             join c in db.Courses.AsNoTracking() on tc.CourseId equals c.CourseId
-            where tutorIds.Contains(tc.TutorId) && tc.GradeVerificationStatus != "Rejected"
+            where tutorIds.Contains(tc.TutorId) && tc.GradeVerificationStatus == "Verified"
             select new { tc.TutorId, c.CourseTitle }
         ).ToListAsync();
 
@@ -1484,6 +1484,13 @@ public class TutorReplacementController : ControllerBase
                 });
             }
 
+            // The subject must still be admin-verified when the tutor accepts.
+            var check = await ValidateReplacementTutorAsync(
+                tutor.TutorId, entity.CourseId, entity.CurrentTutorId);
+
+            if (!check.ok)
+                return BadRequest(new { message = check.error });
+
             // ---------------- ACCEPT -> TRANSFER TRANSACTION ----------------
             // ONE database transaction (business rule 15). Everything is
             // re-loaded fresh INSIDE the transaction so no stale tracked
@@ -1519,6 +1526,10 @@ public class TutorReplacementController : ControllerBase
                 // the previous tutor (rules 9/10/11).
                 var processedClassIds = new HashSet<int>();
 
+                var movedStudent = await db.Students.AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.StudentId == txEntity.StudentId);
+                decimal newMultiplier = BookingFees.ForLocation(tutor, movedStudent);
+
                 foreach (var cls in classes.future)
                 {
                     // Never process the same class row twice in one transfer.
@@ -1542,6 +1553,7 @@ public class TutorReplacementController : ControllerBase
                     });
 
                     cls.TutorId = tutor.TutorId;
+                    cls.FeeMultiplier = newMultiplier;
                     transferred++;
                 }
 

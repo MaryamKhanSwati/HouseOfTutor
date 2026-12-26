@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:house_of_tutor/ChangePasswordScreen.dart';
+import 'package:house_of_tutor/Announcements.dart';
+import 'package:house_of_tutor/StudyGroupFees.dart';
+import 'package:house_of_tutor/StudentAttendanceVerify.dart';
 import 'package:house_of_tutor/StudentAssessments.dart';
 import 'package:house_of_tutor/ComplaintUserScreen.dart';
 import 'package:house_of_tutor/LoginScreen.dart';
@@ -384,6 +388,63 @@ class StudentDrawer extends StatelessWidget {
                       );
                     },
                   ),
+
+                  _buildDrawerTile(
+                    context,
+                    icon: Icons.how_to_reg_outlined,
+                    title: "Confirm Attendance",
+                    subtitle: "Accept or reject your attendance",
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const StudentAttendanceVerify()),
+                      );
+                    },
+                  ),
+
+                  _buildDrawerTile(
+                    context,
+                    icon: Icons.receipt_long_outlined,
+                    title: "Study Group Fees",
+                    subtitle: "Fees of your study groups",
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const StudyGroupFees()),
+                      );
+                    },
+                  ),
+
+                  _buildDrawerTile(
+                    context,
+                    icon: Icons.campaign_outlined,
+                    title: "Announcements",
+                    subtitle: "Notices from House of Tutor",
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const AnnouncementsScreen()),
+                      );
+                    },
+                  ),
+
+                  _buildDrawerTile(
+                    context,
+                    icon: Icons.lock_outline,
+                    title: "Change Password",
+                    subtitle: "Choose a new password",
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const ChangePasswordScreen()),
+                      );
+                    },
+                  ),
+
 
                   // ===================================================
                   // SESSION HISTORY

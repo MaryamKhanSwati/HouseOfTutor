@@ -5,7 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:house_of_tutor/services/api_client.dart';
 
 class ComplaintUserScreen extends StatefulWidget {
-  const ComplaintUserScreen({super.key});
+  const ComplaintUserScreen({super.key, this.isParent = false});
+
+  /// Parents write a subject and details to the admin instead of naming a person.
+  final bool isParent;
 
   @override
   State<ComplaintUserScreen> createState() =>
@@ -90,7 +93,7 @@ class _ComplaintUserScreenState extends State<ComplaintUserScreen>
 
     try {
       await Future.wait([
-        loadEligiblePeople(),
+        if (!widget.isParent) loadEligiblePeople(),
         loadMyComplaints(),
       ]);
     } catch (e) {
@@ -127,12 +130,19 @@ class _ComplaintUserScreenState extends State<ComplaintUserScreen>
   }
 
   Future<void> submitComplaint() async {
-    if (selectedUserId == null) {
+    final isParent = widget.isParent;
+    if (isParent && otherReasonController.text.trim().isEmpty) {
+      showMessage('Please enter a subject.', error: true);
+      return;
+    }
+
+    if (!isParent && selectedUserId == null) {
       showMessage('Please select a Tutor/Student.', error: true);
       return;
     }
 
-    if (selectedReason == 'Other' &&
+    if (!isParent &&
+        selectedReason == 'Other' &&
         otherReasonController.text.trim().isEmpty) {
       showMessage('Please specify the complaint reason.', error: true);
       return;
@@ -149,18 +159,23 @@ class _ComplaintUserScreenState extends State<ComplaintUserScreen>
     setState(() => submitting = true);
 
     try {
-      final Map<String, dynamic> requestBody = {
-        'accused_user_id': selectedUserId,
-        'related_request_id': selectedRequestId,
-        'complaint_reason': selectedReason,
-        'other_reason': selectedReason == 'Other'
-            ? otherReasonController.text.trim()
-            : null,
-        'complaint_description': descriptionController.text.trim(),
-      };
+      final Map<String, dynamic> requestBody = isParent
+          ? {
+              'subject': otherReasonController.text.trim(),
+              'details': descriptionController.text.trim(),
+            }
+          : {
+              'accused_user_id': selectedUserId,
+              'related_request_id': selectedRequestId,
+              'complaint_reason': selectedReason,
+              'other_reason': selectedReason == 'Other'
+                  ? otherReasonController.text.trim()
+                  : null,
+              'complaint_description': descriptionController.text.trim(),
+            };
 
       final response = await ApiClient.post(
-        '/api/Complaint',
+        isParent ? '/api/Complaint/parent' : '/api/Complaint',
         requestBody,
       );
 
@@ -317,6 +332,17 @@ class _ComplaintUserScreenState extends State<ComplaintUserScreen>
             ),
           ),
 
+          if (widget.isParent) ...[
+            sectionTitle('Subject'),
+            TextField(
+              controller: otherReasonController,
+              maxLength: 200,
+              decoration: inputDecoration(
+                'Subject',
+                hint: 'What is your complaint about?',
+              ),
+            ),
+          ] else ...[
           sectionTitle('Select Tutor / Student'),
 
           DropdownButtonFormField<int>(
@@ -422,6 +448,7 @@ class _ComplaintUserScreenState extends State<ComplaintUserScreen>
                 hint: 'Enter your complaint reason',
               ),
             ),
+          ],
           ],
 
           sectionTitle('Complaint Description'),
@@ -541,14 +568,18 @@ class _ComplaintUserScreenState extends State<ComplaintUserScreen>
                     const SizedBox(height: 14),
 
                     Text(
-                      'Against: ${complaint['accused_name'] ?? 'N/A'}',
+                      complaint['accused_user_id'] == null
+                          ? 'Sent to the admin'
+                          : 'Against: ${complaint['accused_name'] ?? 'N/A'}',
                       style: const TextStyle(fontSize: 14),
                     ),
 
                     const SizedBox(height: 7),
 
                     Text(
-                      'Reason: ${complaint['complaint_reason'] ?? 'N/A'}',
+                      complaint['accused_user_id'] == null
+                          ? 'Subject: ${complaint['other_reason'] ?? 'N/A'}'
+                          : 'Reason: ${complaint['complaint_reason'] ?? 'N/A'}',
                     ),
 
                     const SizedBox(height: 7),
@@ -805,17 +836,21 @@ class _UserComplaintDetailsScreenState
                                 ).withOpacity(0.12),
                               ),
                               const Divider(height: 25),
-                              infoTile(
-                                'Against',
-                                '${complaint['accused_name'] ?? 'N/A'} (${complaint['accused_role'] ?? ''})',
-                              ),
-                              infoTile(
-                                'Complaint Reason',
-                                complaint['complaint_reason'] ?? 'N/A',
-                              ),
+                              if (complaint['accused_user_id'] != null) ...[
+                                infoTile(
+                                  'Against',
+                                  '${complaint['accused_name'] ?? 'N/A'} (${complaint['accused_role'] ?? ''})',
+                                ),
+                                infoTile(
+                                  'Complaint Reason',
+                                  complaint['complaint_reason'] ?? 'N/A',
+                                ),
+                              ],
                               if (complaint['other_reason'] != null)
                                 infoTile(
-                                  'Other Reason',
+                                  complaint['accused_user_id'] == null
+                                      ? 'Subject'
+                                      : 'Other Reason',
                                   complaint['other_reason'],
                                 ),
                               infoTile(

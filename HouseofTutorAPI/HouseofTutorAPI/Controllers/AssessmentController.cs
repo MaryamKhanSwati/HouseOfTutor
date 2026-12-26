@@ -240,6 +240,7 @@ public sealed class AssessmentController : ControllerBase
             a.Title,
             a.Description,
             a.Instructions,
+            a.QuestionFileName,
             a.TotalMarks,
             a.PassingMarks,
             a.AssessmentDate,

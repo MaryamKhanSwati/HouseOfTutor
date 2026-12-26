@@ -291,8 +291,65 @@ public sealed class ComplaintController : ControllerBase
             });
     }
 
+    /// <summary>A parent writes to the admin. It is not against one person, so no user is accused.</summary>
+    [HttpPost("parent")]
+    [Authorize(Roles = "Parent")]
+    public async Task<IActionResult> SubmitParentComplaint(
+        [FromBody] ParentComplaintRequest request,
+        CancellationToken cancellationToken)
+    {
+        var user = await GetCurrentUserAsync(cancellationToken);
+        if (user is null)
+            return Unauthorized(new { success = false, message = "Invalid user token." });
+
+        var subject = request.Subject?.Trim();
+        var details = request.Details?.Trim();
+        if (string.IsNullOrWhiteSpace(subject) || subject.Length > 200)
+            return BadRequest(new { success = false, message = "Subject is required and must be 200 characters or fewer." });
+        if (details is null || details.Length < 10 || details.Length > 4000)
+            return BadRequest(new { success = false, message = "Details must be between 10 and 4,000 characters." });
+
+        var now = DateTime.UtcNow;
+        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        if (await _db.Complaints.AnyAsync(c => c.ComplainantUserId == user.UserId && c.OtherReason == subject
+                && c.CreatedAt >= now.AddMinutes(-5) && (c.Status == "Pending" || c.Status == "UnderReview"), cancellationToken))
+            return Conflict(new { success = false, message = "A matching complaint was submitted recently. Please wait before submitting it again." });
+
+        var complaint = new Complaint
+        {
+            ComplainantUserId = user.UserId,
+            AccusedUserId = null,
+            ComplaintReason = "Other",
+            OtherReason = subject,
+            ComplaintDescription = details,
+            Status = "Pending",
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        _db.Complaints.Add(complaint);
+        await _db.SaveChangesAsync(cancellationToken);
+        _db.ComplaintStatusHistories.Add(new ComplaintStatusHistory
+        {
+            ComplaintId = complaint.ComplaintId,
+            NewStatus = "Pending",
+            ChangedByUserId = user.UserId,
+            ChangedByRole = "Parent",
+            CreatedAt = now
+        });
+        await _db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return CreatedAtAction(nameof(GetMyComplaintDetails), new { id = complaint.ComplaintId }, new
+        {
+            success = true,
+            complaint_id = complaint.ComplaintId,
+            status = complaint.Status,
+            message = "Complaint submitted successfully."
+        });
+    }
+
     [HttpGet("my")]
-    [Authorize(Roles = "Student,Tutor")]
+    [Authorize(Roles = "Student,Tutor,Parent")]
     public async Task<IActionResult> GetMyComplaints(CancellationToken cancellationToken)
     {
         var userId = GetUserId();
@@ -307,7 +364,7 @@ public sealed class ComplaintController : ControllerBase
     }
 
     [HttpGet("my/{id:int}")]
-    [Authorize(Roles = "Student,Tutor")]
+    [Authorize(Roles = "Student,Tutor,Parent")]
     public async Task<IActionResult> GetMyComplaintDetails(int id, CancellationToken cancellationToken)
     {
         var userId = GetUserId();
@@ -431,7 +488,8 @@ public sealed class ComplaintController : ControllerBase
         var query =
             from c in _db.Complaints.AsNoTracking()
             join complainant in _db.Users.AsNoTracking() on c.ComplainantUserId equals complainant.UserId
-            join accused in _db.Users.AsNoTracking() on c.AccusedUserId equals accused.UserId
+            join accused in _db.Users.AsNoTracking() on c.AccusedUserId equals (int?)accused.UserId into accusedUsers
+            from accused in accusedUsers.DefaultIfEmpty()
             join request in _db.Requests.AsNoTracking() on c.RelatedRequestId equals (int?)request.RequestId into requests
             from request in requests.DefaultIfEmpty()
             join course in _db.Courses.AsNoTracking() on request!.CourseId equals (int?)course.CourseId into courses
@@ -446,10 +504,10 @@ public sealed class ComplaintController : ControllerBase
                 ComplainantEmail = includePrivateDetails ? complainant.Email : null,
                 ComplainantRole = complainant.Role,
                 AccusedUserId = c.AccusedUserId,
-                AccusedName = accused.FullName,
-                AccusedEmail = includePrivateDetails ? accused.Email : null,
-                AccusedPhone = includePrivateDetails ? accused.Phone : null,
-                AccusedRole = accused.Role,
+                AccusedName = accused != null ? accused.FullName : null,
+                AccusedEmail = includePrivateDetails && accused != null ? accused.Email : null,
+                AccusedPhone = includePrivateDetails && accused != null ? accused.Phone : null,
+                AccusedRole = accused != null ? accused.Role : null,
                 RelatedRequestId = c.RelatedRequestId,
                 CourseName = course != null ? course.CourseTitle : null,
                 ClassDate = request != null ? request.ClassDate : null,
@@ -524,7 +582,7 @@ public sealed class ComplaintController : ControllerBase
         [JsonPropertyName("complainant_name")] public string? ComplainantName { get; set; }
         [JsonPropertyName("complainant_email")] public string? ComplainantEmail { get; set; }
         [JsonPropertyName("complainant_role")] public string? ComplainantRole { get; set; }
-        [JsonPropertyName("accused_user_id")] public int AccusedUserId { get; set; }
+        [JsonPropertyName("accused_user_id")] public int? AccusedUserId { get; set; }
         [JsonPropertyName("accused_name")] public string? AccusedName { get; set; }
         [JsonPropertyName("accused_email")] public string? AccusedEmail { get; set; }
         [JsonPropertyName("accused_phone")] public string? AccusedPhone { get; set; }
@@ -581,6 +639,12 @@ public sealed class CreateComplaintRequest
     [JsonPropertyName("complaint_description")]
     [Required, StringLength(4000, MinimumLength = 10)]
     public string? ComplaintDescription { get; set; }
+}
+
+public sealed class ParentComplaintRequest
+{
+    [JsonPropertyName("subject")] public string? Subject { get; set; }
+    [JsonPropertyName("details")] public string? Details { get; set; }
 }
 
 public sealed class ReviewComplaintRequest

@@ -411,12 +411,14 @@ class _AdminSubjectState extends State<AdminSubject> {
 
   /// Set when the subject was saved but its topics were not.
   String? _topicError;
+  String _addMessage = "Subject added successfully.";
 
   Future<bool> addSubjectApi(
     Map<String, dynamic> requestBody, [
     List<String> topics = const [],
   ]) async {
     _topicError = null;
+    _addMessage = "Subject added successfully.";
 
     try {
       debugPrint("ADD SUBJECT REQUEST: $requestBody");
@@ -431,6 +433,8 @@ class _AdminSubjectState extends State<AdminSubject> {
 
       if (response.statusCode == 200 ||
           response.statusCode == 201) {
+        // Says so when the course already existed and its fees were updated.
+        _addMessage = _getErrorMessage(response.body, _addMessage);
         if (topics.isNotEmpty) {
           await _addTopics(response.body, topics);
         }
@@ -687,7 +691,7 @@ class _AdminSubjectState extends State<AdminSubject> {
 
       _showMessage(
         topicError == null
-            ? "Subject added successfully."
+            ? _addMessage
             : "Subject added, but its topics were not saved. $topicError",
         topicError == null ? SubjectColors.primary : SubjectColors.red,
       );
@@ -1258,7 +1262,7 @@ class _AdminSubjectState extends State<AdminSubject> {
                 child: _infoPill(
                   icon: Icons.trending_down,
                   title: "MINIMUM RATE",
-                  value: "Rs. ${subject.minRate.toStringAsFixed(0)}",
+                  value: "Rs. ${formatFee(subject.minRate)}",
                   background: SubjectColors.greenLight,
                   foreground: SubjectColors.primary,
                 ),
@@ -1268,7 +1272,7 @@ class _AdminSubjectState extends State<AdminSubject> {
                 child: _infoPill(
                   icon: Icons.trending_up,
                   title: "MAXIMUM RATE",
-                  value: "Rs. ${subject.maxRate.toStringAsFixed(0)}",
+                  value: "Rs. ${formatFee(subject.maxRate)}",
                   background: SubjectColors.blueLight,
                   foreground: SubjectColors.blue,
                 ),
@@ -1310,7 +1314,7 @@ class _AdminSubjectState extends State<AdminSubject> {
                     const Spacer(),
                     Text(
                       subject.visitingMaxRate > 0
-                          ? 'Rs. ${subject.visitingMinRate.toStringAsFixed(0)} - Rs. ${subject.visitingMaxRate.toStringAsFixed(0)}'
+                          ? 'Rs. ${formatFee(subject.visitingMinRate)} - Rs. ${formatFee(subject.visitingMaxRate)}'
                           : 'Not configured',
                       style: const TextStyle(
                         fontSize: 11,
@@ -1340,7 +1344,7 @@ class _AdminSubjectState extends State<AdminSubject> {
                     const Spacer(),
                     Text(
                       subject.nonVisitingMaxRate > 0
-                          ? 'Rs. ${subject.nonVisitingMinRate.toStringAsFixed(0)} - Rs. ${subject.nonVisitingMaxRate.toStringAsFixed(0)}'
+                          ? 'Rs. ${formatFee(subject.nonVisitingMinRate)} - Rs. ${formatFee(subject.nonVisitingMaxRate)}'
                           : 'Not configured',
                       style: const TextStyle(
                         fontSize: 11,
@@ -1978,22 +1982,22 @@ class _SubjectFormSheetState extends State<_SubjectFormSheet> {
 
     visitingMinController.text =
         subject != null && subject.visitingMinRate > 0
-            ? subject.visitingMinRate.toStringAsFixed(0)
+            ? formatFee(subject.visitingMinRate)
             : '';
 
     visitingMaxController.text =
         subject != null && subject.visitingMaxRate > 0
-            ? subject.visitingMaxRate.toStringAsFixed(0)
+            ? formatFee(subject.visitingMaxRate)
             : '';
 
     nonVisitingMinController.text =
         subject != null && subject.nonVisitingMinRate > 0
-            ? subject.nonVisitingMinRate.toStringAsFixed(0)
+            ? formatFee(subject.nonVisitingMinRate)
             : '';
 
     nonVisitingMaxController.text =
         subject != null && subject.nonVisitingMaxRate > 0
-            ? subject.nonVisitingMaxRate.toStringAsFixed(0)
+            ? formatFee(subject.nonVisitingMaxRate)
             : '';
 
     durationController.text =

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:house_of_tutor/FeedbackDialog.dart';
 import 'package:house_of_tutor/services/api_client.dart';
 import 'package:house_of_tutor/StudentTutorReplacement.dart';
 
@@ -260,226 +261,34 @@ class _StudentMyTutorState extends State<StudentMyTutor> {
   // ============================================================
   // FEEDBACK DIALOG WITH STAR RATING
   // ============================================================
-  void showFeedbackDialog(
+  Future<void> showFeedbackDialog(
     int tutorId,
     int courseId,
-  ) {
-    // Default rating = 5 stars
-    int rating = 5;
+    String tutorName,
+    String courseName,
+  ) async {
+    int? rating;
+    String comment = '';
 
-    final TextEditingController commentController =
-        TextEditingController();
-
-    showDialog(
+    await showDialog(
       context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-              ),
-              title: const Row(
-                children: [
-                  Icon(
-                    Icons.rate_review_outlined,
-                    color: Color(0xff009688),
-                    size: 24,
-                  ),
-                  SizedBox(width: 8),
-                  Text(
-                    'Give Feedback',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 20,
-                    ),
-                  ),
-                ],
-              ),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // ==================================================
-                    // STAR RATING TITLE
-                    // ==================================================
-                    const Text(
-                      'Rate your tutor',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 15,
-                      ),
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    // ==================================================
-                    // STAR RATING
-                    // ==================================================
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: List.generate(
-                        5,
-                        (index) {
-                          final int starNumber = index + 1;
-
-                          return IconButton(
-                            tooltip: '$starNumber Star',
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 3,
-                            ),
-                            constraints: const BoxConstraints(
-                              minWidth: 40,
-                              minHeight: 40,
-                            ),
-                            onPressed: () {
-                              setDialogState(() {
-                                rating = starNumber;
-                              });
-                            },
-                            icon: Icon(
-                              starNumber <= rating
-                                  ? Icons.star
-                                  : Icons.star_border,
-                              color: Colors.amber.shade700,
-                              size: 34,
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-
-                    const SizedBox(height: 4),
-
-                    // ==================================================
-                    // RATING TEXT
-                    // ==================================================
-                    Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.amber.shade50,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          '$rating / 5 Stars',
-                          style: TextStyle(
-                            color: Colors.amber.shade800,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 18),
-
-                    // ==================================================
-                    // COMMENT
-                    // ==================================================
-                    const Text(
-                      'Your Comment',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 15,
-                      ),
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    TextField(
-                      controller: commentController,
-                      maxLines: 4,
-                      textInputAction: TextInputAction.newline,
-                      decoration: InputDecoration(
-                        hintText: 'Write your feedback...',
-                        alignLabelWithHint: true,
-                        prefixIcon: const Padding(
-                          padding: EdgeInsets.only(
-                            bottom: 55,
-                          ),
-                          child: Icon(
-                            Icons.comment_outlined,
-                            color: Color(0xff009688),
-                          ),
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(
-                            color: Color(0xff009688),
-                            width: 1.5,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    Navigator.pop(dialogContext);
-                  },
-                  child: const Text(
-                    'Cancel',
-                  ),
-                ),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: primaryColor,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  icon: const Icon(
-                    Icons.send,
-                    size: 17,
-                  ),
-                  label: const Text(
-                    'Submit',
-                  ),
-                  onPressed: () async {
-                    // ==================================================
-                    // COMMENT VALIDATION
-                    // ==================================================
-                    if (commentController.text.trim().isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Please write a comment',
-                          ),
-                        ),
-                      );
-                      return;
-                    }
-
-                    // Close dialog first
-                    Navigator.pop(dialogContext);
-
-                    // Send selected star rating
-                    await giveFeedback(
-                      tutorId,
-                      courseId,
-                      rating,
-                      commentController.text,
-                    );
-                  },
-                ),
-              ],
-            );
-          },
-        );
-      },
+      builder: (_) => FeedbackDialog(
+        name: tutorName,
+        course: courseName,
+        color: primaryColor,
+        commentRequired: true,
+        onSubmit: (stars, text) async {
+          rating = stars;
+          comment = text;
+        },
+      ),
     );
+
+    // Cancelled
+    if (rating == null || !mounted) return;
+
+    // Send selected star rating
+    await giveFeedback(tutorId, courseId, rating!, comment);
   }
 
   // ============================================================
@@ -1211,6 +1020,8 @@ class _StudentMyTutorState extends State<StudentMyTutor> {
                                                                 'tutorId'],
                                                             tutor[
                                                                 'courseId'],
+                                                            tutorName,
+                                                            courseName,
                                                           );
                                                         },
                                                       ),

@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:house_of_tutor/AttendanceWidgets.dart';
+import 'package:house_of_tutor/StudyGroupFees.dart';
 import 'package:house_of_tutor/services/api_client.dart';
 import 'package:house_of_tutor/services/api_config.dart';
 
@@ -1488,6 +1490,14 @@ class _ParentChildFeeState extends State<ParentChildFee> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Study group fees',
+            onPressed: () => openAttendancePage(
+              context,
+              const StudyGroupFees(isParent: true),
+            ),
+            icon: const Icon(Icons.groups_outlined, color: primaryColor),
+          ),
           IconButton(
             tooltip: 'Refresh',
             onPressed: isLoading ? null : fetchChildrenFee,

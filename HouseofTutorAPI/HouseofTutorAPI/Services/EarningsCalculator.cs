@@ -105,7 +105,8 @@ public static class EarningsCalculator
 
             var billedIds = billed.Select(c => c.RequestId).ToHashSet();
             foreach (var c in all.Where(c => !billedIds.Contains(c.RequestId)))
-                lines.Add(Line(key, fee?.FeeId, c, Money(DurationMinutes(c.Time) / 60m * rate), false));
+                lines.Add(Line(key, fee?.FeeId, c,
+                    c.Price ?? Money(DurationMinutes(c.Time) / 60m * rate * c.FeeMultiplier), false));
 
             lines = lines.OrderBy(l => l.ClassDate).ThenBy(l => l.RequestId).ToList();
             ledger.Lines.AddRange(lines);
@@ -215,15 +216,50 @@ public static class EarningsCalculator
         IsBilled = billed
     };
 
+    /// <summary>Adds the study group classes: one line per attending student and class, paid per group fee.</summary>
+    public static void AddGroupClasses(Ledger ledger, IEnumerable<GroupClassRecord> classes, IEnumerable<PaymentRecord> payments)
+    {
+        var paymentsByFee = payments.ToLookup(p => p.FeeId);
+        foreach (var fee in classes.GroupBy(c => (c.TutorId, c.StudentId, c.CourseId, c.GroupFeeId)))
+        {
+            var lines = fee.OrderBy(c => c.ClassDate).ThenBy(c => c.Time).Select(c => new EarningLine
+            {
+                TutorId = c.TutorId,
+                StudentId = c.StudentId,
+                CourseId = c.CourseId,
+                GroupFeeId = c.GroupFeeId,
+                GroupClassId = c.GroupClassId,
+                ClassDate = c.ClassDate,
+                ClassTime = c.Time,
+                DurationMinutes = DurationMinutes(c.Time),
+                Amount = c.Share,
+                IsBilled = c.GroupFeeId != null,
+                Status = Pending
+            }).ToList();
+            ledger.Lines.AddRange(lines);
+            if (fee.Key.GroupFeeId is int id)
+                Allocate(ledger, new Key(fee.Key.TutorId, fee.Key.StudentId, fee.Key.CourseId), lines, paymentsByFee[id].ToList());
+        }
+    }
+
+    // A group class has one line per student but is one class.
+    public static int CountClasses(IEnumerable<EarningLine> lines)
+    {
+        var list = lines.ToList();
+        return list.Count(l => l.RequestId != null)
+               + list.Where(l => l.GroupClassId != null).Select(l => l.GroupClassId).Distinct().Count();
+    }
+
     public static Totals Summarise(IEnumerable<EarningLine> lines)
     {
         var list = lines.ToList();
-        var classes = list.Where(l => l.RequestId != null).ToList();
+        var classes = list.Where(l => l.RequestId != null || l.GroupClassId != null).ToList();
+        var classCount = CountClasses(list);
         var total = list.Sum(l => l.Amount);
         var received = list.Sum(l => l.PaidAmount);
         return new Totals(total, received, total - received, list.Sum(l => l.ProcessingAmount),
-            list.Where(l => !l.IsBilled).Sum(l => l.Amount - l.PaidAmount), classes.Count,
-            classes.Count == 0 ? 0 : Money(classes.Sum(l => l.Amount) / classes.Count));
+            list.Where(l => !l.IsBilled).Sum(l => l.Amount - l.PaidAmount), classCount,
+            classCount == 0 ? 0 : Money(classes.Sum(l => l.Amount) / classCount));
     }
 
     public static DateOnly BucketStart(DateOnly date, string granularity) => granularity switch
@@ -260,7 +296,7 @@ public static class EarningsCalculator
             var total = rows.Sum(l => l.Amount);
             var paid = rows.Sum(l => l.PaidAmount);
             buckets.Add(new Bucket(start, total, paid, total - paid, received[start].Sum(t => t.Amount),
-                rows.Count(l => l.RequestId != null)));
+                CountClasses(rows)));
         }
         return buckets;
     }
@@ -274,7 +310,11 @@ public static class EarningsCalculator
 }
 
 public sealed record ClassRecord(int RequestId, int TutorId, int StudentId, int CourseId, int? RequestGroupId,
-    DateOnly? ClassDate, string? Time, string? Status, int? ParentRequestId);
+    DateOnly? ClassDate, string? Time, string? Status, int? ParentRequestId,
+    decimal FeeMultiplier = 1m, decimal? Price = null);
+
+public sealed record GroupClassRecord(int GroupClassId, int TutorId, int StudentId, int CourseId,
+    DateOnly ClassDate, string Time, decimal Share, int? GroupFeeId);
 
 public sealed record FeeRecord(int FeeId, int TutorId, int StudentId, int CourseId, decimal TotalFee, DateTime? CreatedDate);
 
@@ -292,6 +332,8 @@ public sealed class EarningLine
     public int CourseId { get; init; }
     public int? FeeId { get; init; }
     public int? RequestId { get; init; }
+    public int? GroupFeeId { get; init; }
+    public int? GroupClassId { get; init; }
     public DateOnly? ClassDate { get; init; }
     public string? ClassTime { get; init; }
     public int DurationMinutes { get; init; }

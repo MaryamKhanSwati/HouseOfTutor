@@ -54,6 +54,7 @@ public sealed class StudentAssessmentController : ControllerBase
                 a.AssessmentType,
                 a.Description,
                 a.Instructions,
+                a.QuestionFileName,
                 courseTitle = courses.GetValueOrDefault(a.CourseId, "Untitled course"),
                 tutorName = tutors.GetValueOrDefault(a.TutorId, "Tutor"),
                 topics = a.Topics.Select(t => topicNames.GetValueOrDefault(t.TopicId, "Topic")),

@@ -36,7 +36,8 @@ public static class AttendanceReports
         var result = new List<object>();
         foreach (var g in groups)
         {
-            var mine = records.Where(r => r.StudyGroupId == g.StudyGroupId).ToList();
+            var mine = records.Where(r => r.StudyGroupId == g.StudyGroupId
+                                          && AttendanceRules.Counted(r.AttendanceStatus)).ToList();
             int attended = mine.Count(r => AttendanceRules.Attended(r.AttendanceStatus));
             var missed = await db.MissedTopics(g.CourseId, new[] { studentId });
             result.Add(new
@@ -51,6 +52,63 @@ public static class AttendanceReports
                 MissedClasses = mine.Count - attended,
                 AttendancePercentage = Percent(attended, mine.Count),
                 OutstandingTopics = missed.Count(m => m.StudyGroupId == g.StudyGroupId && m.IsOutstanding)
+            });
+        }
+        return result;
+    }
+
+    private const double LowAttendancePercent = 75;
+    private const int LowAttendanceMinClasses = 3; // one missed class is not enough for a warning
+
+    /// <summary>One row per course over one-to-one, group and make-up classes, with topic progress.</summary>
+    public static async Task<List<object>> CourseSummary(this HouseofTutorContext db, int studentId)
+    {
+        var records = await (
+            from a in db.IndividualClassAttendances.AsNoTracking()
+            join r in db.Requests on a.RequestId equals r.RequestId
+            where a.StudentId == studentId
+            select new { a.CourseId, Status = (string?)a.AttendanceStatus, r.LeaveStatus }).ToListAsync();
+        records.AddRange(await (
+            from a in db.GroupClassAttendances.AsNoTracking()
+            join c in db.GroupClasses on a.GroupClassId equals c.GroupClassId
+            where a.StudentId == studentId && c.Status == "Completed"
+            select new { c.CourseId, Status = (string?)a.AttendanceStatus, LeaveStatus = (string?)null }).ToListAsync());
+        records.AddRange(await (
+            from s in db.MakeupClassStudents.AsNoTracking()
+            join m in db.MakeupClasses on s.MakeupClassId equals m.MakeupClassId
+            where s.StudentId == studentId && m.Status == "Completed" && s.AttendanceStatus != null
+                  && s.InvitationStatus != "Rejected"
+            select new { m.CourseId, Status = s.AttendanceStatus, LeaveStatus = (string?)null }).ToListAsync());
+
+        var ids = records.Select(r => r.CourseId).Distinct().ToList();
+        var courses = await db.Courses.AsNoTracking().Where(c => ids.Contains(c.CourseId))
+            .OrderBy(c => c.CourseTitle)
+            .Select(c => new
+            {
+                c.CourseId,
+                c.CourseTitle,
+                Topics = db.CourseTopics.Count(t => t.CourseId == c.CourseId && t.Status == "Active")
+            }).ToListAsync();
+
+        var result = new List<object>();
+        foreach (var c in courses)
+        {
+            var mine = records.Where(r => r.CourseId == c.CourseId).ToList();
+            var counted = mine.Where(r => AttendanceRules.Counted(r.Status, r.LeaveStatus)).ToList();
+            int attended = counted.Count(r => AttendanceRules.Attended(r.Status));
+            double percent = Percent(attended, counted.Count);
+            result.Add(new
+            {
+                c.CourseId,
+                c.CourseTitle,
+                TotalClasses = counted.Count,
+                AttendedClasses = attended,
+                MissedClasses = counted.Count - attended,
+                ExcusedClasses = mine.Count - counted.Count,
+                AttendancePercentage = percent,
+                LowAttendance = counted.Count >= LowAttendanceMinClasses && percent < LowAttendancePercent,
+                TopicsDone = c.Topics - (await db.LeftTopics(studentId, c.CourseId)).Count,
+                TopicsTotal = c.Topics
             });
         }
         return result;
@@ -89,6 +147,7 @@ public static class AttendanceReports
         var names = await db.TopicNames(classTopics.Select(t => t.TopicId));
         var studentNames = await db.StudentNames(new[] { studentId });
         int attended = classes.Count(c => AttendanceRules.Attended(c.AttendanceStatus));
+        int counted = classes.Count(c => AttendanceRules.Counted(c.AttendanceStatus));
 
         return new
         {
@@ -99,10 +158,10 @@ public static class AttendanceReports
             group.TutorName,
             StudentId = studentId,
             StudentName = studentNames.GetValueOrDefault(studentId, "Student"),
-            TotalClasses = classes.Count,
+            TotalClasses = counted,
             AttendedClasses = attended,
-            MissedClasses = classes.Count - attended,
-            AttendancePercentage = Percent(attended, classes.Count),
+            MissedClasses = counted - attended,
+            AttendancePercentage = Percent(attended, counted),
             AbsentDates = classes.Where(c => !AttendanceRules.Attended(c.AttendanceStatus))
                 .Select(c => new { c.ClassDate, c.AttendanceStatus }),
             Classes = classes.Select(c => new
@@ -137,22 +196,24 @@ public static class AttendanceReports
             .OrderByDescending(m => m.ClassDate).ThenByDescending(m => m.StartTime)
             .AsNoTracking().ToListAsync();
 
-        var groupIds = classes.Select(m => m.StudyGroupId).Distinct().ToList();
-        var groups = await (
-            from g in db.StudyGroups
-            join c in db.Courses on g.CourseId equals c.CourseId
-            join t in db.Tutors on g.TutorId equals t.TutorId
+        var classIds = classes.Select(m => m.MakeupClassId).ToList();
+        var info = await (
+            from m in db.MakeupClasses
+            join c in db.Courses on m.CourseId equals c.CourseId
+            join t in db.Tutors on m.TutorId equals t.TutorId
             join u in db.Users on t.UserId equals u.UserId
-            where groupIds.Contains(g.StudyGroupId)
-            select new { g.StudyGroupId, g.GroupName, c.CourseTitle, TutorName = u.FullName })
-            .ToDictionaryAsync(x => x.StudyGroupId);
+            where classIds.Contains(m.MakeupClassId)
+            select new { m.MakeupClassId, GroupName = (string?)m.StudyGroup!.GroupName, c.CourseTitle,
+                TutorName = u.FullName, CanBookRoom = t.TeachingMode == "Non-Visiting" })
+            .ToDictionaryAsync(x => x.MakeupClassId);
 
         var rooms = await (
             from b in db.LtRoomBookings
             join r in db.LtRooms on b.LtRoomId equals r.LtRoomId
-            where b.StudyGroupId != null && groupIds.Contains(b.StudyGroupId.Value)
-                      && b.ClassDate != null && b.Status != "Cancelled"
-            select new { b.StudyGroupId, b.ClassDate, b.StartTime, r.RoomName }).ToListAsync();
+            where b.ClassDate != null && b.Status != "Cancelled"
+                  && db.MakeupClasses.Any(m => classIds.Contains(m.MakeupClassId) && m.TutorId == b.TutorId
+                      && m.ClassDate == b.ClassDate && m.StartTime == b.StartTime)
+            select new { b.TutorId, b.StudyGroupId, b.StudentId, b.ClassDate, b.StartTime, r.RoomName }).ToListAsync();
 
         var topicNames = await db.TopicNames(classes.SelectMany(m => m.Topics).Select(t => t.TopicId));
         var studentNames = await db.StudentNames(classes.SelectMany(m => m.Students).Select(s => s.StudentId));
@@ -161,16 +222,18 @@ public static class AttendanceReports
         {
             m.MakeupClassId,
             m.StudyGroupId,
-            groups[m.StudyGroupId].GroupName,
+            m.StudentId,
+            info[m.MakeupClassId].GroupName,
             m.CourseId,
-            groups[m.StudyGroupId].CourseTitle,
-            groups[m.StudyGroupId].TutorName,
+            info[m.MakeupClassId].CourseTitle,
+            info[m.MakeupClassId].TutorName,
+            info[m.MakeupClassId].CanBookRoom,
             m.ClassDate,
             m.StartTime,
             m.EndTime,
             m.Status,
             m.Remarks,
-            RoomName = rooms.FirstOrDefault(r => r.StudyGroupId == m.StudyGroupId &&
+            RoomName = rooms.FirstOrDefault(r => r.TutorId == m.TutorId && r.StudyGroupId == m.StudyGroupId && r.StudentId == m.StudentId &&
                 r.ClassDate == m.ClassDate && r.StartTime == m.StartTime)?.RoomName,
             Topics = m.Topics.Select(t => new { t.TopicId, TopicName = topicNames[t.TopicId] }),
             Students = m.Students

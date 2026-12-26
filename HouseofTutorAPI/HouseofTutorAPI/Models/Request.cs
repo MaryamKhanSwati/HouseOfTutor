@@ -42,6 +42,14 @@ public partial class Request
 
     public int? StudyGroupId { get; set; }
 
+    // Leave asked for this class: null | Pending | Approved | Rejected
+    public string? LeaveStatus { get; set; }
+
+    public string? LeaveReason { get; set; }
+
+    // Agreed at booking: 2 = beyond the tutor's normal radius. Null = booked before this was saved
+    public decimal? FeeMultiplier { get; set; }
+
     public virtual Course? Course { get; set; }
 
     public virtual RequestGroup? RequestGroup { get; set; }

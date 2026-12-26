@@ -158,7 +158,7 @@ namespace HouseofTutorAPI.Controllers
 
                     where
                         tutorIds.Contains(tc.TutorId) &&
-                        tc.GradeVerificationStatus != "Rejected"
+                        tc.GradeVerificationStatus == "Verified"
 
                     orderby c.CourseTitle
 

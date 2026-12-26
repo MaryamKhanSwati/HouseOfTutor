@@ -658,8 +658,8 @@ namespace HouseofTutorAPI.Controllers
                 // A Tutor_Course row is the existing record that says a tutor
                 // teaches the selected course. Approved is the current admin
                 // status; Active is retained for existing/seeded records.
-                // Rejected course verification is not eligible. Pending stays
-                // visible for compatibility with the existing tutor search.
+                // Only subjects verified by the admin are eligible. Pending and
+                // Rejected ones are hidden.
                 var eligibleTutors = await
                 (
                     from tc in db.TutorCourses.AsNoTracking()
@@ -673,7 +673,7 @@ namespace HouseofTutorAPI.Controllers
                         (t.TeachingMode == "Visiting" ||
                          t.TeachingMode == "Non-Visiting") &&
                         u.AccountStatus == "Active" &&
-                        tc.GradeVerificationStatus != "Rejected"
+                        tc.GradeVerificationStatus == "Verified"
                     select new
                     {
                         TutorId = t.TutorId,
@@ -1065,6 +1065,7 @@ namespace HouseofTutorAPI.Controllers
 
                         where
                             tc.CourseId == courseId &&
+                            tc.GradeVerificationStatus == "Verified" &&
                             t.TeachingMode == "Visiting" &&
                             (t.Status == "Approved" || t.Status == "Active") &&
                             u.AccountStatus == "Active"
@@ -1813,7 +1814,7 @@ namespace HouseofTutorAPI.Controllers
                     where
                         selectedIds.Contains(t.TutorId) &&
                         tc.CourseId == courseId &&
-                        tc.GradeVerificationStatus != "Rejected" &&
+                        tc.GradeVerificationStatus == "Verified" &&
                         (t.Status == "Approved" || t.Status == "Active") &&
                         u.AccountStatus == "Active"
 
@@ -2208,7 +2209,7 @@ namespace HouseofTutorAPI.Controllers
 
                     where
                         tc.TutorId == tutorId &&
-                        tc.GradeVerificationStatus != "Rejected"
+                        tc.GradeVerificationStatus == "Verified"
 
                     orderby c.CourseTitle
 
@@ -2652,6 +2653,7 @@ namespace HouseofTutorAPI.Controllers
 
                         where
                             tc.CourseId == courseId &&
+                            tc.GradeVerificationStatus == "Verified" &&
                             t.TeachingMode == "Non-Visiting" &&
                             (t.Status == "Approved" || t.Status == "Active")
 
@@ -3695,6 +3697,28 @@ namespace HouseofTutorAPI.Controllers
                     });
                 }
 
+                // Every selected tutor must be admin-verified for this subject.
+                var verifiedTutorIds = await db.TutorCourses
+                    .Where(tc =>
+                        tc.CourseId == dto.course_id &&
+                        selectedTutorIds.Contains(tc.TutorId) &&
+                        tc.GradeVerificationStatus == "Verified")
+                    .Select(tc => tc.TutorId)
+                    .ToListAsync();
+
+                var unverifiedTutorIds = selectedTutorIds
+                    .Except(verifiedTutorIds)
+                    .ToList();
+
+                if (unverifiedTutorIds.Any())
+                {
+                    return BadRequest(new
+                    {
+                        message = "One or more tutors are not approved by admin for this subject.",
+                        unverified_tutor_ids = unverifiedTutorIds
+                    });
+                }
+
                 // =========================================
                 // STEP 11.5: VALIDATE SLOTS ARE COMMON AND FREE
                 //
@@ -3939,8 +3963,14 @@ namespace HouseofTutorAPI.Controllers
                     // CREATE REQUEST
                     // =====================================
 
+                    var bookedTutor = await db.Tutors.AsNoTracking()
+                        .FirstOrDefaultAsync(t => t.TutorId == tutorSlot.tutor_id);
+
                     var tutorRequest = new Request
                     {
+                        // Saved now, so a later change of radius or location cannot change the fee.
+                        FeeMultiplier = BookingFees.ForLocation(bookedTutor, student),
+
                         StudentId = student.StudentId,
 
                         TutorId = tutorSlot.tutor_id,
@@ -4997,6 +5027,7 @@ namespace HouseofTutorAPI.Controllers
                     RequestGroupId = oldRequest.RequestGroupId,
 
                     TutorSequence = oldRequest.TutorSequence,
+                    FeeMultiplier = oldRequest.FeeMultiplier,
 
                     StudyGroupId = oldRequest.StudyGroupId
                 };
@@ -5257,6 +5288,7 @@ namespace HouseofTutorAPI.Controllers
                     RequestGroupId = oldRequest.RequestGroupId,
 
                     TutorSequence = oldRequest.TutorSequence,
+                    FeeMultiplier = oldRequest.FeeMultiplier,
 
                     StudyGroupId = oldRequest.StudyGroupId
                 };
@@ -7572,8 +7604,13 @@ namespace HouseofTutorAPI.Controllers
                 var payments = (
                     from payment in db.Payments
 
-                    join fee in db.StudentCourseFees
-                        on payment.FeeId equals fee.FeeId
+                    // A payment belongs to a course fee or to a study group fee.
+                    let fee = new
+                    {
+                        StudentId = payment.GroupFeeId == null ? payment.Fee!.StudentId : payment.GroupFee!.StudentId,
+                        TutorId = payment.GroupFeeId == null ? payment.Fee!.TutorId : payment.GroupFee!.TutorId,
+                        CourseId = payment.GroupFeeId == null ? payment.Fee!.CourseId : payment.GroupFee!.CourseId
+                    }
 
                     join course in db.Courses
                         on fee.CourseId equals course.CourseId
@@ -7592,6 +7629,8 @@ namespace HouseofTutorAPI.Controllers
                     {
                         payment.PaymentId,
                         payment.FeeId,
+                        payment.GroupFeeId,
+                        GroupName = (string?)payment.GroupFee!.StudyGroup.GroupName,
                         Course = course.CourseTitle,
                         Tutor = tutorUser.FullName,
                         payment.Amount,
@@ -7620,11 +7659,14 @@ namespace HouseofTutorAPI.Controllers
                 decimal totalFee = db.StudentCourseFees
                     .Where(f => f.StudentId == student.StudentId)
                     .Sum(f => (decimal?)f.TotalFee) ?? 0;
+                totalFee += db.StudyGroupFees
+                    .Where(f => f.StudentId == student.StudentId)
+                    .Sum(f => (decimal?)f.Amount) ?? 0;
 
                 decimal totalPaid = db.Payments
                     .Where(p =>
-                        p.FeeId != null &&
-                        feeIds.Contains(p.FeeId.Value) &&
+                        ((p.FeeId != null && feeIds.Contains(p.FeeId.Value)) ||
+                         p.GroupFee!.StudentId == student.StudentId) &&
                         (p.PaymentStatus == "Accepted" ||
                          p.TutorStatus == "Received"))
                     .Sum(p => (decimal?)p.Amount) ?? 0;
@@ -8681,7 +8723,8 @@ namespace HouseofTutorAPI.Controllers
 
                     // Tutor must have at least one course assigned.
                     db.TutorCourses.Any(tc =>
-                        tc.TutorId == t.TutorId))
+                        tc.TutorId == t.TutorId &&
+                        tc.GradeVerificationStatus == "Verified"))
                 .Select(t => new
                 {
                     tutorId = t.TutorId,
@@ -8741,6 +8784,7 @@ namespace HouseofTutorAPI.Controllers
             var courses = await db.TutorCourses
                 .Where(tc =>
                     tc.TutorId == tutorId &&
+                    tc.GradeVerificationStatus == "Verified" &&
                     db.Requests.Any(r =>
                         r.StudentId == student.StudentId &&
                         r.TutorId == tutorId &&
@@ -8805,7 +8849,8 @@ namespace HouseofTutorAPI.Controllers
             // The selected tutor must teach this course.
             bool tutorTeachesCourse = await db.TutorCourses.AnyAsync(tc =>
                 tc.TutorId == model.TutorId &&
-                tc.CourseId == model.CourseId);
+                tc.CourseId == model.CourseId &&
+                tc.GradeVerificationStatus == "Verified");
 
             if (!tutorTeachesCourse)
             {
@@ -10312,9 +10357,9 @@ namespace HouseofTutorAPI.Controllers
 
         public string Phone { get; set; }
 
-        public string Cnic { get; set; }
+        public string? Cnic { get; set; }
 
-        public string Location { get; set; }
+        public string? Location { get; set; }
 
         public double? Latitude { get; set; }
 

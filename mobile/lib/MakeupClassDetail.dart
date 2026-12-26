@@ -85,6 +85,51 @@ class _MakeupClassDetailState extends State<MakeupClassDetail> {
     await _run(() => AttendanceService.cancelMakeupClass(widget.makeupClassId));
   }
 
+  Future<void> _changeRoom(MakeupClassItem item) async {
+    const noRoom = LtRoomOption(ltRoomId: 0, roomName: 'No room');
+    setState(() => _busy = true);
+    final List<LtRoomOption> rooms;
+    try {
+      rooms = await AttendanceService.freeRooms(
+          item.classDate, item.startTime, item.endTime);
+    } catch (error) {
+      if (mounted) {
+        showAttendanceMessage(context, error.toString(), error: true);
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!mounted) return;
+
+    final options = [
+      for (final room in rooms)
+        if (room.roomName != item.roomName) room,
+      if (item.roomName != null) noRoom,
+    ];
+    if (options.isEmpty) {
+      return showAttendanceMessage(
+          context, 'No other LT room is free at this time.',
+          error: true);
+    }
+    final picked = await showDialog<LtRoomOption>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Change Room'),
+        children: [
+          for (final room in options)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, room),
+              child: Text(room.roomName),
+            ),
+        ],
+      ),
+    );
+    if (picked == null || !mounted) return;
+    await _run(() => AttendanceService.changeMakeupRoom(
+        widget.makeupClassId, picked == noRoom ? null : picked.ltRoomId));
+  }
+
   @override
   Widget build(BuildContext context) {
     return AttendancePage<MakeupClassItem>(
@@ -100,7 +145,7 @@ class _MakeupClassDetailState extends State<MakeupClassDetail> {
           AttendanceCard(
             children: [
               AttendanceTitle(item.courseTitle, status: item.status),
-              AttendanceNote('Group: ${item.groupName}'),
+              AttendanceNote(item.isOneToOne ? 'One-to-one class' : 'Group: ${item.groupName}'),
               AttendanceNote('Tutor: ${item.tutorName}'),
               AttendanceNote('Date: ${niceDate(item.classDate)}'),
               AttendanceNote(
@@ -153,6 +198,12 @@ class _MakeupClassDetailState extends State<MakeupClassDetail> {
               'Attendance can be saved on or after the class date.',
             ),
           ],
+          if (_isTutor && item.status == 'Scheduled' && item.canBookRoom)
+            AttendanceButton(
+              title: item.roomName == null ? 'Choose Room' : 'Change Room',
+              outlined: true,
+              onPressed: _busy ? null : () => _changeRoom(item),
+            ),
           if (_isTutor && item.status == 'Scheduled')
             AttendanceButton(
               title: 'Cancel Class',

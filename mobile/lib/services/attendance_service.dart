@@ -354,6 +354,59 @@ class StudentGroupSummary {
       );
 }
 
+/// One course over one-to-one, group and make-up classes.
+class CourseAttendance {
+  const CourseAttendance({
+    required this.courseTitle,
+    required this.figures,
+    required this.excusedClasses,
+    required this.lowAttendance,
+    required this.topicsDone,
+    required this.topicsTotal,
+  });
+
+  final String courseTitle;
+  final AttendanceFigures figures;
+
+  /// Excused or on approved leave, so left out of the percentage.
+  final int excusedClasses;
+  final bool lowAttendance;
+  final int topicsDone;
+  final int topicsTotal;
+
+  factory CourseAttendance.fromJson(Map<dynamic, dynamic> json) =>
+      CourseAttendance(
+        courseTitle: _str(json['courseTitle'], 'Course'),
+        figures: AttendanceFigures.fromJson(json),
+        excusedClasses: _int(json['excusedClasses']),
+        lowAttendance: json['lowAttendance'] == true,
+        topicsDone: _int(json['topicsDone']),
+        topicsTotal: _int(json['topicsTotal']),
+      );
+}
+
+/// A time when the tutor and the chosen students are all free.
+class MakeupSlot {
+  const MakeupSlot({
+    required this.classDate,
+    required this.startTime,
+    required this.endTime,
+  });
+
+  final String classDate;
+  final String startTime;
+  final String endTime;
+
+  factory MakeupSlot.fromJson(Map<dynamic, dynamic> json) => MakeupSlot(
+        classDate: _str(json['classDate']),
+        startTime: _str(json['startTime']),
+        endTime: _str(json['endTime']),
+      );
+
+  String get label =>
+      '${niceDate(classDate)}, ${niceTimeRange(startTime, endTime)}';
+}
+
 class ReportClass {
   const ReportClass({
     required this.classDate,
@@ -462,6 +515,7 @@ class StudentAttendanceReport {
 class MakeupClassItem {
   const MakeupClassItem({
     required this.makeupClassId,
+    this.isOneToOne = false,
     required this.groupName,
     required this.courseTitle,
     required this.tutorName,
@@ -473,9 +527,13 @@ class MakeupClassItem {
     required this.students,
     this.remarks,
     this.roomName,
+    this.canBookRoom = false,
   });
 
   final int makeupClassId;
+
+  /// Booked for one student instead of a study group.
+  final bool isOneToOne;
   final String groupName;
   final String courseTitle;
   final String tutorName;
@@ -487,13 +545,18 @@ class MakeupClassItem {
   final String status;
   final String? remarks;
   final String? roomName;
+
+  /// LT rooms belong to Non-Visiting tutors only.
+  final bool canBookRoom;
   final List<TopicItem> topics;
   final List<StudentMark> students;
 
   factory MakeupClassItem.fromJson(Map<dynamic, dynamic> json) =>
       MakeupClassItem(
         makeupClassId: _int(json['makeupClassId']),
-        groupName: _str(json['groupName'], 'Study Group'),
+        isOneToOne: json['studentId'] != null,
+        groupName: _str(json['groupName'],
+            json['studentId'] != null ? 'One-to-one' : 'Study Group'),
         courseTitle: _str(json['courseTitle'], 'Course'),
         tutorName: _str(json['tutorName'], 'Tutor'),
         classDate: _str(json['classDate']),
@@ -502,6 +565,7 @@ class MakeupClassItem {
         status: _str(json['status'], 'Scheduled'),
         remarks: _strOrNull(json['remarks']),
         roomName: _strOrNull(json['roomName']),
+        canBookRoom: json['canBookRoom'] == true,
         topics: _list(json['topics'], TopicItem.fromJson),
         students: _list(json['students'], StudentMark.fromJson),
       );
@@ -765,6 +829,14 @@ class AttendanceService {
         StudentGroupSummary.fromJson,
       );
 
+  /// Every course of the student, with the low attendance warning.
+  static Future<List<CourseAttendance>> courses({int? childId}) => _readList(
+        ApiClient.get(childId == null
+            ? '/api/Attendance/student/courses'
+            : '/api/Attendance/parent/children/$childId/courses'),
+        CourseAttendance.fromJson,
+      );
+
   /// [studentId] is required for tutors and parents.
   static Future<StudentAttendanceReport> report({
     required AttendanceRole role,
@@ -822,6 +894,38 @@ class AttendanceService {
         LtRoomOption.fromJson,
       );
 
+  /// Only the rooms that can still be booked at this date and time.
+  static Future<List<LtRoomOption>> freeRooms(
+    String date,
+    String start,
+    String end,
+  ) =>
+      _readList(
+        ApiClient.get(
+          '/api/MakeupClass/tutor/rooms?date=$date'
+          '&start=${Uri.encodeQueryComponent(start)}'
+          '&end=${Uri.encodeQueryComponent(end)}',
+        ),
+        LtRoomOption.fromJson,
+      );
+
+  static Future<List<MakeupSlot>> makeupSlots(Iterable<int> studentIds) =>
+      _readList(
+        ApiClient.get(
+          '/api/MakeupClass/tutor/slots'
+          '?${studentIds.map((id) => 'studentIds=$id').join('&')}',
+        ),
+        MakeupSlot.fromJson,
+      );
+
+  static Future<String> changeMakeupRoom(int makeupClassId, int? ltRoomId) =>
+      _readMessage(
+        ApiClient.put('/api/MakeupClass/tutor/$makeupClassId/room', {
+          'ltRoomId': ltRoomId,
+        }),
+        'Room changed.',
+      );
+
   static Future<List<MissedTopicOption>> missedTopics(int groupId) => _readList(
         ApiClient.get('/api/MakeupClass/tutor/groups/$groupId/missed-topics'),
         MissedTopicOption.fromJson,
@@ -840,7 +944,9 @@ class AttendanceService {
       );
 
   static Future<String> createMakeupClass({
-    required int groupId,
+    int? groupId,
+    int? studentId,
+    int? courseId,
     required String classDate,
     required String startTime,
     required String endTime,
@@ -852,6 +958,8 @@ class AttendanceService {
       _readMessage(
         ApiClient.post('/api/MakeupClass/tutor', {
           'studyGroupId': groupId,
+          'studentId': studentId,
+          'courseId': courseId,
           'classDate': classDate,
           'startTime': startTime,
           'endTime': endTime,

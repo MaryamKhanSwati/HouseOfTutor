@@ -9,6 +9,11 @@ public partial class Payment
 
     public int? FeeId { get; set; }
 
+    // Set instead of FeeId when the payment is for a study group fee
+    public int? GroupFeeId { get; set; }
+
+    public virtual StudyGroupFee? GroupFee { get; set; }
+
     public decimal? Amount { get; set; }
 
     public string? PaymentType { get; set; }

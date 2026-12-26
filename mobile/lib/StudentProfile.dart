@@ -1147,20 +1147,45 @@ class _EditStudentProfileDialogState extends State<_EditStudentProfileDialog> {
                       onPressed: _saving
                           ? null
                           : () async {
+                              final double? lat = double.tryParse(
+                                  _latitudeController.text.trim());
+                              final double? lng = double.tryParse(
+                                  _longitudeController.text.trim());
+
                               final LatLng? picked =
                                   await Navigator.push<LatLng>(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (_) => const MapLocationScreen(),
+                                  builder: (_) => MapLocationScreen(
+                                    initialLocation:
+                                        lat != null && lng != null
+                                            ? LatLng(lat, lng)
+                                            : null,
+                                  ),
                                 ),
                               );
-                              if (picked != null && mounted) {
-                                setState(() {
-                                  _latitudeController.text =
-                                      picked.latitude.toStringAsFixed(6);
-                                  _longitudeController.text =
-                                      picked.longitude.toStringAsFixed(6);
-                                });
+                              if (picked == null || !mounted) return;
+
+                              setState(() {
+                                _latitudeController.text =
+                                    picked.latitude.toStringAsFixed(6);
+                                _longitudeController.text =
+                                    picked.longitude.toStringAsFixed(6);
+                              });
+
+                              // Save stays disabled until the place name arrives.
+                              setState(() => _saving = true);
+                              final String? address = await addressFor(picked);
+                              if (!mounted) return;
+                              setState(() => _saving = false);
+
+                              if (address == null) {
+                                widget.onError(
+                                  'Could not find the place name. '
+                                  'Please type the City / Location.',
+                                );
+                              } else {
+                                _locationController.text = address;
                               }
                             },
                       icon: Icon(Icons.map_outlined, color: _mainColor),

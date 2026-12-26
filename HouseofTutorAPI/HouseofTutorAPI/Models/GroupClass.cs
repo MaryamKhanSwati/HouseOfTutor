@@ -23,6 +23,9 @@ public partial class GroupClass
 
     public TimeOnly EndTime { get; set; }
 
+    // Tutor rate x hours when attendance was saved; null = never charged
+    public decimal? SessionPrice { get; set; }
+
     // Scheduled | Completed | Cancelled
     public string Status { get; set; } = "Scheduled";
 

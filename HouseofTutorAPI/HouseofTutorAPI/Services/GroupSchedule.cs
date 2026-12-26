@@ -12,6 +12,22 @@ public record ScheduledClass(int RequestId, DateOnly ClassDate, TimeOnly StartTi
 /// </summary>
 public static class GroupSchedule
 {
+    /// <summary>
+    /// Classes that are only between a tutor and one student. A running study group uses its creator's
+    /// classes as its timetable, so those (and a member's own class in the same slot) are left out.
+    /// </summary>
+    public static IQueryable<Request> OneToOneClasses(this HouseofTutorContext db)
+    {
+        var running = db.StudyGroups.Where(g => g.Status != "Cancelled" && g.Status != "Completed");
+        return db.Requests.Where(r => r.StudyGroupId == null && !running.Any(g =>
+            g.TutorId == r.TutorId && g.CourseId == r.CourseId
+            && (g.CreatedByStudentId == r.StudentId
+                || (g.StudyGroupMembers.Any(m => m.StudentId == r.StudentId && m.Status == "Active")
+                    && db.Requests.Any(c => c.StudentId == g.CreatedByStudentId && c.TutorId == r.TutorId
+                        && c.CourseId == r.CourseId && c.ClassDate == r.ClassDate && c.Time == r.Time
+                        && (c.Status == "Accepted" || c.Status == "Complete"))))));
+    }
+
     public static async Task<List<ScheduledClass>> ScheduledClasses(this HouseofTutorContext db, StudyGroup group)
     {
         var rows = await db.Requests

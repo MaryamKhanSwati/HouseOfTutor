@@ -149,13 +149,16 @@ public sealed class CourseLeaveService
                 .Select(r => r.ParentRequestId!.Value)
                 .ToHashSet();
 
+            // Classes paid through a study group fee are not charged again here.
+            var groupBilled = await _db.GroupBilledRequests(new[] { assignedTutorId.Value }, cancellationToken);
+
             var completedRequests = assignedRequests
                 .Where(r => IsStatus(r.Status, "Complete") &&
                             !supersededRequestIds.Contains(r.RequestId))
                 .ToList();
 
             decimal totalHours = 0m;
-            foreach (var completedRequest in completedRequests)
+            foreach (var completedRequest in completedRequests.Where(r => !groupBilled.Contains(r.RequestId)))
             {
                 if (!TryGetClassHours(completedRequest.Time, out var classHours))
                 {
@@ -193,7 +196,12 @@ public sealed class CourseLeaveService
                         t => t.TutorId == assignedTutorId.Value,
                         cancellationToken);
 
-                if (assignedTutor != null && assignedTutor.TeachOutsideRadius)
+                // The multiplier agreed at booking decides; older bookings use the locations.
+                if (BookingFees.Agreed(completedRequests) is decimal agreed)
+                {
+                    hourlyRate *= agreed;
+                }
+                else if (assignedTutor != null && assignedTutor.TeachOutsideRadius)
                 {
                     var radiusMatch = ExtendedRadiusPolicy.EvaluateMatch(
                         assignedTutor,
@@ -213,6 +221,9 @@ public sealed class CourseLeaveService
                 totalHours * hourlyRate,
                 2,
                 MidpointRounding.AwayFromZero);
+            // One-to-one make-up classes of this booking are part of the course fee.
+            payableAmount += await _db.OneToOneMakeupFee(assignedTutorId.Value, group.StudentId, group.CourseId,
+                new int?[] { requestGroupId }, cancellationToken);
 
             var fee = await _db.StudentCourseFees
                 .SingleOrDefaultAsync(

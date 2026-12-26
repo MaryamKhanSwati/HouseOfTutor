@@ -552,6 +552,12 @@ namespace HouseofTutorAPI.Controllers
                         minRate = c.AdminSetMinHourlyRate,
                         maxRate = c.AdminSetMaxHourlyRate,
 
+                        // Fee ranges per tutor type; old courses fall back to the common range
+                        visitingMinRate = c.VisitingAdminSetMinHourlyRate ?? c.AdminSetMinHourlyRate,
+                        visitingMaxRate = c.VisitingAdminSetMaxHourlyRate ?? c.AdminSetMaxHourlyRate,
+                        nonVisitingMinRate = c.NonVisitingAdminSetMinHourlyRate ?? c.AdminSetMinHourlyRate,
+                        nonVisitingMaxRate = c.NonVisitingAdminSetMaxHourlyRate ?? c.AdminSetMaxHourlyRate,
+
                         // Programming subject or not
                         isProgramming = c.IsProgramming,
 
@@ -697,6 +703,7 @@ namespace HouseofTutorAPI.Controllers
                         c.CourseTitle.ToLower() == courseTitle.ToLower());
 
                 bool courseCreated = false;
+                bool feesUpdated = false;
 
                 // =========================================
                 // 4. CREATE NEW COURSE
@@ -778,6 +785,18 @@ namespace HouseofTutorAPI.Controllers
                     // 5. UPDATE EXISTING COURSE
                     // =========================================
 
+                    var feeError = ApplyCourseFees(course, dto.MinRate, dto.MaxRate,
+                        dto.VisitingMinRate, dto.VisitingMaxRate,
+                        dto.NonVisitingMinRate, dto.NonVisitingMaxRate);
+
+                    if (feeError != null)
+                    {
+                        return BadRequest(new { message = feeError });
+                    }
+
+                    feesUpdated = db.Entry(course).Properties
+                        .Any(p => p.IsModified && p.Metadata.Name.EndsWith("HourlyRate"));
+
                     course.StandardDurationWeeks =
                         dto.StandardDurationWeeks;
 
@@ -835,7 +854,11 @@ namespace HouseofTutorAPI.Controllers
                 {
                     success = true,
 
-                    message = "Course added successfully.",
+                    message = courseCreated
+                        ? "Subject added successfully."
+                        : feesUpdated
+                            ? $"{course.CourseTitle} already exists. The new course code was added and its fees were updated."
+                            : $"{course.CourseTitle} already exists. The new course code was added.",
 
                     courseCreated = courseCreated,
 
@@ -960,70 +983,13 @@ namespace HouseofTutorAPI.Controllers
                 // 4. VALIDATE RATES
                 // =========================================
 
-                // Pair completeness / >0 / min<=max for every supplied pair.
-                var feeError = FeeRangeHelper.ValidateFeeRanges(
-                    dto.MinRate, dto.MaxRate,
+                var feeError = ApplyCourseFees(course, dto.MinRate, dto.MaxRate,
                     dto.VisitingMinRate, dto.VisitingMaxRate,
                     dto.NonVisitingMinRate, dto.NonVisitingMaxRate);
 
                 if (feeError != null)
                 {
                     return BadRequest(new { message = feeError });
-                }
-
-                bool anyRateSupplied =
-                    dto.MinRate.HasValue || dto.MaxRate.HasValue ||
-                    dto.VisitingMinRate.HasValue || dto.VisitingMaxRate.HasValue ||
-                    dto.NonVisitingMinRate.HasValue || dto.NonVisitingMaxRate.HasValue;
-
-                if (anyRateSupplied)
-                {
-                    // Validate the MERGED result (supplied value wins, else
-                    // existing type pair, else legacy pair) so an admin who
-                    // edits only the Visiting pair is still checked against
-                    // the stored Non-Visiting pair, and vice versa.
-                    decimal? mergedVisitingMin =
-                        dto.VisitingMinRate ?? course.VisitingAdminSetMinHourlyRate ?? course.AdminSetMinHourlyRate;
-                    decimal? mergedVisitingMax =
-                        dto.VisitingMaxRate ?? course.VisitingAdminSetMaxHourlyRate ?? course.AdminSetMaxHourlyRate;
-                    decimal? mergedNonVisitingMin =
-                        dto.NonVisitingMinRate ?? course.NonVisitingAdminSetMinHourlyRate ?? course.AdminSetMinHourlyRate;
-                    decimal? mergedNonVisitingMax =
-                        dto.NonVisitingMaxRate ?? course.NonVisitingAdminSetMaxHourlyRate ?? course.AdminSetMaxHourlyRate;
-
-                    var mergedError = FeeRangeHelper.ValidateFeeRanges(
-                        null, null,
-                        mergedVisitingMin, mergedVisitingMax,
-                        mergedNonVisitingMin, mergedNonVisitingMax);
-
-                    if (mergedError != null)
-                    {
-                        return BadRequest(new { message = mergedError });
-                    }
-
-                    if (dto.MinRate.HasValue && dto.MaxRate.HasValue)
-                    {
-                        course.AdminSetMinHourlyRate = dto.MinRate.Value;
-                        course.AdminSetMaxHourlyRate = dto.MaxRate.Value;
-                    }
-
-                    if (dto.VisitingMinRate.HasValue && dto.VisitingMaxRate.HasValue)
-                    {
-                        course.VisitingAdminSetMinHourlyRate = dto.VisitingMinRate.Value;
-                        course.VisitingAdminSetMaxHourlyRate = dto.VisitingMaxRate.Value;
-                    }
-
-                    if (dto.NonVisitingMinRate.HasValue && dto.NonVisitingMaxRate.HasValue)
-                    {
-                        course.NonVisitingAdminSetMinHourlyRate = dto.NonVisitingMinRate.Value;
-                        course.NonVisitingAdminSetMaxHourlyRate = dto.NonVisitingMaxRate.Value;
-
-                        // Legacy columns mirror the Non-Visiting (base) range
-                        // so endpoints/app versions still reading
-                        // admin_set_min/max_hourly_rate keep working.
-                        course.AdminSetMinHourlyRate = dto.NonVisitingMinRate.Value;
-                        course.AdminSetMaxHourlyRate = dto.NonVisitingMaxRate.Value;
-                    }
                 }
 
                 // =========================================
@@ -1208,6 +1174,95 @@ namespace HouseofTutorAPI.Controllers
             }
         }
 
+        /// <summary>
+        /// Checks the supplied fees merged with the stored ones, then puts them on the course.
+        /// Returns an error message, or null when they are valid. Pairs not supplied stay unchanged.
+        /// </summary>
+        private static string? ApplyCourseFees(Course course,
+            decimal? min, decimal? max,
+            decimal? visitingMin, decimal? visitingMax,
+            decimal? nonVisitingMin, decimal? nonVisitingMax)
+        {
+            var error = FeeRangeHelper.ValidateFeeRanges(
+                min, max, visitingMin, visitingMax, nonVisitingMin, nonVisitingMax);
+
+            if (error != null) return error;
+
+            if (min == null && visitingMin == null && nonVisitingMin == null) return null;
+
+            error = FeeRangeHelper.ValidateFeeRanges(
+                null, null,
+                visitingMin ?? course.VisitingAdminSetMinHourlyRate ?? course.AdminSetMinHourlyRate,
+                visitingMax ?? course.VisitingAdminSetMaxHourlyRate ?? course.AdminSetMaxHourlyRate,
+                nonVisitingMin ?? course.NonVisitingAdminSetMinHourlyRate ?? course.AdminSetMinHourlyRate,
+                nonVisitingMax ?? course.NonVisitingAdminSetMaxHourlyRate ?? course.AdminSetMaxHourlyRate);
+
+            if (error != null) return error;
+
+            if (visitingMin != null)
+            {
+                course.VisitingAdminSetMinHourlyRate = visitingMin;
+                course.VisitingAdminSetMaxHourlyRate = visitingMax;
+            }
+
+            if (nonVisitingMin != null)
+            {
+                course.NonVisitingAdminSetMinHourlyRate = nonVisitingMin;
+                course.NonVisitingAdminSetMaxHourlyRate = nonVisitingMax;
+            }
+
+            // The old common columns mirror the Non-Visiting range.
+            if ((nonVisitingMin ?? min) != null)
+            {
+                course.AdminSetMinHourlyRate = nonVisitingMin ?? min;
+                course.AdminSetMaxHourlyRate = nonVisitingMax ?? max;
+            }
+
+            return null;
+        }
+
+        /// <summary>What uses a course, e.g. "3 students and 1 tutor", or null when nothing does.</summary>
+        private async Task<string?> CourseUsage(int courseId)
+        {
+            int students = await db.StudentCourses.Where(x => x.CourseId == courseId)
+                .Select(x => x.StudentId).Distinct().CountAsync();
+            int tutors = await db.TutorCourses.Where(x => x.CourseId == courseId)
+                .Select(x => x.TutorId).Distinct().CountAsync();
+            int classes = await db.Requests.CountAsync(x => x.CourseId == courseId)
+                + await db.GroupClasses.CountAsync(x => x.CourseId == courseId)
+                + await db.MakeupClasses.CountAsync(x => x.CourseId == courseId);
+
+            var parts = new List<string>();
+            if (students > 0) parts.Add(students == 1 ? "1 student" : $"{students} students");
+            if (tutors > 0) parts.Add(tutors == 1 ? "1 tutor" : $"{tutors} tutors");
+            if (classes > 0) parts.Add(classes == 1 ? "1 class" : $"{classes} classes");
+
+            if (parts.Count == 0)
+            {
+                bool other = await db.TutorCourseRates.AnyAsync(x => x.CourseId == courseId)
+                    || await db.TutorCourseEvidences.AnyAsync(x => x.CourseId == courseId)
+                    || await db.TutorCourseProgrammingLanguages.AnyAsync(x => x.CourseId == courseId)
+                    || await db.TutorPreviousTeachers.AnyAsync(x => x.CourseId == courseId)
+                    || await db.TutorReplacementRequests.AnyAsync(x => x.CourseId == courseId)
+                    || await db.RequestGroups.AnyAsync(x => x.CourseId == courseId)
+                    || await db.StudyGroups.AnyAsync(x => x.CourseId == courseId)
+                    || await db.StudyGroupFees.AnyAsync(x => x.CourseId == courseId)
+                    || await db.StudentCourseFees.AnyAsync(x => x.CourseId == courseId)
+                    || await db.StudentCourseContents.AnyAsync(x => x.CourseId == courseId)
+                    || await db.CourseLeaveSettlements.AnyAsync(x => x.CourseId == courseId)
+                    || await db.IndividualClassAttendances.AnyAsync(x => x.CourseId == courseId)
+                    || await db.Assessments.AnyAsync(x => x.CourseId == courseId)
+                    || await db.LtRoomBookings.AnyAsync(x => x.CourseId == courseId)
+                    || await db.Feedbacks.AnyAsync(x => x.CourseId == courseId);
+
+                return other ? "existing tutor or student records" : null;
+            }
+
+            return parts.Count == 1
+                ? parts[0]
+                : string.Join(", ", parts.Take(parts.Count - 1)) + " and " + parts[^1];
+        }
+
         [HttpDelete("delete-subject/{courseId}")]
         public async Task<IActionResult> DeleteSubject(int courseId)
         {
@@ -1227,7 +1282,20 @@ namespace HouseofTutorAPI.Controllers
                     });
                 }
 
-                // STEP 2: Check Course_Code records
+                // STEP 2: Refuse when tutors, students or classes use the course
+                var usage = await CourseUsage(courseId);
+
+                if (usage != null)
+                {
+                    return Conflict(new
+                    {
+                        message = $"Cannot delete {subject.CourseTitle}. It is used by {usage}."
+                    });
+                }
+
+                db.CourseTopics.RemoveRange(
+                    await db.CourseTopics.Where(t => t.CourseId == courseId).ToListAsync());
+
                 var courseCodes = await db.CourseCodes
                     .Where(c => c.CourseId == courseId)
                     .ToListAsync();

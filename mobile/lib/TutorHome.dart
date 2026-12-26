@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:house_of_tutor/Announcements.dart';
 import 'package:house_of_tutor/TutorDrawer.dart';
 import 'package:house_of_tutor/TutorStudentRequest.dart';
 import 'package:house_of_tutor/TutorTodayClasses.dart';
@@ -1497,6 +1498,7 @@ class _TutorHomeState extends State<TutorHome> {
                   children: [
                     // Page heading
                     pageHeader(),
+                    const AnnouncementStrip(padding: EdgeInsets.only(top: 16)),
 
                     const SizedBox(height: 23),
 

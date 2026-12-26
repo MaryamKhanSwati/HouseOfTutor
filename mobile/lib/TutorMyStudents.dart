@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:house_of_tutor/FeedbackDialog.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:house_of_tutor/services/api_client.dart';
 
@@ -48,11 +49,6 @@ class _TutorMyStudentsState extends State<TutorMyStudents> {
   // DISPOSE CONTROLLER AFTER DIALOG ANIMATION
   // ============================================================
 
-  void _disposeLater(TextEditingController controller) {
-    Future.delayed(const Duration(milliseconds: 500), () {
-      controller.dispose();
-    });
-  }
 
   // ============================================================
   // GET MY STUDENTS
@@ -1473,357 +1469,52 @@ class _TutorMyStudentsState extends State<TutorMyStudents> {
       return;
     }
 
-    double rating = 5;
-
-    final commentController = TextEditingController();
-
-    bool isSubmitting = false;
+    bool submitted = false;
+    String? error;
 
     await showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return Dialog(
-              backgroundColor: Colors.white,
-              insetPadding: const EdgeInsets.symmetric(
-                horizontal: 18,
-                vertical: 24,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(22),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        _iconContainer(
-                          Icons.rate_review_outlined,
-                          secondaryColor,
-                          46,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                "Give Feedback",
-                                style: TextStyle(
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.w800,
-                                  color: textColor,
-                                ),
-                              ),
-                              Text(
-                                "Share your learning experience",
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: subtitleColor,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        _closeButton(dialogContext),
-                      ],
-                    ),
+      builder: (_) => FeedbackDialog(
+        name: studentName,
+        course: courseName,
+        color: primaryColor,
+        onSubmit: (rating, comment) async {
+          submitted = true;
 
-                    const SizedBox(height: 20),
-
-                    Container(
-                      padding: const EdgeInsets.all(13),
-                      decoration: BoxDecoration(
-                        color: backgroundColor,
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            studentName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                              color: textColor,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            courseName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: subtitleColor,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 22),
-
-                    Center(
-                      child: Text(
-                        "How was your experience?",
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: textColor,
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 10),
-
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: List.generate(5, (index) {
-                        final star = index + 1;
-
-                        return IconButton(
-                          onPressed: isSubmitting
-                              ? null
-                              : () {
-                                  setDialogState(() {
-                                    rating = star.toDouble();
-                                  });
-                                },
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 3,
-                          ),
-                          constraints: const BoxConstraints(),
-                          icon: Icon(
-                            star <= rating
-                                ? Icons.star_rounded
-                                : Icons.star_outline_rounded,
-                            color: const Color(0xFFF5B82E),
-                            size: 37,
-                          ),
-                        );
-                      }),
-                    ),
-
-                    Center(
-                      child: Text(
-                        _ratingText(rating),
-                        style: TextStyle(
-                          color: primaryColor,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 22),
-
-                    Text(
-                      "Your Comments",
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: textColor,
-                        fontSize: 13,
-                      ),
-                    ),
-
-                    const SizedBox(height: 9),
-
-                    TextField(
-                      controller: commentController,
-                      maxLines: 4,
-                      enabled: !isSubmitting,
-                      decoration: InputDecoration(
-                        hintText: "Write your feedback here...",
-                        hintStyle: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey.shade400,
-                        ),
-                        filled: true,
-                        fillColor: const Color(0xFFF8FAFB),
-                        contentPadding: const EdgeInsets.all(14),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(13),
-                          borderSide: BorderSide(
-                            color: Colors.grey.shade200,
-                          ),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(13),
-                          borderSide: BorderSide(
-                            color: Colors.grey.shade200,
-                          ),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(13),
-                          borderSide: BorderSide(
-                            color: primaryColor,
-                            width: 1.5,
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 21),
-
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: isSubmitting
-                                ? null
-                                : () {
-                                    Navigator.pop(dialogContext);
-                                  },
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(0, 47),
-                              foregroundColor: textColor,
-                              side: BorderSide(
-                                color: Colors.grey.shade300,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            child: const Text("Cancel"),
-                          ),
-                        ),
-
-                        const SizedBox(width: 11),
-
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: isSubmitting
-                                ? null
-                                : () async {
-                                    setDialogState(() {
-                                      isSubmitting = true;
-                                    });
-
-                                    try {
-                                      final response =
-                                          await ApiClient.post(
-                                        "/api/Tutor/give-feedback",
-                                        {
-                                          "studentId": studentId,
-                                          "courseId": courseId,
-                                          "rating": rating.toInt(),
-                                          "comment": commentController.text.trim(),
-                                        },
-                                      );
-
-                                      final int status =
-                                          response.statusCode;
-                                      final String body =
-                                          response.body;
-
-                                      // Close the dialog FIRST so
-                                      // the result message is not
-                                      // rendered behind the modal
-                                      // barrier.
-                                      if (dialogContext.mounted) {
-                                        Navigator.pop(dialogContext);
-                                      }
-
-                                      // Refresh on every outcome:
-                                      // if the server says the
-                                      // feedback already exists,
-                                      // the card flips to
-                                      // "Feedback Submitted".
-                                      await fetchMyStudents();
-
-                                      if (!mounted) return;
-
-                                      if (status >= 200 &&
-                                          status < 300) {
-                                        _showSuccess(
-                                          "Feedback submitted successfully.",
-                                        );
-                                      } else {
-                                        _showError(
-                                          _extractErrorMessage(body),
-                                        );
-                                      }
-                                    } catch (e) {
-                                      if (dialogContext.mounted) {
-                                        Navigator.pop(dialogContext);
-                                      }
-
-                                      if (!mounted) return;
-
-                                      await fetchMyStudents();
-
-                                      if (!mounted) return;
-
-                                      _showError(
-                                        "Unable to submit feedback.\n$e",
-                                      );
-                                    }
-                                  },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: primaryColor,
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-                              minimumSize: const Size(0, 47),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            child: isSubmitting
-                                ? const SizedBox(
-                                    height: 19,
-                                    width: 19,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Text(
-                                    "Submit Feedback",
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+          try {
+            final response = await ApiClient.post(
+              "/api/Tutor/give-feedback",
+              {
+                "studentId": studentId,
+                "courseId": courseId,
+                "rating": rating,
+                "comment": comment,
+              },
             );
-          },
-        );
-      },
+
+            if (response.statusCode < 200 || response.statusCode >= 300) {
+              error = _extractErrorMessage(response.body);
+            }
+          } catch (e) {
+            error = "Unable to submit feedback.\n$e";
+          }
+        },
+      ),
     );
 
-    _disposeLater(commentController);
-  }
+    if (!submitted || !mounted) return;
 
-  // ============================================================
-  // RATING TEXT
-  // ============================================================
+    // Refresh on every outcome: if the server says the feedback already
+    // exists, the card flips to "Feedback Submitted".
+    await fetchMyStudents();
 
-  String _ratingText(double rating) {
-    switch (rating.toInt()) {
-      case 1:
-        return "Poor";
-      case 2:
-        return "Fair";
-      case 3:
-        return "Good";
-      case 4:
-        return "Very Good";
-      default:
-        return "Excellent";
+    if (!mounted) return;
+
+    if (error == null) {
+      _showSuccess("Feedback submitted successfully.");
+    } else {
+      _showError(error!);
     }
   }
 

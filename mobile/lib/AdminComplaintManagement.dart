@@ -303,7 +303,9 @@ class _AdminComplaintManagementState
               const SizedBox(height: 10),
 
               Text(
-                'Against: ${complaint['accused_name'] ?? 'N/A'} (${complaint['accused_role'] ?? ''})',
+                complaint['accused_user_id'] == null
+                    ? 'From a parent: ${complaint['other_reason'] ?? ''}'
+                    : 'Against: ${complaint['accused_name'] ?? 'N/A'} (${complaint['accused_role'] ?? ''})',
               ),
 
               const SizedBox(height: 8),
@@ -702,20 +704,15 @@ class _AdminComplaintDetailsScreenState
               complaint['complainant_email'],
             ),
 
-            detailItem(
-              'Accused Person',
-              '${complaint['accused_name'] ?? 'N/A'} (${complaint['accused_role'] ?? ''})',
-            ),
-
-            detailItem(
-              'Accused Email',
-              complaint['accused_email'],
-            ),
-
-            detailItem(
-              'Accused Phone',
-              complaint['accused_phone'],
-            ),
+            // A parent's complaint is not against one person.
+            if (complaint['accused_user_id'] != null) ...[
+              detailItem(
+                'Accused Person',
+                '${complaint['accused_name'] ?? 'N/A'} (${complaint['accused_role'] ?? ''})',
+              ),
+              detailItem('Accused Email', complaint['accused_email']),
+              detailItem('Accused Phone', complaint['accused_phone']),
+            ],
 
             detailItem(
               'Complaint Reason',

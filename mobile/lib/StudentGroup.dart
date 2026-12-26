@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:house_of_tutor/AttendanceWidgets.dart' show openAttendancePage;
+import 'package:house_of_tutor/services/academic_service.dart';
+import 'package:house_of_tutor/AcademicWidgets.dart';
+import 'package:house_of_tutor/AttendanceWidgets.dart' show attendanceDanger, openAttendancePage;
 import 'package:house_of_tutor/GroupClassList.dart';
 import 'package:house_of_tutor/StudentDrawer.dart';
 import 'package:house_of_tutor/services/api_client.dart';
@@ -924,6 +926,17 @@ class _StudentGroupState extends State<StudentGroup> {
     );
   }
 
+  Future<void> _leaveGroup(StudyGroupItem g) async {
+    if (!await confirmAcademic(context, 'Leave group',
+            'Leave "${g.name}"? The group classes you attended become payable now.') ||
+        !mounted) {
+      return;
+    }
+    final ok = await academicAction(
+        context, () => AcademicService.post('/api/Student/leave-study-group/${g.id}'));
+    if (ok && mounted) await fetchMyGroups();
+  }
+
   Widget _buildGroupCard(StudyGroupItem g) {
     final double progress =
         g.maxStudents == 0 ? 0 : (g.totalMembers / g.maxStudents).clamp(0, 1);
@@ -1056,6 +1069,19 @@ class _StudentGroupState extends State<StudentGroup> {
             ),
           ),
           const SizedBox(height: 10),
+
+          if (!g.isCreator && g.status.toLowerCase() != 'completed') ...[
+            SizedBox(
+              width: double.infinity,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: attendanceDanger),
+                onPressed: () => _leaveGroup(g),
+                icon: const Icon(Icons.logout),
+                label: const Text('Leave Group'),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
 
           // MANAGE BUTTON (creator only) / MEMBER LABEL
           if (g.isCreator)

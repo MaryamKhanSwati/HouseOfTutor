@@ -15,6 +15,10 @@ public partial class HouseofTutorContext : DbContext
     {
     }
 
+    public virtual DbSet<Announcement> Announcements { get; set; }
+
+    public virtual DbSet<StudyGroupFee> StudyGroupFees { get; set; }
+
     public virtual DbSet<Course> Courses { get; set; }
 
     public virtual DbSet<CourseCode> CourseCodes { get; set; }
@@ -112,6 +116,11 @@ public partial class HouseofTutorContext : DbContext
     public virtual DbSet<GroupClassTopic> GroupClassTopics { get; set; } = null!;
 
     public virtual DbSet<GroupClassAttendance> GroupClassAttendances { get; set; } = null!;
+
+    public virtual DbSet<IndividualClassAttendance> IndividualClassAttendances { get; set; } = null!;
+
+    public virtual DbSet<IndividualClassTopic> IndividualClassTopics { get; set; } = null!;
+
 
     public virtual DbSet<MakeupClass> MakeupClasses { get; set; } = null!;
 
@@ -359,6 +368,12 @@ public partial class HouseofTutorContext : DbContext
             entity.Property(e => e.StudyGroupId).HasColumnName("study_group_id");
             entity.Property(e => e.TutorId).HasColumnName("tutor_id");
 
+            entity.Property(e => e.StudentId).HasColumnName("student_id");
+
+            entity.HasOne(d => d.Student).WithMany(p => p.LtRoomBookings)
+                .HasForeignKey(d => d.StudentId)
+                .HasConstraintName("FK_LT_Room_Booking_Student");
+
             entity.HasOne(d => d.Course).WithMany(p => p.LtRoomBookings)
                 .HasForeignKey(d => d.CourseId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
@@ -486,6 +501,8 @@ public partial class HouseofTutorContext : DbContext
                 .HasColumnType("decimal(10, 2)")
                 .HasColumnName("amount");
             entity.Property(e => e.FeeId).HasColumnName("fee_id");
+            entity.Property(e => e.GroupFeeId).HasColumnName("group_fee_id");
+            entity.HasOne(e => e.GroupFee).WithMany().HasForeignKey(e => e.GroupFeeId);
             entity.Property(e => e.ParentStatus)
                 .HasMaxLength(20)
                 .IsUnicode(false)
@@ -610,6 +627,9 @@ public partial class HouseofTutorContext : DbContext
                 .HasMaxLength(20)
                 .IsUnicode(false)
                 .HasColumnName("day");
+            entity.Property(e => e.LeaveStatus).HasMaxLength(10).IsUnicode(false).HasColumnName("leave_status");
+            entity.Property(e => e.LeaveReason).HasMaxLength(200).HasColumnName("leave_reason");
+            entity.Property(e => e.FeeMultiplier).HasColumnType("decimal(4, 2)").HasColumnName("fee_multiplier");
             entity.Property(e => e.LearningDuration).HasColumnName("learning_duration");
             entity.Property(e => e.LearningDurationUnit)
                 .HasMaxLength(20)
@@ -1601,7 +1621,7 @@ public partial class HouseofTutorContext : DbContext
             {
                 table.HasCheckConstraint("CK_ComplaintHistory_NewStatus", "[new_status] IN ('Pending','UnderReview','Resolved','Rejected')");
                 table.HasCheckConstraint("CK_ComplaintHistory_PreviousStatus", "[previous_status] IS NULL OR [previous_status] IN ('Pending','UnderReview','Resolved','Rejected')");
-                table.HasCheckConstraint("CK_ComplaintHistory_ActorRole", "[changed_by_role] IN ('Student','Tutor','Admin')");
+                table.HasCheckConstraint("CK_ComplaintHistory_ActorRole", "[changed_by_role] IN ('Student','Tutor','Admin','Parent')");
             });
 
             entity.HasKey(e => e.ComplaintStatusHistoryId).HasName("PK_Complaint_Status_History");
@@ -1717,7 +1737,7 @@ public partial class HouseofTutorContext : DbContext
         {
             entity.ToTable("Notification", table =>
             {
-                table.HasCheckConstraint("CK_Notification_Type", "[notification_type] IN ('NewTutorRequest','RequestAccepted','RequestRejected','UpcomingClassReminder','ClassRescheduled','PaymentRecorded','PaymentConfirmed','PaymentRejected','MakeupScheduled','MakeupCancelled','ClassCancellationRequested','ClassCancellationApproved','ClassCancellationRejected','AssessmentCreated','AssignmentPublished','AssignmentDeadline','AssignmentSubmitted','AssignmentReviewed','ResultPublished','AssessmentFailed','MarksCorrected','PerformanceBelowThreshold','MonthlyReportAvailable')");
+                table.HasCheckConstraint("CK_Notification_Type", "[notification_type] IN ('NewTutorRequest','RequestAccepted','RequestRejected','UpcomingClassReminder','ClassRescheduled','PaymentRecorded','PaymentConfirmed','PaymentRejected','MakeupScheduled','MakeupCancelled','ClassCancellationRequested','ClassCancellationApproved','ClassCancellationRejected','AssessmentCreated','AssignmentPublished','AssignmentDeadline','AssignmentSubmitted','AssignmentReviewed','ResultPublished','AssessmentFailed','MarksCorrected','PerformanceBelowThreshold','MonthlyReportAvailable','MakeupRoomChanged')");
                 table.HasCheckConstraint("CK_Notification_ReadAt", "([is_read] = 0 AND [read_at] IS NULL) OR ([is_read] = 1 AND [read_at] IS NOT NULL)");
             });
             entity.HasKey(e => e.NotificationId).HasName("PK_Notification");
@@ -1847,6 +1867,7 @@ public partial class HouseofTutorContext : DbContext
             entity.Property(e => e.ClassDate).HasColumnName("class_date");
             entity.Property(e => e.StartTime).HasColumnName("start_time");
             entity.Property(e => e.EndTime).HasColumnName("end_time");
+            entity.Property(e => e.SessionPrice).HasColumnType("decimal(10, 2)").HasColumnName("session_price");
             entity.Property(e => e.Status).HasMaxLength(20).IsUnicode(false).HasColumnName("status");
             entity.Property(e => e.Remarks).HasMaxLength(500).IsUnicode(false).HasColumnName("remarks");
             entity.Property(e => e.CreatedDate).HasDefaultValueSql("(getdate())").HasColumnType("datetime").HasColumnName("created_date");
@@ -1887,16 +1908,70 @@ public partial class HouseofTutorContext : DbContext
             entity.Property(e => e.AttendanceId).HasColumnName("attendance_id");
             entity.Property(e => e.GroupClassId).HasColumnName("group_class_id");
             entity.Property(e => e.StudentId).HasColumnName("student_id");
+            entity.Property(e => e.GroupFeeId).HasColumnName("group_fee_id");
             entity.Property(e => e.AttendanceStatus).HasMaxLength(20).IsUnicode(false).HasColumnName("attendance_status");
             entity.Property(e => e.MarkedByTutorId).HasColumnName("marked_by_tutor_id");
             entity.Property(e => e.MarkedDate).HasDefaultValueSql("(getdate())").HasColumnType("datetime").HasColumnName("marked_date");
             entity.Property(e => e.Remarks).HasMaxLength(300).IsUnicode(false).HasColumnName("remarks");
+
+            entity.Property(e => e.VerificationStatus).HasMaxLength(20).IsUnicode(false).HasColumnName("verification_status");
+            entity.Property(e => e.RejectionReason).HasMaxLength(500).HasColumnName("rejection_reason");
+            entity.Property(e => e.SubmittedDate).HasColumnType("datetime2").HasColumnName("submitted_date");
+            entity.Property(e => e.VerifiedDate).HasColumnType("datetime2").HasColumnName("verified_date");
 
             entity.HasIndex(e => new { e.GroupClassId, e.StudentId }).IsUnique();
 
             entity.HasOne(e => e.GroupClass)
                 .WithMany(e => e.Attendance)
                 .HasForeignKey(e => e.GroupClassId);
+        });
+
+        // Attendance of one individual class (a Request row) and the topics covered in it.
+        modelBuilder.Entity<IndividualClassAttendance>(entity =>
+        {
+            entity.HasKey(e => e.IndividualAttendanceId);
+            entity.ToTable("Individual_Class_Attendance");
+
+            entity.Property(e => e.IndividualAttendanceId).HasColumnName("individual_attendance_id");
+            entity.Property(e => e.RequestId).HasColumnName("request_id");
+            entity.Property(e => e.TutorId).HasColumnName("tutor_id");
+            entity.Property(e => e.StudentId).HasColumnName("student_id");
+            entity.Property(e => e.CourseId).HasColumnName("course_id");
+            entity.Property(e => e.ClassDate).HasColumnName("class_date");
+            entity.Property(e => e.StartTime).HasColumnName("start_time");
+            entity.Property(e => e.EndTime).HasColumnName("end_time");
+            entity.Property(e => e.AttendanceStatus).HasMaxLength(20).IsUnicode(false).HasColumnName("attendance_status");
+            entity.Property(e => e.VerificationStatus).HasMaxLength(20).IsUnicode(false).HasColumnName("verification_status");
+            entity.Property(e => e.RejectionReason).HasMaxLength(500).HasColumnName("rejection_reason");
+            entity.Property(e => e.Remarks).HasMaxLength(300).HasColumnName("remarks");
+            entity.Property(e => e.MarkedByTutorId).HasColumnName("marked_by_tutor_id");
+            entity.Property(e => e.SubmittedDate).HasColumnType("datetime2").HasColumnName("submitted_date");
+            entity.Property(e => e.VerifiedDate).HasColumnType("datetime2").HasColumnName("verified_date");
+            entity.Property(e => e.UpdatedDate).HasColumnType("datetime2").HasColumnName("updated_date");
+
+            entity.HasIndex(e => e.RequestId).IsUnique();
+
+            entity.HasOne(e => e.Request)
+                .WithMany()
+                .HasForeignKey(e => e.RequestId)
+                .OnDelete(DeleteBehavior.ClientSetNull);
+
+            entity.HasMany(e => e.Topics)
+                .WithOne(e => e.Attendance)
+                .HasForeignKey(e => e.IndividualAttendanceId);
+        });
+
+        modelBuilder.Entity<IndividualClassTopic>(entity =>
+        {
+            entity.HasKey(e => e.IndividualClassTopicId);
+            entity.ToTable("Individual_Class_Topic");
+
+            entity.Property(e => e.IndividualClassTopicId).HasColumnName("individual_class_topic_id");
+            entity.Property(e => e.IndividualAttendanceId).HasColumnName("individual_attendance_id");
+            entity.Property(e => e.TopicId).HasColumnName("topic_id");
+            entity.Property(e => e.CreatedDate).HasColumnType("datetime").HasColumnName("created_date");
+
+            entity.HasIndex(e => new { e.IndividualAttendanceId, e.TopicId }).IsUnique();
         });
 
         // ==========================================================
@@ -1912,12 +1987,15 @@ public partial class HouseofTutorContext : DbContext
             entity.Property(e => e.TutorId).HasColumnName("tutor_id");
             entity.Property(e => e.CourseId).HasColumnName("course_id");
             entity.Property(e => e.StudyGroupId).HasColumnName("study_group_id");
+            entity.Property(e => e.StudentId).HasColumnName("student_id");
             entity.Property(e => e.ClassDate).HasColumnName("class_date");
             entity.Property(e => e.StartTime).HasColumnName("start_time");
             entity.Property(e => e.EndTime).HasColumnName("end_time");
             entity.Property(e => e.Status).HasMaxLength(20).IsUnicode(false).HasColumnName("status");
             entity.Property(e => e.Remarks).HasMaxLength(500).IsUnicode(false).HasColumnName("remarks");
             entity.Property(e => e.CreatedDate).HasDefaultValueSql("(getdate())").HasColumnType("datetime").HasColumnName("created_date");
+            entity.Property(e => e.SessionPrice).HasColumnType("decimal(10, 2)").HasColumnName("session_price");
+            entity.Property(e => e.RequestGroupId).HasColumnName("request_group_id");
 
             entity.HasOne(e => e.StudyGroup)
                 .WithMany()
@@ -1959,11 +2037,39 @@ public partial class HouseofTutorContext : DbContext
             entity.Property(e => e.SelectedDate).HasColumnName("selected_date");
             entity.Property(e => e.Remarks).HasMaxLength(300).IsUnicode(false).HasColumnName("remarks");
 
+            entity.Property(e => e.GroupFeeId).HasColumnName("group_fee_id");
+
             entity.HasIndex(e => new { e.MakeupClassId, e.StudentId }).IsUnique();
 
             entity.HasOne(e => e.MakeupClass)
                 .WithMany(e => e.Students)
                 .HasForeignKey(e => e.MakeupClassId);
+        });
+
+        modelBuilder.Entity<Announcement>(e =>
+        {
+            e.ToTable("Announcement");
+            e.HasKey(x => x.AnnouncementId);
+            e.Property(x => x.AnnouncementId).HasColumnName("announcement_id");
+            e.Property(x => x.Title).HasColumnName("title").HasMaxLength(100);
+            e.Property(x => x.Message).HasColumnName("message").HasMaxLength(1000);
+            e.Property(x => x.Audience).HasColumnName("audience").HasMaxLength(10).IsUnicode(false);
+            e.Property(x => x.CreatedDate).HasColumnName("created_date").HasColumnType("datetime");
+        });
+
+        modelBuilder.Entity<StudyGroupFee>(e =>
+        {
+            e.ToTable("Study_Group_Fee");
+            e.HasKey(x => x.GroupFeeId);
+            e.Property(x => x.GroupFeeId).HasColumnName("group_fee_id");
+            e.Property(x => x.StudyGroupId).HasColumnName("study_group_id");
+            e.Property(x => x.StudentId).HasColumnName("student_id");
+            e.Property(x => x.TutorId).HasColumnName("tutor_id");
+            e.Property(x => x.CourseId).HasColumnName("course_id");
+            e.Property(x => x.Amount).HasColumnName("amount").HasColumnType("decimal(10, 2)");
+            e.Property(x => x.Sessions).HasColumnName("sessions");
+            e.Property(x => x.CreatedDate).HasColumnName("created_date").HasColumnType("datetime");
+            e.HasOne(x => x.StudyGroup).WithMany().HasForeignKey(x => x.StudyGroupId).OnDelete(DeleteBehavior.ClientSetNull);
         });
 
         modelBuilder.Entity<Assessment>(e =>
@@ -1978,6 +2084,8 @@ public partial class HouseofTutorContext : DbContext
             e.Property(x => x.Title).HasColumnName("title").HasMaxLength(150);
             e.Property(x => x.Description).HasColumnName("description").HasMaxLength(1000);
             e.Property(x => x.Instructions).HasColumnName("instructions").HasMaxLength(2000);
+            e.Property(x => x.QuestionFileStored).HasColumnName("question_file_stored").HasMaxLength(100);
+            e.Property(x => x.QuestionFileName).HasColumnName("question_file_name").HasMaxLength(200);
             e.Property(x => x.TotalMarks).HasColumnName("total_marks").HasPrecision(7, 2);
             e.Property(x => x.PassingMarks).HasColumnName("passing_marks").HasPrecision(7, 2);
             e.Property(x => x.AssessmentDate).HasColumnName("assessment_date");

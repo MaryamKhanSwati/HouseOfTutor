@@ -1,9 +1,40 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
+/// Address name of a map point (OpenStreetMap, the same service the API uses).
+/// Returns null when the lookup fails.
+Future<String?> addressFor(LatLng point) async {
+  try {
+    final response = await http.get(
+      Uri.https('nominatim.openstreetmap.org', '/reverse', {
+        'lat': '${point.latitude}',
+        'lon': '${point.longitude}',
+        'format': 'json',
+        // English names: the database column cannot store Urdu script.
+        'accept-language': 'en',
+      }),
+      headers: {'User-Agent': 'HouseOfTutorApp/1.0'},
+    ).timeout(const Duration(seconds: 8));
+
+    if (response.statusCode != 200) return null;
+
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    final name = data is Map ? data['display_name']?.toString().trim() : null;
+    return name == null || name.isEmpty ? null : name;
+  } catch (_) {
+    return null;
+  }
+}
+
 class MapLocationScreen extends StatefulWidget {
-  const MapLocationScreen({super.key});
+  /// Where the map opens, with the pin already there. Islamabad when null.
+  final LatLng? initialLocation;
+
+  const MapLocationScreen({super.key, this.initialLocation});
 
   @override
   State<MapLocationScreen> createState() => _MapLocationScreenState();
@@ -18,8 +49,8 @@ class _MapLocationScreenState extends State<MapLocationScreen> {
   @override
   void initState() {
     super.initState();
-    // Default to Islamabad coordinates initially to match the layout
-    _pinnedLocation = _defaultLocation;
+    // Start at the saved location, if there is one.
+    _pinnedLocation = widget.initialLocation ?? _defaultLocation;
   }
 
   // ================= SUBMIT FUNCTION =================
@@ -51,7 +82,7 @@ class _MapLocationScreenState extends State<MapLocationScreen> {
           FlutterMap(
             mapController: _mapController,
             options: MapOptions(
-              initialCenter: _defaultLocation,
+              initialCenter: widget.initialLocation ?? _defaultLocation,
               initialZoom: 13,
               onTap: (tapPosition, point) {
                 setState(() {

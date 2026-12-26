@@ -176,10 +176,20 @@ D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\staticwebassets.bui
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\staticwebassets.development.json
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\staticwebassets.build.endpoints.json
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\swae.build.ex.cache
-D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\staticwebassets.upToDateCheck.txt
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\HouseofT.C9F74C52.Up2Date
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\HouseofTutorAPI.dll
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\refint\HouseofTutorAPI.dll
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\HouseofTutorAPI.pdb
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\HouseofTutorAPI.genruntimeconfig.cache
 D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\ref\HouseofTutorAPI.dll
+C:\Users\marya\AppData\Local\Temp\claude\s\928707611265\scratchpad\build\appsettings.Development.json
+C:\Users\marya\AppData\Local\Temp\claude\s\928707611265\scratchpad\build\appsettings.json
+C:\Users\marya\AppData\Local\Temp\claude\s\928707611265\scratchpad\build\HouseofTutorAPI.staticwebassets.runtime.json
+C:\Users\marya\AppData\Local\Temp\claude\s\928707611265\scratchpad\build\HouseofTutorAPI.staticwebassets.endpoints.json
+C:\Users\marya\AppData\Local\Temp\claude\s\928707611265\scratchpad\build\HouseofTutorAPI.exe
+C:\Users\marya\AppData\Local\Temp\claude\s\928707611265\scratchpad\build\HouseofTutorAPI.deps.json
+C:\Users\marya\AppData\Local\Temp\claude\s\928707611265\scratchpad\build\HouseofTutorAPI.runtimeconfig.json
+C:\Users\marya\AppData\Local\Temp\claude\s\928707611265\scratchpad\build\HouseofTutorAPI.runtimeconfig.dev.json
+C:\Users\marya\AppData\Local\Temp\claude\s\928707611265\scratchpad\build\HouseofTutorAPI.dll
+C:\Users\marya\AppData\Local\Temp\claude\s\928707611265\scratchpad\build\HouseofTutorAPI.pdb
+D:\FYP IMP\HouseofTutorAPI\HouseofTutorAPI\obj\Debug\net10.0\staticwebassets.upToDateCheck.txt

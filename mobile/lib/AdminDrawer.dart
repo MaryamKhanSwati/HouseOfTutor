@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:house_of_tutor/ChangePasswordScreen.dart';
+import 'package:house_of_tutor/Announcements.dart';
 import 'package:house_of_tutor/AdminAcademics.dart';
 import 'package:house_of_tutor/AdminPayments.dart';
 import 'package:house_of_tutor/AdminAllClasses.dart';
@@ -168,6 +170,20 @@ class AdminDrawer extends StatelessWidget {
             title: "Academics",
             page: const AdminAcademics(),
             color: Colors.indigo,
+          ),
+          _buildDrawerItem(
+            context,
+            icon: Icons.campaign_outlined,
+            title: "Announcements",
+            page: const AnnouncementsScreen(canEdit: true),
+            color: Colors.orange,
+          ),
+          _buildDrawerItem(
+            context,
+            icon: Icons.lock_outline,
+            title: "Change Password",
+            page: const ChangePasswordScreen(),
+            color: Colors.blueGrey,
           ),
           _buildDrawerItem(
             context,

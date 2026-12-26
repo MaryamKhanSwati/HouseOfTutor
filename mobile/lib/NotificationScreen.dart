@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:house_of_tutor/StudyGroupFees.dart';
+import 'package:house_of_tutor/StudentAttendanceVerify.dart';
+import 'package:house_of_tutor/TutorIndividualAttendance.dart';
+import 'package:house_of_tutor/TutorGroupAttendance.dart';
+import 'package:house_of_tutor/TutorLeaveRequests.dart';
 import 'package:house_of_tutor/TutorAssessmentDetail.dart';
 import 'package:house_of_tutor/StudentAssessments.dart';
 import 'package:house_of_tutor/AcademicDashboard.dart';
@@ -218,6 +223,19 @@ class _NotificationScreenState extends State<NotificationScreen>
           return MakeupClassDetail(makeupClassId: makeupClassId, role: viewer);
         }
       }
+    }
+
+    if (route == 'tutorleaverequests' && role == 'tutor') return const TutorLeaveRequests();
+    if (route == 'tutorgroupattendance' && role == 'tutor') return const TutorGroupAttendance();
+    if (route == 'tutorattendancehistory' && role == 'tutor') {
+      return const TutorIndividualAttendance(showReplies: true);
+    }
+    if (route == 'studentattendanceverify' && role == 'student') {
+      return const StudentAttendanceVerify();
+    }
+    if (route == 'studentgroupfees' && role == 'student') return const StudyGroupFees();
+    if (route == 'parentgroupfees' && role == 'parent') {
+      return const StudyGroupFees(isParent: true);
     }
 
     // Fallback routing for older notification rows without an ActionRoute.

@@ -315,3 +315,78 @@ class _LinePainter extends CustomPainter {
   @override
   bool shouldRepaint(_LinePainter old) => old.points != points;
 }
+
+/// Asks for a short reason (at least 5 characters). Null when cancelled.
+Future<String?> askReason(
+  BuildContext context, {
+  required String title,
+  required String action,
+  required int max,
+}) =>
+    showDialog<String>(
+      context: context,
+      builder: (_) => _ReasonDialog(title: title, action: action, max: max),
+    );
+
+class _ReasonDialog extends StatefulWidget {
+  const _ReasonDialog({required this.title, required this.action, required this.max});
+
+  final String title;
+  final String action;
+  final int max;
+
+  @override
+  State<_ReasonDialog> createState() => _ReasonDialogState();
+}
+
+class _ReasonDialogState extends State<_ReasonDialog> {
+  final _reason = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final text = _reason.text.trim();
+    if (text.length < 5) {
+      setState(() => _error = 'Write at least 5 characters.');
+      return;
+    }
+    Navigator.pop(context, text);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(widget.title),
+        content: TextField(
+          controller: _reason,
+          autofocus: true,
+          minLines: 2,
+          maxLines: 4,
+          maxLength: widget.max,
+          decoration: attendanceInput('Reason').copyWith(errorText: _error),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: _submit, child: Text(widget.action)),
+        ],
+      );
+}
+
+const List<String> assessmentFileTypes = [
+  'pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'txt', 'zip', 'jpg', 'jpeg', 'png',
+];
+
+/// Downloads the question paper of an assessment.
+Widget questionFileButton(BuildContext context, int assessmentId, dynamic fileName) => Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        onPressed: () => saveDownload(
+            context, '/api/assessments/$assessmentId/question-file', '$fileName'),
+        icon: const Icon(Icons.download),
+        label: Text('Question file: $fileName'),
+      ),
+    );

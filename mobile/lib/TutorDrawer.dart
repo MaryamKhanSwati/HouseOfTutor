@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:house_of_tutor/ChangePasswordScreen.dart';
+import 'package:house_of_tutor/Announcements.dart';
+import 'package:house_of_tutor/TutorLeaveRequests.dart';
+import 'package:house_of_tutor/TutorIndividualAttendance.dart';
 import 'package:house_of_tutor/TutorAssessments.dart';
 
 import 'package:house_of_tutor/ComplaintUserScreen.dart';
@@ -18,7 +22,6 @@ import 'package:house_of_tutor/TutorEarningsDashboard.dart';
 import 'package:house_of_tutor/TutorPayment.dart';
 import 'package:house_of_tutor/TutorMyProfile.dart';
 // Services
-import 'package:house_of_tutor/services/api_client.dart';
 import 'package:house_of_tutor/services/attendance_service.dart';
 import 'package:house_of_tutor/services/auth_store.dart';
 import 'package:house_of_tutor/TutorReplacementAssignments.dart';
@@ -101,19 +104,7 @@ class TutorDrawer extends StatelessWidget {
     navigator.pop(); // close the drawer first
 
     try {
-      // BACKEND LOGOUT
-      try {
-        await ApiClient.post(
-          '/api/Auth/logout',
-          {},
-        );
-      } catch (e) {
-        debugPrint(
-          "LOGOUT API ERROR : $e",
-        );
-      }
-
-      // CLEAR STORAGE
+      // CLEAR STORAGE (the server keeps no session, so nothing to call)
       await AuthStore.instance.clear();
 
       // GO LOGIN
@@ -425,6 +416,23 @@ class TutorDrawer extends StatelessWidget {
                   },
                 ),
 
+                drawerItem(
+                  icon: Icons.how_to_reg_outlined,
+                  title: "One-to-One Attendance",
+                  onTap: () {
+                    pushPage(context, const TutorIndividualAttendance());
+                  },
+                ),
+
+                drawerItem(
+                  icon: Icons.event_busy_outlined,
+                  title: "Class Leave Requests",
+                  onTap: () {
+                    pushPage(context, const TutorLeaveRequests());
+                  },
+                ),
+
+
                 // MAKE-UP CLASSES
                 drawerItem(
                   icon: Icons.event_repeat,
@@ -436,6 +444,23 @@ class TutorDrawer extends StatelessWidget {
                     );
                   },
                 ),
+
+                drawerItem(
+                  icon: Icons.campaign_outlined,
+                  title: "Announcements",
+                  onTap: () {
+                    pushPage(context, const AnnouncementsScreen());
+                  },
+                ),
+
+                drawerItem(
+                  icon: Icons.lock_outline,
+                  title: "Change Password",
+                  onTap: () {
+                    pushPage(context, const ChangePasswordScreen());
+                  },
+                ),
+
 
                 // COMPLAINT
                 drawerItem(

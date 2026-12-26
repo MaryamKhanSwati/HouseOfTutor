@@ -150,3 +150,7 @@ String? _validatePair(double? min, double? max, String pairMessage) {
   if (min > max) return 'Minimum rate cannot be greater than maximum rate.';
   return null;
 }
+
+/// 950 -> "950", 950.5 -> "950.50". Never rounds away the paisa.
+String formatFee(double value) =>
+    value.toStringAsFixed(value == value.roundToDouble() ? 0 : 2);

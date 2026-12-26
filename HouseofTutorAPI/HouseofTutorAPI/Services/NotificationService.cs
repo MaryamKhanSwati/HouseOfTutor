@@ -199,7 +199,12 @@ public sealed class NotificationService
     private async Task<PaymentRecipients?> GetPaymentRecipientsAsync(int paymentId, CancellationToken ct)
     {
         var p = await (from payment in _db.Payments.AsNoTracking()
-                       join fee in _db.StudentCourseFees.AsNoTracking() on payment.FeeId equals fee.FeeId
+                       let fee = new
+                       {
+                           StudentId = payment.GroupFeeId == null ? payment.Fee!.StudentId : payment.GroupFee!.StudentId,
+                           TutorId = payment.GroupFeeId == null ? payment.Fee!.TutorId : payment.GroupFee!.TutorId,
+                           FeeResponsibility = payment.GroupFeeId == null ? payment.Fee!.FeeResponsibility : null
+                       }
                        join student in _db.Students.AsNoTracking() on fee.StudentId equals student.StudentId
                        join tutor in _db.Tutors.AsNoTracking() on fee.TutorId equals tutor.TutorId
                        where payment.PaymentId == paymentId
@@ -210,7 +215,7 @@ public sealed class NotificationService
                            StudentUserId = student.UserId,
                            TutorUserId = tutor.UserId,
                            student.FatherCnic,
-                           fee.FeeResponsibility
+                           FeeResponsibility = payment.GroupFeeId == null ? fee.FeeResponsibility : student.FeeResponsibility
                        }).FirstOrDefaultAsync(ct);
         if (p == null) return null;
         int? parentId = null;

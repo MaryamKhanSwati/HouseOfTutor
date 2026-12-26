@@ -80,7 +80,7 @@ namespace HouseofTutorAPI.Controllers
                 {
                     Subject = data.Course(g.Key),
                     Amount = g.Sum(l => l.Amount),
-                    Classes = g.Count(l => l.RequestId != null)
+                    Classes = EarningsCalculator.CountClasses(g)
                 }).OrderByDescending(s => s.Amount),
                 Items = rows.Skip(skip).Take(take).Select(data.LineDto)
             });

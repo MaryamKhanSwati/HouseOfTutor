@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:house_of_tutor/AttendanceWidgets.dart';
+import 'package:house_of_tutor/StudyGroupFees.dart';
 import 'package:http/http.dart' as http;
 import 'package:file_picker/file_picker.dart';
 
@@ -494,6 +496,13 @@ class _StudentMyFeeState extends State<StudentMyFee> {
           ],
         ),
         centerTitle: true,
+        actions: [
+          IconButton(
+            tooltip: 'Study group fees',
+            icon: const Icon(Icons.groups_outlined, color: Colors.black87),
+            onPressed: () => openAttendancePage(context, const StudyGroupFees()),
+          ),
+        ],
       ),
       body: RefreshIndicator(
         onRefresh: loadStudentFee,

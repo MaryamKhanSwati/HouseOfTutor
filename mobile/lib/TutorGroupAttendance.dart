@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:house_of_tutor/TutorEndGroup.dart';
 import 'package:house_of_tutor/AttendanceReport.dart';
 import 'package:house_of_tutor/AttendanceWidgets.dart';
 import 'package:house_of_tutor/TutorMarkAttendance.dart';
@@ -99,6 +100,11 @@ class _TutorGroupAttendanceDetailState
         AttendanceButton(
           title: 'Mark Attendance',
           onPressed: () => _open(TutorMarkAttendance(studyGroupId: _groupId)),
+        ),
+        AttendanceButton(
+          title: 'Group Fees & End Group',
+          outlined: true,
+          onPressed: () => _open(TutorEndGroup(groupId: _groupId)),
         ),
         const SizedBox(height: 14),
         AttendanceTabs(

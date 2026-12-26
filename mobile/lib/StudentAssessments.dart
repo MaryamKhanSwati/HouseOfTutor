@@ -139,6 +139,8 @@ class _StudentAssessmentDetailState extends State<StudentAssessmentDetail> {
             if (a['description'] != null) AttendanceNote('${a['description']}'),
             if (a['instructions'] != null)
               AttendanceNote('Instructions: ${a['instructions']}'),
+            if (a['questionFileName'] != null)
+              questionFileButton(context, a['assessmentId'] as int, a['questionFileName']),
           ]),
           if (a['published'] == true)
             AttendanceCard(children: [

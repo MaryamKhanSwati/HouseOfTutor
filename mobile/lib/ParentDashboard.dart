@@ -1,5 +1,10 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:house_of_tutor/AttendanceWidgets.dart';
+import 'package:house_of_tutor/ChangePasswordScreen.dart';
+import 'package:house_of_tutor/ComplaintUserScreen.dart';
+import 'package:house_of_tutor/Announcements.dart';
+import 'package:house_of_tutor/StudyGroupFees.dart';
 import 'package:house_of_tutor/services/api_client.dart';
 import 'package:house_of_tutor/LoginScreen.dart';
 import 'package:house_of_tutor/NotificationBell.dart';
@@ -302,6 +307,22 @@ class _ParentDashboardState extends State<ParentDashboard> {
         actions: [
           // Make-up class notices for the parent's children arrive here.
           const NotificationBell(color: Colors.black87),
+          PopupMenuButton<Widget>(
+            icon: const Icon(Icons.more_vert, color: Colors.black87),
+            onSelected: (page) => openAttendancePage(context, page),
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: StudyGroupFees(isParent: true),
+                child: Text('Study group fees'),
+              ),
+              PopupMenuItem(
+                value: ComplaintUserScreen(isParent: true),
+                child: Text('Complaints'),
+              ),
+              PopupMenuItem(value: AnnouncementsScreen(), child: Text('Announcements')),
+              PopupMenuItem(value: ChangePasswordScreen(), child: Text('Change password')),
+            ],
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: 12,
@@ -394,6 +415,7 @@ class _ParentDashboardState extends State<ParentDashboard> {
             ),
 
             const SizedBox(height: 8),
+            const AnnouncementStrip(padding: EdgeInsets.fromLTRB(16, 0, 16, 8)),
 
             // =================================================
             // CHILDREN

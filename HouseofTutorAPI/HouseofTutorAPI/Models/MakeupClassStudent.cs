@@ -21,5 +21,8 @@ public partial class MakeupClassStudent
 
     public string? Remarks { get; set; }
 
+    // The Study_Group_Fee this class was billed in, null = not billed
+    public int? GroupFeeId { get; set; }
+
     public virtual MakeupClass MakeupClass { get; set; } = null!;
 }

@@ -1,12 +1,12 @@
-import 'package:house_of_tutor/StudentProgressSection.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:house_of_tutor/FavouriteTutorWidgets.dart';
+import 'package:house_of_tutor/Announcements.dart';
 import 'package:house_of_tutor/StudentAddCourses.dart';
 import 'package:house_of_tutor/StudentAddFriend.dart';
 import 'package:house_of_tutor/StudentAllClasses.dart';
 import 'package:house_of_tutor/StudentCourses.dart';
 import 'package:house_of_tutor/StudentDrawer.dart';
+import 'package:house_of_tutor/StudentNotfications.dart';
 import 'package:house_of_tutor/NotificationBell.dart';
 import 'package:house_of_tutor/ChatBadgeButton.dart';
 import 'package:house_of_tutor/services/api_client.dart';
@@ -45,7 +45,6 @@ class _StudentHomeState extends State<StudentHome> {
   // ============================================================
 
   final GlobalKey<ScaffoldState> scaffoldKey = GlobalKey<ScaffoldState>();
-  final GlobalKey<StudentProgressSectionState> progressKey = GlobalKey<StudentProgressSectionState>();
 
   int selectedIndex = 0;
 
@@ -104,7 +103,7 @@ class _StudentHomeState extends State<StudentHome> {
 
     try {
       final response = await ApiClient.get(
-        "/api/Account/block-status",
+        "/api/AccountRestore/me",
       );
 
       dynamic decoded;
@@ -118,7 +117,7 @@ class _StudentHomeState extends State<StudentHome> {
       bool blocked = false;
 
       if (response.statusCode == 200 && decoded is Map) {
-        blocked = decoded["blocked"] == true;
+        blocked = "${decoded['accountStatus']}".toLowerCase() == "blocked";
       } else if (response.statusCode == 403) {
         blocked = true;
       }
@@ -565,7 +564,6 @@ class _StudentHomeState extends State<StudentHome> {
       if (response.statusCode == 200) {
         showMessage("Schedule saved successfully");
         await fetchSchedule(silent: true);
-        await progressKey.currentState?.refresh();
       } else {
         String errorMessage = "Save failed";
 
@@ -781,6 +779,22 @@ class _StudentHomeState extends State<StudentHome> {
     } else if (index == 3) {
       await openPage(3, const StudentAllClasses());
     }
+  }
+
+  Future<void> openScheduleRequests() async {
+    if (!await ensureStudentNotBlocked()) return;
+
+    if (!mounted) return;
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const StudentNotfications(),
+      ),
+    );
+
+    // An accepted request changes the weekly grid.
+    if (mounted) await fetchSchedule(silent: true);
   }
 
   Future<void> openAddFriend() async {
@@ -1647,6 +1661,15 @@ class _StudentHomeState extends State<StudentHome> {
             ),
             onPressed: openAddFriend,
           ),
+          // Tutor's pre/re-schedule requests (accept or reject).
+          IconButton(
+            tooltip: "Schedule requests",
+            icon: const Icon(
+              Icons.event_note_rounded,
+              color: _ink,
+            ),
+            onPressed: openScheduleRequests,
+          ),
           const ChatBadgeButton(color: _ink),
           NotificationBell(
             color: _ink,
@@ -1682,7 +1705,6 @@ class _StudentHomeState extends State<StudentHome> {
 
                         if (!blocked) {
                           await fetchSchedule(silent: true);
-                          await progressKey.currentState?.refresh();
                         }
                       },
                       child: SingleChildScrollView(
@@ -1693,17 +1715,8 @@ class _StudentHomeState extends State<StudentHome> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            const AnnouncementStrip(),
                             buildSummaryCard(),
-                            const SizedBox(height: 16),
-                            StudentProgressSection(key: progressKey),
-
-                            const SizedBox(height: 22),
-
-                            // FAVOURITE TUTORS: the student's saved
-                            // tutors + "See all" (Favourite Tutors
-                            // screen). Updates live when a heart is
-                            // tapped anywhere in the app.
-                            const FavouriteTutorsSection(),
 
                             const SizedBox(height: 22),
 
@@ -1876,7 +1889,6 @@ class _StudentHomeState extends State<StudentHome> {
 //   // ============================================================
 
 //   final GlobalKey<ScaffoldState> scaffoldKey = GlobalKey<ScaffoldState>();
-//   final GlobalKey<StudentProgressSectionState> progressKey = GlobalKey<StudentProgressSectionState>();
 
 //   int selectedIndex = 0;
 
@@ -2396,7 +2408,6 @@ class _StudentHomeState extends State<StudentHome> {
 //       if (response.statusCode == 200) {
 //         showMessage("Schedule saved successfully");
 //         await fetchSchedule(silent: true);
-//         await progressKey.currentState?.refresh();
 //       } else {
 //         String errorMessage = "Save failed";
 
@@ -3709,7 +3720,6 @@ class _StudentHomeState extends State<StudentHome> {
 // //   // ============================================================
 
 // //   final GlobalKey<ScaffoldState> scaffoldKey = GlobalKey<ScaffoldState>();
-// //   final GlobalKey<StudentProgressSectionState> progressKey = GlobalKey<StudentProgressSectionState>();
 
 // //   int selectedIndex = 0;
 
@@ -4229,7 +4239,6 @@ class _StudentHomeState extends State<StudentHome> {
 // //       if (response.statusCode == 200) {
 // //         showMessage("Schedule saved successfully");
 // //         await fetchSchedule(silent: true);
-// //         await progressKey.currentState?.refresh();
 // //       } else {
 // //         String errorMessage = "Save failed";
 

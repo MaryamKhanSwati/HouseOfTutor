@@ -11,6 +11,9 @@ public sealed class Assessment
     public string Title { get; set; } = "";
     public string? Description { get; set; }
     public string? Instructions { get; set; }
+    public string? QuestionFileStored { get; set; }
+    public string? QuestionFileName { get; set; }
+
     public decimal TotalMarks { get; set; }
     public decimal PassingMarks { get; set; }
     public DateOnly AssessmentDate { get; set; }

@@ -15,7 +15,10 @@ public partial class MakeupClass
 
     public int CourseId { get; set; }
 
-    public int StudyGroupId { get; set; }
+    // Exactly one of these is set: a study group, or a single student
+    public int? StudyGroupId { get; set; }
+
+    public int? StudentId { get; set; }
 
     public DateOnly ClassDate { get; set; }
 
@@ -30,7 +33,13 @@ public partial class MakeupClass
 
     public DateTime? CreatedDate { get; set; }
 
-    public virtual StudyGroup StudyGroup { get; set; } = null!;
+    // Set when attendance is first saved. Null = not held yet, or held before make-ups were charged
+    public decimal? SessionPrice { get; set; }
+
+    // One-to-one only: the booking whose course fee pays for this class
+    public int? RequestGroupId { get; set; }
+
+    public virtual StudyGroup? StudyGroup { get; set; }
 
     public virtual ICollection<MakeupClassTopic> Topics { get; set; } = new List<MakeupClassTopic>();
 

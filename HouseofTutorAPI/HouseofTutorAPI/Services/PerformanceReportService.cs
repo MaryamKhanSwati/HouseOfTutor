@@ -136,6 +136,13 @@ public sealed class PerformanceReportService
             }
         ).ToListAsync(cancellationToken);
 
+        var individualRows = await (
+            from a in db.IndividualClassAttendances.AsNoTracking()
+            join r in db.Requests.AsNoTracking() on a.RequestId equals r.RequestId
+            where a.StudentId == studentId && (tutorId == null || a.TutorId == tutorId)
+            select new { a.CourseId, a.ClassDate, a.StartTime, a.AttendanceStatus, a.Remarks, r.LeaveStatus }
+        ).ToListAsync(cancellationToken);
+
         IQueryable<Feedback> feedbackQuery = db.Feedbacks.AsNoTracking()
             .Where(f => f.StudentId == studentId && f.CourseId.HasValue && f.FeedbackBy == "Tutor");
         if (tutorId.HasValue)
@@ -196,6 +203,22 @@ public sealed class PerformanceReportService
             });
         }
 
+        foreach (var row in individualRows)
+        {
+            attendanceItems.Add(new AttendanceItem
+            {
+                CourseId = row.CourseId,
+                Status = AttendanceRules.NormalizeStatus(row.AttendanceStatus) ?? row.AttendanceStatus,
+                LeaveStatus = row.LeaveStatus,
+                MarkedAt = row.ClassDate.ToDateTime(row.StartTime),
+                ClassDate = row.ClassDate.ToDateTime(TimeOnly.MinValue),
+                ClassType = "One-to-one class",
+                Remarks = row.Remarks
+            });
+        }
+        // Excused classes and approved leave are listed but do not affect the percentage.
+        var countedItems = attendanceItems.Where(a => AttendanceRules.Counted(a.Status, a.LeaveStatus)).ToList();
+
         var courseIds = new HashSet<int>();
         void AddCourse(int? courseId)
         {
@@ -205,6 +228,7 @@ public sealed class PerformanceReportService
         foreach (var row in requestRows) AddCourse(row.CourseId);
         foreach (var row in groupAttendanceRows) AddCourse(row.CourseId);
         foreach (var row in makeupRows) AddCourse(row.CourseId);
+        foreach (var row in individualRows) AddCourse(row.CourseId);
         foreach (var row in feedbackRows) AddCourse(row.CourseId);
 
         var courseIdList = courseIds.ToList();
@@ -225,7 +249,7 @@ public sealed class PerformanceReportService
         var courses = courseIds.Select(courseId =>
         {
             var courseRequests = requestRows.Where(r => r.CourseId == courseId).ToList();
-            var courseAttendance = attendanceItems.Where(a => a.CourseId == courseId).ToList();
+            var courseAttendance = countedItems.Where(a => a.CourseId == courseId).ToList();
             var grade = courseRows.FirstOrDefault(r => r.CourseId == courseId)?.Grade;
             var total = courseRequests.Count;
             var completed = courseRequests.Count(r =>
@@ -302,10 +326,10 @@ public sealed class PerformanceReportService
         {
             StudentId = student.StudentId,
             StudentName = student.Name,
-            AttendanceRecords = attendanceItems.Count,
+            AttendanceRecords = countedItems.Count,
             AttendancePercentage = AttendanceReports.Percent(
-                attendanceItems.Count(a => AttendanceRules.Attended(a.Status)),
-                attendanceItems.Count),
+                countedItems.Count(a => AttendanceRules.Attended(a.Status)),
+                countedItems.Count),
             AverageMarks = numericGrades.Count == 0 ? null : Math.Round(numericGrades.Average(), 1),
             GradedCourses = courseRows.Count(r => !string.IsNullOrWhiteSpace(r.Grade)),
             TotalClasses = courses.Sum(c => c.TotalClasses),
@@ -428,6 +452,7 @@ public sealed class PerformanceReportService
     {
         public int CourseId { get; set; }
         public string Status { get; set; } = string.Empty;
+        public string? LeaveStatus { get; set; }
         public DateTime? MarkedAt { get; set; }
         public DateTime? ClassDate { get; set; }
         public string ClassType { get; set; } = string.Empty;
